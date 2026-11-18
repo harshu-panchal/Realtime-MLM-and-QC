@@ -97,8 +97,11 @@ const MlmPoolManagement = () => {
     remainingBalance: 0,
   };
 
-  const sectionA = data?.sectionA?.items || [];
-  const sectionB = data?.sectionB?.items || [];
+  // Display only: Seller / Rider (Delivery) registrations are not listed as participants here.
+  // Pool totals, generated IDs and the MLM calculation itself are unchanged (they come from the backend as-is).
+  const isUserNode = (item) => !["seller", "delivery"].includes(String(item?.entityType || "").toLowerCase());
+  const sectionA = (data?.sectionA?.items || []).filter(isUserNode);
+  const sectionB = (data?.sectionB?.items || []).filter(isUserNode);
 
   return (
     <div className="space-y-6 font-['Outfit',_sans-serif]">
@@ -283,11 +286,11 @@ const MlmPoolManagement = () => {
             </div>
             <div className="text-center px-3 border-r border-white/10">
               <p className="text-[10px] font-bold text-slate-300 uppercase">Section A (Pending)</p>
-              <p className="text-xl font-black text-amber-400 mt-0.5">{data?.sectionA?.count || 0}</p>
+              <p className="text-xl font-black text-amber-400 mt-0.5">{sectionA.length}</p>
             </div>
             <div className="text-center px-3">
               <p className="text-[10px] font-bold text-slate-300 uppercase">Section B (Generated)</p>
-              <p className="text-xl font-black text-emerald-400 mt-0.5">{data?.sectionB?.count || 0}</p>
+              <p className="text-xl font-black text-emerald-400 mt-0.5">{sectionB.length}</p>
             </div>
           </div>
         </div>
@@ -312,7 +315,7 @@ const MlmPoolManagement = () => {
             }`}
         >
           <CheckCircle2 size={13} />
-          <span>Section B - Generated IDs ({data?.sectionB?.count || 0})</span>
+          <span>Section B - Generated IDs ({sectionB.length})</span>
         </button>
         <button
           onClick={() => setActiveTab("sectionA")}
@@ -322,7 +325,7 @@ const MlmPoolManagement = () => {
             }`}
         >
           <Clock size={13} />
-          <span>Section A - Pending ({data?.sectionA?.count || 0})</span>
+          <span>Section A - Pending ({sectionA.length})</span>
         </button>
       </div>
 
