@@ -282,6 +282,7 @@ export async function revokeSellerSuspensionById({ sellerId, reviewedBy }) {
         reviewedAt: new Date(),
         reviewedBy,
         statusBeforeSuspension: null,
+        walletSuspended: false,
       },
       $unset: { rejectionReason: 1 },
     },

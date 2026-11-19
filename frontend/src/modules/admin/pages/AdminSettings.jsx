@@ -87,6 +87,8 @@ const AdminSettings = () => {
         sellerSubscriptionFee: 0,
         sellerSubscriptionValidityDays: 30,
         posCommissionPercent: 0,
+        sellerMinWalletBalance: 0,
+        sellerMinWalletRecharge: 100,
         riderRegistrationFee: 500,
         riderDailySubscriptionFee: 0,
         riderBaseEarning: 25,
@@ -521,6 +523,8 @@ const AdminSettings = () => {
                                     { key: 'sellerSubscriptionFee', label: 'Seller Subscription Fee (₹) — 0 = not required', def: 0, max: Infinity },
                                     { key: 'sellerSubscriptionValidityDays', label: 'Seller Subscription Validity (Days)', def: 30, min: 1, max: 3650 },
                                     { key: 'posCommissionPercent', label: 'POS (Counter) Sale Commission (%)', def: 0 },
+                                    { key: 'sellerMinWalletBalance', label: 'Seller Min Wallet Balance (₹) — auto-suspend at/below this', def: 0, max: Infinity },
+                                    { key: 'sellerMinWalletRecharge', label: 'Seller Min Wallet Recharge (₹)', def: 100, min: 1, max: Infinity },
                                 ].map(({ key, label, def, min = 0, max = 100 }) => (
                                     <div key={key} className="space-y-3">
                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</label>

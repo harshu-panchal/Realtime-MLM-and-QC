@@ -470,7 +470,10 @@ export const loginSeller = async (req, res) => {
             seller.isActive === true &&
             applicationStatus === "approved";
 
-        if (!isApproved) {
+        // Wallet-suspended sellers (balance ran out) may still log in to recharge.
+        const walletLocked = applicationStatus === "suspended" && seller.walletSuspended === true;
+
+        if (!isApproved && !walletLocked) {
             let approvalMessage = "Your seller account is pending admin approval.";
             if (applicationStatus === "suspended") {
                 approvalMessage = `Your seller account has been suspended by Admin. Reason: ${seller.rejectionReason || "Policy violation"}`;

@@ -170,6 +170,13 @@ const sellerSchema = new mongoose.Schema(
       default: false,
     },
 
+    // true = auto-suspended because the wallet balance ran out (commission).
+    // Seller can still log in to recharge; recharge re-activates automatically.
+    walletSuspended: {
+      type: Boolean,
+      default: false,
+    },
+
     // Per-seller admin commission (replaces the old header-category-based
     // commission). `default: null` is deliberate — it's how we distinguish
     // "admin never configured a rate for this seller" (pricing falls back to

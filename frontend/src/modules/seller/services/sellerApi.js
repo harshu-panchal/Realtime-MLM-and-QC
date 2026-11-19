@@ -53,6 +53,11 @@ export const sellerApi = {
     // Money Requests
     requestWithdrawal: (data) => axiosInstance.post('/seller/request-withdrawal', data),
 
+    // Commission wallet
+    getCommissionSummary: (params) => axiosInstance.get('/seller/commission/summary', { params }),
+    createWalletRechargeOrder: (data) => axiosInstance.post('/seller/wallet/recharge/create-order', data),
+    verifyWalletRecharge: (data) => axiosInstance.post('/seller/wallet/recharge/verify', data),
+
     // Returns
     getReturns: (params) => axiosInstance.get('/orders/seller-returns', { params }),
     getReturnDetails: (orderId) => axiosInstance.get(`/orders/${orderId}/returns`),

@@ -54,6 +54,10 @@ const transactionSchema = new mongoose.Schema(
                 "Cash Settlement",
                 "Wallet Payment",
                 "Wallet Refund",
+                // Seller → admin commission per sale (negative amount)
+                "Seller Commission",
+                // Seller adds money to own wallet via Razorpay (positive)
+                "Wallet Recharge",
             ],
             required: true,
         },

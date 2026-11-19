@@ -99,6 +99,19 @@ const settingSchema = new mongoose.Schema(
             min: 0,
             max: 100,
         },
+        // Seller commission wallet: seller is auto-suspended when the wallet
+        // balance drops to/below this amount, and re-activated on recharge.
+        sellerMinWalletBalance: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
+        // Minimum amount a seller can add in one wallet recharge.
+        sellerMinWalletRecharge: {
+            type: Number,
+            default: 100,
+            min: 1,
+        },
         // Extra % cut only when the user picks "Quick Transfer".
         withdrawalQuickTransferPercent: {
             type: Number,

@@ -66,6 +66,8 @@ const ALLOWED_KEYS = [
   "sellerSubscriptionFee",
   "sellerSubscriptionValidityDays",
   "posCommissionPercent",
+  "sellerMinWalletBalance",
+  "sellerMinWalletRecharge",
 ];
 
 function flattenForMongoSet(prefix, value, target) {
@@ -169,6 +171,8 @@ const updateSettingsSchema = Joi.object({
   sellerSubscriptionFee: Joi.number().min(0),
   sellerSubscriptionValidityDays: Joi.number().integer().min(1).max(3650),
   posCommissionPercent: Joi.number().min(0).max(100),
+  sellerMinWalletBalance: Joi.number().min(0),
+  sellerMinWalletRecharge: Joi.number().min(1),
 }).unknown(false);
 
 /**
@@ -189,7 +193,7 @@ export const getPublicSettings = async (req, res) => {
       async () => {
         const existing = await Setting.findOne(filter)
           .select(
-            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent createdAt",
+            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent sellerMinWalletBalance sellerMinWalletRecharge createdAt",
           )
           .lean();
         return existing || null;

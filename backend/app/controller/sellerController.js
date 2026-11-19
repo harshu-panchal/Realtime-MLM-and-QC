@@ -10,6 +10,11 @@ import { handleResponse, calculateDistance } from "../utils/helper.js";
 import mongoose from "mongoose";
 import { invalidateSellerName } from "../services/entityNameCache.js";
 import { getApprovedOrLegacyFilter } from "../services/productModerationService.js";
+import {
+  getSellerCommissionSummary,
+  createWalletRechargeOrder,
+  verifyWalletRecharge,
+} from "../services/sellerCommissionService.js";
 
 /* ===============================
    GET NEARBY SELLERS
@@ -212,6 +217,18 @@ export const requestWithdrawal = async (req, res) => {
         res,
         400,
         `Insufficient balance. Available: ₹${availableBalance}`,
+      );
+    }
+
+    // Wallet must keep the minimum balance (Settings) to pay commission; only the extra can be withdrawn.
+    const walletSetting = await Setting.findOne().select("sellerMinWalletBalance").lean();
+    const minWalletBalance = Math.max(0, Number(walletSetting?.sellerMinWalletBalance ?? 0));
+    if (minWalletBalance > 0 && amount > availableBalance - minWalletBalance) {
+      const canWithdraw = Math.max(0, Math.round((availableBalance - minWalletBalance) * 100) / 100);
+      return handleResponse(
+        res,
+        400,
+        `₹${minWalletBalance} must stay in your wallet for commission. You can withdraw up to ₹${canWithdraw}.`,
       );
     }
 
@@ -585,5 +602,36 @@ export const verifySellerSubscriptionPayment = async (req, res) => {
     return handleResponse(res, 200, "Seller subscription activated successfully", updated);
   } catch (error) {
     return handleResponse(res, 500, error.message);
+  }
+};
+
+
+/* ===============================
+   SELLER COMMISSION WALLET
+================================ */
+export const getSellerCommissionSummaryController = async (req, res) => {
+  try {
+    const data = await getSellerCommissionSummary(req.user.id, { page: req.query.page, limit: req.query.limit });
+    return handleResponse(res, 200, "Seller commission summary fetched", data);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+export const createSellerWalletRechargeOrder = async (req, res) => {
+  try {
+    const data = await createWalletRechargeOrder(req.user.id, Number(req.body?.amount));
+    return handleResponse(res, 200, "Wallet recharge order created", data);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message || "Failed to initialize payment");
+  }
+};
+
+export const verifySellerWalletRecharge = async (req, res) => {
+  try {
+    const data = await verifyWalletRecharge(req.user.id, req.body || {});
+    return handleResponse(res, 200, data.alreadyCredited ? "Recharge already added" : "Wallet recharged successfully", data);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
   }
 };

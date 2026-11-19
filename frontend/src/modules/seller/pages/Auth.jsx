@@ -701,8 +701,14 @@ const Auth = () => {
           token,
           role: "seller",
         });
-        toast.success("Welcome back, Partner!");
-        navigate("/seller", { replace: true });
+        if (seller?.walletSuspended) {
+          // Wallet ran out (commission) → go straight to recharge.
+          toast.warning("Your wallet balance is exhausted. Please recharge to activate your shop.");
+          navigate("/seller/withdrawals", { replace: true });
+        } else {
+          toast.success("Welcome back, Partner!");
+          navigate("/seller", { replace: true });
+        }
       } else {
         setIsLogin(true);
         setSignupStep(1);

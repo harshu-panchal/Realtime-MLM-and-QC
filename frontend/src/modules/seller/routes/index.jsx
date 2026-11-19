@@ -16,6 +16,7 @@ import {
   HiOutlineMapPin,
   HiOutlineShieldCheck,
   HiOutlineCalculator,
+  HiOutlineUserGroup,
 } from "react-icons/hi2";
 
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
@@ -34,6 +35,7 @@ const Profile = React.lazy(() => import("../pages/Profile"));
 const Withdrawals = React.lazy(() => import("../pages/Withdrawals"));
 const ShipmentOrders = React.lazy(() => import("../pages/ShipmentOrders"));
 const PosManagement = React.lazy(() => import("../pages/PosManagement"));
+const DeliveryBoys = React.lazy(() => import("../pages/DeliveryBoys"));
 
 const baseNavItems = [
   { label: "Dashboard", path: "/seller", icon: HiOutlineSquares2X2, end: true },
@@ -44,6 +46,7 @@ const baseNavItems = [
   { label: "Shipments", path: "/seller/shipments", icon: HiOutlineTruck, ecommerceOnly: true },
   { label: "Returns", path: "/seller/returns", icon: HiOutlineArchiveBox },
   { label: "Track Orders", path: "/seller/tracking", icon: HiOutlineMapPin, quickCommerceOnly: true },
+  { label: "Delivery Boys", path: "/seller/delivery-boys", icon: HiOutlineUserGroup, quickCommerceOnly: true },
   {
     label: "Sales Reports",
     path: "/seller/analytics",
@@ -98,6 +101,7 @@ const SellerRoutes = () => {
         <Route path="/earnings" element={<Earnings />} />
         <Route path="/withdrawals" element={<Withdrawals />} />
         <Route path="/pos" element={<PosManagement />} />
+        <Route path="/delivery-boys" element={<DeliveryBoys />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

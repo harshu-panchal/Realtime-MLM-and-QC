@@ -12,7 +12,7 @@ import {
     createSellerOnboardingOrder,
     verifySellerOnboardingPayment,
 } from "../controller/sellerAuthController.js";
-import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment } from "../controller/sellerController.js";
+import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment, getSellerCommissionSummaryController, createSellerWalletRechargeOrder, verifySellerWalletRecharge } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsController.js";
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
@@ -90,6 +90,11 @@ router.get("/stats", verifyToken, allowRoles("seller"), getSellerStats);
 router.get("/earnings", verifyToken, allowRoles("seller"), getSellerEarnings);
 router.get("/wallet/summary", verifyToken, allowRoles("seller"), getSellerWalletSummaryController);
 router.post("/request-withdrawal", verifyToken, allowRoles("seller"), requestWithdrawal);
+
+// Seller commission wallet (no approval gate: a wallet-suspended seller must be able to recharge)
+router.get("/commission/summary", verifyToken, allowRoles("seller"), getSellerCommissionSummaryController);
+router.post("/wallet/recharge/create-order", verifyToken, allowRoles("seller"), createSellerWalletRechargeOrder);
+router.post("/wallet/recharge/verify", verifyToken, allowRoles("seller"), verifySellerWalletRecharge);
 router.post("/business-type-request", verifyToken, allowRoles("seller"), requestBusinessTypeChange);
 
 export default router;

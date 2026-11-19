@@ -26,6 +26,7 @@ import {
   UserCheck,
   ScrollText,
   Calculator,
+  BadgePercent,
 } from "lucide-react";
 
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
@@ -106,6 +107,8 @@ const EmployeeDetail = React.lazy(() => import("../pages/EmployeeDetail"));
 const LegalPageEditor = React.lazy(() => import("../pages/LegalPageEditor"));
 const MlmPoolManagement = React.lazy(() => import("../pages/MlmPoolManagement"));
 const PosReports = React.lazy(() => import("../pages/PosReports"));
+const SellerCommissions = React.lazy(() => import("../pages/SellerCommissions"));
+const SellerDeliveryBoys = React.lazy(() => import("../pages/SellerDeliveryBoys"));
 
 const navItems = [
   {
@@ -167,6 +170,7 @@ const navItems = [
     children: [
       { label: "Active Drivers", path: "/admin/delivery-boys/active" },
       { label: "Waiting for Review", path: "/admin/delivery-boys/pending" },
+      { label: "Seller Delivery Boys", path: "/admin/seller-delivery-boys" },
       { label: "Track Drivers", path: "/admin/tracking" },
       { label: "Send Money", path: "/admin/delivery-funds" },
       { label: "SOS Alerts", path: "/admin/sos-alerts" },
@@ -175,6 +179,7 @@ const navItems = [
   { label: "Wallet", path: "/admin/wallet", icon: Wallet, color: "violet" },
   { label: "MLM Pool & IDs", path: "/admin/mlm-pool", icon: Coins, color: "amber" },
   { label: "POS Reports", path: "/admin/pos-reports", icon: Calculator, color: "emerald" },
+  { label: "Seller Commission", path: "/admin/seller-commissions", icon: BadgePercent, color: "emerald" },
   {
     label: "Money Requests",
     path: "/admin/withdrawals",
@@ -298,6 +303,8 @@ const AdminRoutes = () => {
         <Route path="/wallet" element={<AdminWallet />} />
         <Route path="/mlm-pool" element={<MlmPoolManagement />} />
         <Route path="/pos-reports" element={<PosReports />} />
+        <Route path="/seller-commissions" element={<SellerCommissions />} />
+        <Route path="/seller-delivery-boys" element={<SellerDeliveryBoys />} />
         <Route path="/withdrawals" element={<WithdrawalRequests />} />
         <Route path="/seller-transactions" element={<SellerTransactions />} />
         <Route path="/cash-collection" element={<CashCollection />} />

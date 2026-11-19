@@ -91,7 +91,7 @@ export const requireApprovedSeller = async (req, res, next) => {
     }
 
     const seller = await Seller.findById(req.user.id)
-      .select("isVerified isActive applicationStatus rejectionReason")
+      .select("isVerified isActive applicationStatus rejectionReason walletSuspended")
       .lean();
 
     if (!seller) {
@@ -107,7 +107,9 @@ export const requireApprovedSeller = async (req, res, next) => {
 
     if (!isApproved) {
       let message = "Seller account is pending admin approval.";
-      if (applicationStatus === "suspended") {
+      if (applicationStatus === "suspended" && seller.walletSuspended) {
+        message = "Your wallet balance is exhausted. Please recharge your wallet (Money Requests page) to activate your shop again.";
+      } else if (applicationStatus === "suspended") {
         message = `Seller account has been suspended by Admin. Reason: ${seller.rejectionReason || "Policy violation"}`;
       } else if (applicationStatus === "rejected") {
         message = "Seller application rejected. Please contact admin support.";

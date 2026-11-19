@@ -13,6 +13,7 @@ import {
     approveDeliveryPartner,
     rejectDeliveryPartner,
     getActiveFleet,
+    getSellerDeliveryBoysAdmin,
     getAdminWalletData,
     getDeliveryTransactions,
     settleTransaction,
@@ -23,6 +24,7 @@ import {
     rejectSellerApplication,
     suspendSeller,
     revokeSellerSuspension,
+    getSellerCommissionReport,
     deleteSeller,
     updateSellerCommission,
     getSellerWithdrawals,
@@ -172,6 +174,13 @@ router.patch(
     allowRoles("admin"),
     suspendSeller
 );
+// Seller commission report (read-only)
+router.get(
+    "/seller-commissions",
+    verifyToken,
+    allowRoles("admin"),
+    getSellerCommissionReport
+);
 // Revoke a suspension (restores previous status: approved / pending)
 router.patch(
     "/sellers/:id/revoke-suspension",
@@ -233,6 +242,8 @@ router.delete(
 );
 
 router.get("/active-fleet", verifyToken, allowRoles("admin"), getActiveFleet);
+// Delivery boys added by sellers (read-only, with seller details)
+router.get("/seller-delivery-boys", verifyToken, allowRoles("admin"), getSellerDeliveryBoysAdmin);
 router.get("/wallet-data", verifyToken, allowRoles("admin"), getAdminWalletData);
 
 // Delivery Payouts / Funds

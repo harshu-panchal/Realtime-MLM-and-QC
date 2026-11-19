@@ -9,6 +9,7 @@ import {
   revokeSellerSuspensionById,
   deleteSellerById,
 } from "../../services/admin/sellerApplicationService.js";
+import { getAdminSellerCommissionReport } from "../../services/sellerCommissionService.js";
 
 export const getPendingSellers = async (req, res) => {
   try {
@@ -135,6 +136,17 @@ export const revokeSellerSuspension = async (req, res) => {
     const seller = await revokeSellerSuspensionById({ sellerId: req.params.id, reviewedBy: req.user.id });
     if (!seller) return handleResponse(res, 404, "Seller not found");
     return handleResponse(res, 200, "Seller suspension revoked successfully", seller);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+/* Seller → admin commission report (per seller + per order). Read-only. */
+export const getSellerCommissionReport = async (req, res) => {
+  try {
+    const { sellerId, from, to, page, limit } = req.query;
+    const data = await getAdminSellerCommissionReport({ sellerId, from, to, page, limit });
+    return handleResponse(res, 200, "Seller commission report fetched", data);
   } catch (error) {
     return handleResponse(res, error.statusCode || 500, error.message);
   }

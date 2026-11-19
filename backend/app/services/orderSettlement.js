@@ -5,6 +5,7 @@ import {
   settleDeliveredOrder,
 } from "./finance/orderFinanceService.js";
 import { processBinaryCommission } from "./mlmService.js";
+import { recordOrderSellerCommission } from "./sellerCommissionService.js";
 
 /**
  * Financial side effects when order becomes delivered (mirrors orderController).
@@ -25,6 +26,10 @@ export async function applyDeliveredSettlement(order, orderIdString) {
     { reference: orderIdString, userModel: "Seller" },
     { status: "Settled" },
   );
+
+  // Seller pays the admin commission for this sale (cash / online / wallet):
+  // deducted from the seller wallet; auto-suspends when the wallet runs out.
+  await recordOrderSellerCommission(settled);
 
   if (settled.deliveryBoy) {
     const deliveryEarning = Math.round(settled.paymentBreakdown?.riderPayoutTotal || 0);
@@ -88,15 +93,19 @@ export async function applyDeliveredSettlement(order, orderIdString) {
     }
 
     if (settled.seller) {
-      // 1. Process Order MLM Commission
-      processBinaryCommission({
-        entityId: settled.seller,
-        entityType: "Seller",
-        source: "Vendor Commission",
-        amount: totalAmount,
-        orderId: order._id,
-        remarks: `Order #${order.orderId || order._id} Seller Commission`,
-      }).catch((e) => console.error("Error triggering Seller MLM commission:", e));
+      // 1. Process Order MLM Commission — seller IDs are generated from the
+      // commission amount the seller paid to admin (client requirement).
+      const sellerCommissionAmount = Number(settled.paymentBreakdown?.adminProductCommissionTotal || 0);
+      if (sellerCommissionAmount > 0) {
+        processBinaryCommission({
+          entityId: settled.seller,
+          entityType: "Seller",
+          source: "Vendor Commission",
+          amount: sellerCommissionAmount,
+          orderId: order._id,
+          remarks: `Order #${order.orderId || order._id} Seller Commission`,
+        }).catch((e) => console.error("Error triggering Seller MLM commission:", e));
+      }
 
       // 2. Check and Apply Seller Daily Subscription Fee on Order Arrival (Only if order comes and fee > 0)
       (async () => {
