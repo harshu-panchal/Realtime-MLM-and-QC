@@ -22,6 +22,7 @@ import {
     approveSellerApplication,
     rejectSellerApplication,
     suspendSeller,
+    revokeSellerSuspension,
     deleteSeller,
     updateSellerCommission,
     getSellerWithdrawals,
@@ -170,6 +171,13 @@ router.patch(
     verifyToken,
     allowRoles("admin"),
     suspendSeller
+);
+// Revoke a suspension (restores previous status: approved / pending)
+router.patch(
+    "/sellers/:id/revoke-suspension",
+    verifyToken,
+    allowRoles("admin"),
+    revokeSellerSuspension
 );
 router.delete(
     "/sellers/:id",

@@ -6,6 +6,7 @@ import {
   rejectSellerApplicationById,
   setSellerCommission,
   suspendSellerById,
+  revokeSellerSuspensionById,
   deleteSellerById,
 } from "../../services/admin/sellerApplicationService.js";
 
@@ -108,7 +109,7 @@ export const suspendSeller = async (req, res) => {
 
     return handleResponse(res, 200, "Seller suspended successfully", seller);
   } catch (error) {
-    return handleResponse(res, 500, error.message);
+    return handleResponse(res, error.statusCode || 500, error.message);
   }
 };
 
@@ -127,3 +128,14 @@ export const deleteSeller = async (req, res) => {
   }
 };
 
+
+/* Revoke a seller suspension → restores the status they had before (approved / pending). */
+export const revokeSellerSuspension = async (req, res) => {
+  try {
+    const seller = await revokeSellerSuspensionById({ sellerId: req.params.id, reviewedBy: req.user.id });
+    if (!seller) return handleResponse(res, 404, "Seller not found");
+    return handleResponse(res, 200, "Seller suspension revoked successfully", seller);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};

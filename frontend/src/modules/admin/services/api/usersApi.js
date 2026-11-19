@@ -25,6 +25,8 @@ export const adminUsersApi = {
         axiosInstance.patch(`/admin/sellers/${id}/suspend`, data),
     deleteSeller: (id) =>
         axiosInstance.delete(`/admin/sellers/${id}`),
+    revokeSellerSuspension: (id) =>
+        axiosInstance.patch(`/admin/sellers/${id}/revoke-suspension`),
     updateSellerCommission: (id, data) =>
         axiosInstance.patch(`/admin/sellers/${id}/commission`, data),
 

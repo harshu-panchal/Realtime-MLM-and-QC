@@ -221,10 +221,21 @@ export async function suspendSellerById({
   reviewedBy,
   reason = "",
 }) {
+  const current = await Seller.findById(sellerId).select("applicationStatus isVerified").lean();
+  if (!current) return null;
+  if (current.applicationStatus === "suspended") {
+    const err = new Error("Seller is already suspended");
+    err.statusCode = 409;
+    throw err;
+  }
+  const previousStatus =
+    current.applicationStatus === "approved" || current.isVerified === true ? "approved" : "pending";
+
   const seller = await Seller.findByIdAndUpdate(
     sellerId,
     {
       $set: {
+        statusBeforeSuspension: previousStatus,
         isVerified: false,
         isActive: false,
         applicationStatus: "suspended",
@@ -241,6 +252,42 @@ export async function suspendSellerById({
   }
 
   return formatSellerApplication(seller);
+}
+
+/**
+ * Revoke a suspension: restore the seller to the status they had before
+ * (approved → live again; pending → back in the review queue).
+ */
+export async function revokeSellerSuspensionById({ sellerId, reviewedBy }) {
+  const seller = await Seller.findById(sellerId).select("applicationStatus statusBeforeSuspension commissionValue");
+  if (!seller) return null;
+  if (seller.applicationStatus !== "suspended") {
+    const err = new Error("Seller is not suspended");
+    err.statusCode = 409;
+    throw err;
+  }
+  // Older suspensions have no saved status: an approved seller always has a commission set.
+  const restoreTo =
+    seller.statusBeforeSuspension ||
+    (seller.commissionValue !== null && seller.commissionValue !== undefined ? "approved" : "pending");
+  const approved = restoreTo === "approved";
+
+  const updated = await Seller.findByIdAndUpdate(
+    sellerId,
+    {
+      $set: {
+        applicationStatus: approved ? "approved" : "pending",
+        isVerified: approved,
+        isActive: approved,
+        reviewedAt: new Date(),
+        reviewedBy,
+        statusBeforeSuspension: null,
+      },
+      $unset: { rejectionReason: 1 },
+    },
+    { new: true },
+  );
+  return formatSellerApplication(updated);
 }
 
 export async function deleteSellerById({ sellerId }) {

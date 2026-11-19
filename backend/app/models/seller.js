@@ -157,6 +157,14 @@ const sellerSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Status the seller had before being suspended ("approved" | "pending"),
+    // so "Revoke suspension" can restore it exactly.
+    statusBeforeSuspension: {
+      type: String,
+      enum: ["approved", "pending", null],
+      default: null,
+    },
+
     isActive: {
       type: Boolean,
       default: false,

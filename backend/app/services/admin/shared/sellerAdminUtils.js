@@ -96,6 +96,9 @@ export function formatSellerApplication(seller) {
     dailySubscriptionFee: seller.dailySubscriptionFee ?? 0,
     location: seller.address || "Not provided",
     description: seller.description || "No application note provided.",
+    rejectionReason: seller.rejectionReason || "",
+    reviewedAt: seller.reviewedAt || null,
+    statusBeforeSuspension: seller.statusBeforeSuspension || null,
     verificationScore: docs.length
       ? Math.min(100, 55 + docs.length * 12 + (seller.address ? 10 : 0))
       : 40,
