@@ -14,6 +14,8 @@ import {
   getSellerCommissionSummary,
   createWalletRechargeOrder,
   verifyWalletRecharge,
+  enforceSellerWalletStatus,
+  paySellerSubscriptionFromWallet,
 } from "../services/sellerCommissionService.js";
 
 /* ===============================
@@ -178,6 +180,9 @@ export const requestWithdrawal = async (req, res) => {
       return handleResponse(res, 400, "Please enter a valid amount");
     }
 
+    // Wallet rules first: auto-pays a due subscription from the wallet (or suspends).
+    try { await enforceSellerWalletStatus(sellerId); } catch (e) { console.error("wallet rules failed:", e.message); }
+
     // Seller must have an active paid subscription to withdraw (only when a fee is set in Settings).
     const subCheck = await getSellerSubscriptionState(sellerId);
     if (subCheck.required && !subCheck.isActive) {
@@ -234,6 +239,10 @@ export const requestWithdrawal = async (req, res) => {
 
     // 2. Deductions from Settings (TDS + service charge + admin charge)
     // Transfer type: bank_transfer | wallet_to_wallet | quick_transfer (quick = extra % from Settings)
+    // Sellers: only Bank Transfer and Quick Transfer (no Wallet to Wallet).
+    if (req.body?.transferType === "wallet_to_wallet") {
+      return handleResponse(res, 400, "Wallet to Wallet transfer is not available for sellers. Please choose Bank Transfer or Quick Transfer.");
+    }
     const transferType = WITHDRAWAL_TRANSFER_TYPES.includes(req.body?.transferType) ? req.body.transferType : "bank_transfer";
     const charges = await computeWithdrawalCharges(amount, transferType);
 
@@ -514,6 +523,8 @@ async function getSellerSubscriptionState(sellerId) {
 
 export const getSellerSubscriptionStatus = async (req, res) => {
   try {
+    // Subscription is paid from the seller wallet (auto-renew when due).
+    try { await enforceSellerWalletStatus(req.user.id); } catch (e) { console.error("wallet rules failed:", e.message); }
     const state = await getSellerSubscriptionState(req.user.id);
     return handleResponse(res, 200, "Seller subscription status fetched", state);
   } catch (error) {
@@ -631,6 +642,17 @@ export const verifySellerWalletRecharge = async (req, res) => {
   try {
     const data = await verifyWalletRecharge(req.user.id, req.body || {});
     return handleResponse(res, 200, data.alreadyCredited ? "Recharge already added" : "Wallet recharged successfully", data);
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+/* Seller subscription paid from the seller wallet (client requirement). */
+export const paySellerSubscriptionFromWalletController = async (req, res) => {
+  try {
+    const result = await paySellerSubscriptionFromWallet(req.user.id);
+    const state = await getSellerSubscriptionState(req.user.id);
+    return handleResponse(res, 200, result.exempt ? "Seller subscription is not required right now" : "Subscription paid from wallet", { ...state, ...result });
   } catch (error) {
     return handleResponse(res, error.statusCode || 500, error.message);
   }

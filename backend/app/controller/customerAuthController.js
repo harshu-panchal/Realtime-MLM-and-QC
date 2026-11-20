@@ -479,3 +479,457 @@ export const getCustomerSubscriptionStatus = async (req, res) => {
     }
 };
 
+/* ===============================
+   WEEKLY SUBSCRIPTION – PAY FROM WALLET
+   Customer already has a wallet: pay the weekly fee from it. The wallet is
+   debited the same way checkout does it, and the MLM step afterwards is the
+   exact same call as the Razorpay path (no MLM change).
+================================ */
+export const payCustomerSubscriptionFromWallet = async (req, res) => {
+    const mongoose = (await import("mongoose")).default;
+    const session = await mongoose.startSession();
+    try {
+        const setting = await Setting.findOne().lean();
+        const feeAmount = Number(setting?.userWeeklySubscriptionFee ?? 50);
+        if (feeAmount <= 0) {
+            return handleResponse(res, 200, "Subscription fee is 0, payment not required", { exempt: true, amount: 0 });
+        }
+
+        const customerId = req.user.id;
+        const existing = await Customer.findById(customerId).select("weeklySubscription walletBalance").lean();
+        if (!existing) return handleResponse(res, 404, "Customer not found");
+
+        const now = new Date();
+        const sub = existing.weeklySubscription || {};
+        if (sub.status === "active" && sub.expiresAt && new Date(sub.expiresAt) > now) {
+            return handleResponse(res, 409, `Your weekly subscription is already active until ${new Date(sub.expiresAt).toLocaleString("en-IN")}`);
+        }
+
+        const expiresAt = calculateNextSaturdayNoon();
+        // One wallet charge per subscription week.
+        const reference = `WLT-SUB-${customerId}-${expiresAt.getTime()}`;
+
+        const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../constants/finance.js");
+        const { debitWallet, getOrCreateWallet, creditWallet } = await import("../services/finance/walletService.js");
+        const LedgerEntry = (await import("../models/ledgerEntry.js")).default;
+
+        await session.withTransaction(async () => {
+            // Legacy Transaction row FIRST: its unique reference stops a second charge
+            // for the same week before any money moves.
+            await Transaction.create([{
+                user: customerId,
+                userModel: "User",
+                type: "Wallet Payment",
+                amount: -feeAmount,
+                status: "Settled",
+                reference,
+                meta: { purpose: "weekly_subscription", expiresAt },
+            }], { session });
+
+            if (isWalletRedemptionReducesPayableEnabled()) {
+                // Same as checkout: canonical wallet (seeded from the legacy balance once).
+                const seedKey = `WLT-SEED-${String(customerId)}`;
+                const seeded = await LedgerEntry.findOne({ idempotencyKey: seedKey }, { _id: 1 }, { session });
+                if (!seeded) {
+                    const wallet = await getOrCreateWallet(OWNER_TYPE.CUSTOMER, customerId, { session });
+                    const gap = Math.round(((Number(existing.walletBalance) || 0) - (Number(wallet.availableBalance) || 0)) * 100) / 100;
+                    if (gap > 0) {
+                        await creditWallet({
+                            ownerType: OWNER_TYPE.CUSTOMER,
+                            ownerId: customerId,
+                            amount: gap,
+                            bucket: "available",
+                            session,
+                            ledgerType: LEDGER_TRANSACTION_TYPE.ADJUSTMENT || undefined,
+                            ledgerReference: seedKey,
+                            ledgerDescription: "Seed canonical wallet from legacy balance",
+                            idempotencyKey: seedKey,
+                            syncUserWalletBalance: false,
+                        });
+                    }
+                }
+                await debitWallet({
+                    ownerType: OWNER_TYPE.CUSTOMER,
+                    ownerId: customerId,
+                    amount: feeAmount,
+                    bucket: "available",
+                    session,
+                    ledgerType: LEDGER_TRANSACTION_TYPE.WALLET_PAYMENT,
+                    ledgerReference: reference,
+                    ledgerDescription: "Weekly subscription paid from wallet",
+                    idempotencyKey: reference,
+                    metadata: { purpose: "weekly_subscription" },
+                });
+            } else {
+                // Same as checkout (legacy): customer's walletBalance, atomic and never below 0.
+                const debited = await Customer.findOneAndUpdate(
+                    { _id: customerId, walletBalance: { $gte: feeAmount } },
+                    { $inc: { walletBalance: -feeAmount } },
+                    { new: true, session },
+                );
+                if (!debited) {
+                    const err = new Error("Insufficient balance");
+                    err.statusCode = 400;
+                    throw err;
+                }
+            }
+
+            await Customer.updateOne(
+                { _id: customerId },
+                {
+                    $set: {
+                        weeklySubscription: {
+                            status: "active",
+                            amount: feeAmount,
+                            paidAt: now,
+                            expiresAt,
+                            lastNotificationSentAt: null,
+                        },
+                    },
+                },
+                { session },
+            );
+        });
+
+        const customer = await Customer.findById(customerId);
+
+        // MLM: exactly the same calls as the Razorpay subscription path.
+        try {
+            await placeInTree({
+                entityId: customer._id,
+                entityType: "User",
+                sponsorId: customer.referralCode || null,
+            });
+            await processBinaryCommission({
+                entityId: customer._id,
+                entityType: "User",
+                source: "User Weekly Subscription",
+                amount: feeAmount,
+                remarks: `Customer ${customer.phone} Weekly Subscription Payment ₹${feeAmount}`,
+            });
+        } catch (mlmErr) {
+            console.error("Failed to process MLM for customer subscription:", mlmErr);
+        }
+
+        return handleResponse(res, 200, "Weekly subscription paid from wallet", {
+            expiresAt,
+            amount: feeAmount,
+            customer: sanitizeCustomer(customer),
+        });
+    } catch (error) {
+        if (error?.code === 11000) {
+            return handleResponse(res, 409, "This week's subscription is already paid. Please refresh.");
+        }
+        if (error?.statusCode === 400 || /insufficient/i.test(error?.message || "")) {
+            return handleResponse(res, 400, "Not enough wallet balance to pay the weekly subscription.");
+        }
+        console.error("Pay subscription from wallet failed:", error);
+        return handleResponse(res, 500, error.message || "Failed to pay subscription from wallet");
+    } finally {
+        session.endSession();
+    }
+};
+
+/* ===============================
+   CUSTOMER WITHDRAWAL (Bank Transfer / Wallet to Wallet / Quick Transfer)
+   Same rules as seller/delivery withdrawals: deductions from Settings via
+   computeWithdrawalCharges; the full amount is held from the wallet now and
+   given back if admin rejects the request.
+================================ */
+// Withdrawal = Bank Transfer / Quick Transfer (with deductions). Wallet to Wallet is a separate, free transfer to another user.
+const CUSTOMER_WITHDRAWAL_TYPES = ["bank_transfer", "quick_transfer"];
+
+export const requestCustomerWithdrawal = async (req, res) => {
+    const mongoose = (await import("mongoose")).default;
+    const session = await mongoose.startSession();
+    try {
+        const customerId = req.user.id;
+        const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0) {
+            return handleResponse(res, 400, "Please enter a valid amount");
+        }
+        if (req.body?.transferType === "wallet_to_wallet") {
+            return handleResponse(res, 400, "Use 'Transfer' to send money to another user's wallet (no charges).");
+        }
+        const transferType = CUSTOMER_WITHDRAWAL_TYPES.includes(req.body?.transferType) ? req.body.transferType : "bank_transfer";
+
+        // Where admin should send the money: bank account or UPI ID.
+        const d = req.body?.payoutDetails || {};
+        const payoutDetails = {
+            accountHolderName: String(d.accountHolderName || "").trim().slice(0, 80),
+            accountNumber: String(d.accountNumber || "").replace(/\s/g, ""),
+            ifsc: String(d.ifsc || "").trim().toUpperCase(),
+            upiId: String(d.upiId || "").trim(),
+        };
+        const hasBank = payoutDetails.accountHolderName.length >= 2 && /^\d{6,18}$/.test(payoutDetails.accountNumber) && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(payoutDetails.ifsc);
+        const hasUpi = /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(payoutDetails.upiId);
+        if (!hasBank && !hasUpi) {
+            return handleResponse(res, 400, "Please enter valid bank details (name, account number, IFSC) or a UPI ID");
+        }
+
+        const existing = await Customer.findById(customerId).select("walletBalance").lean();
+        if (!existing) return handleResponse(res, 404, "Customer not found");
+        if (amount > Number(existing.walletBalance || 0)) {
+            return handleResponse(res, 400, `Insufficient balance. Available: ₹${Number(existing.walletBalance || 0)}`);
+        }
+
+        const { computeWithdrawalCharges } = await import("../services/admin/walletAdminService.js");
+        const charges = await computeWithdrawalCharges(amount, transferType);
+        const reference = `CWDR-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+
+        let withdrawal;
+        await session.withTransaction(async () => {
+            [withdrawal] = await Transaction.create([{
+                user: customerId,
+                userModel: "User",
+                type: "Withdrawal",
+                amount: -Math.abs(amount),
+                status: "Pending",
+                reference,
+                meta: { transferType, withdrawalCharges: charges, payoutDetails },
+            }], { session });
+            await debitCustomerWalletForWithdrawal({ customerId, amount, reference, existing, session });
+        });
+
+        return handleResponse(res, 201, "Withdrawal request submitted successfully", withdrawal);
+    } catch (error) {
+        if (error?.statusCode === 400 || /insufficient/i.test(error?.message || "")) {
+            return handleResponse(res, 400, "Insufficient wallet balance");
+        }
+        console.error("Customer withdrawal request failed:", error);
+        return handleResponse(res, 500, error.message || "Failed to submit withdrawal request");
+    } finally {
+        session.endSession();
+    }
+};
+
+export const getCustomerWithdrawals = async (req, res) => {
+    try {
+        const items = await Transaction.find({ user: req.user.id, userModel: "User", type: "Withdrawal" })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .lean();
+        return handleResponse(res, 200, "Withdrawals fetched", items);
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
+/* Wallet hold for a withdrawal — same two paths as checkout (canonical wallet when the flag is on, legacy walletBalance otherwise). */
+async function debitCustomerWalletForWithdrawal({ customerId, amount, reference, existing, session, description = "Withdrawal request (amount held)" }) {
+    const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../constants/finance.js");
+    if (isWalletRedemptionReducesPayableEnabled()) {
+        const { debitWallet, getOrCreateWallet, creditWallet } = await import("../services/finance/walletService.js");
+        const LedgerEntry = (await import("../models/ledgerEntry.js")).default;
+        const seedKey = `WLT-SEED-${String(customerId)}`;
+        const seeded = await LedgerEntry.findOne({ idempotencyKey: seedKey }, { _id: 1 }, { session });
+        if (!seeded) {
+            const wallet = await getOrCreateWallet(OWNER_TYPE.CUSTOMER, customerId, { session });
+            const gap = Math.round(((Number(existing?.walletBalance) || 0) - (Number(wallet.availableBalance) || 0)) * 100) / 100;
+            if (gap > 0) {
+                await creditWallet({
+                    ownerType: OWNER_TYPE.CUSTOMER,
+                    ownerId: customerId,
+                    amount: gap,
+                    bucket: "available",
+                    session,
+                    ledgerType: LEDGER_TRANSACTION_TYPE.ADJUSTMENT,
+                    ledgerReference: seedKey,
+                    ledgerDescription: "Seed canonical wallet from legacy balance",
+                    idempotencyKey: seedKey,
+                    syncUserWalletBalance: false,
+                });
+            }
+        }
+        await debitWallet({
+            ownerType: OWNER_TYPE.CUSTOMER,
+            ownerId: customerId,
+            amount,
+            bucket: "available",
+            session,
+            ledgerType: LEDGER_TRANSACTION_TYPE.WALLET_PAYMENT,
+            ledgerReference: reference,
+            ledgerDescription: description,
+            idempotencyKey: reference,
+            metadata: { purpose: "customer_withdrawal" },
+        });
+        return;
+    }
+    const debited = await Customer.findOneAndUpdate(
+        { _id: customerId, walletBalance: { $gte: amount } },
+        { $inc: { walletBalance: -amount } },
+        { new: true, session },
+    );
+    if (!debited) {
+        const err = new Error("Insufficient balance");
+        err.statusCode = 400;
+        throw err;
+    }
+}
+
+/* ===============================
+   WALLET TO WALLET TRANSFER (client: option 2)
+   The MLM income that came into the wallet can be sent to another user's app
+   wallet. No deduction here — deductions apply only on withdrawal (Bank /
+   Quick Transfer). Transferable = MLM income received − already sent, never
+   more than the wallet balance.
+================================ */
+async function findCustomerByPhone(rawPhone) {
+    const digits = String(rawPhone || "").replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(digits)) return null;
+    return Customer.findOne({
+        $or: [{ phone: digits }, { phone: `+91${digits}` }, { phone: `91${digits}` }],
+    }).select("name phone isActive walletBalance");
+}
+
+const maskName = (name) => {
+    const parts = String(name || "User").trim().split(/\s+/);
+    return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1].charAt(0)}.` : parts[0];
+};
+
+async function getTransferableMlmIncome(customerId) {
+    const mongoose = (await import("mongoose")).default;
+    const oid = new mongoose.Types.ObjectId(String(customerId));
+    const [earned, sent, me] = await Promise.all([
+        Transaction.aggregate([
+            { $match: { user: oid, userModel: "User", type: "Bonus" } },
+            { $group: { _id: null, total: { $sum: "$amount" } } },
+        ]),
+        Transaction.aggregate([
+            { $match: { user: oid, userModel: "User", type: "Wallet Transfer", "meta.direction": "out", status: "Settled" } },
+            { $group: { _id: null, total: { $sum: { $abs: "$amount" } } } },
+        ]),
+        Customer.findById(customerId).select("walletBalance").lean(),
+    ]);
+    const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+    const mlmIncome = r4(earned[0]?.total);
+    const transferredOut = r4(sent[0]?.total);
+    const walletBalance = r4(me?.walletBalance);
+    const transferable = r4(Math.max(0, Math.min(walletBalance, mlmIncome - transferredOut)));
+    return { mlmIncome, transferredOut, walletBalance, transferable };
+}
+
+export const getWalletTransferSummary = async (req, res) => {
+    try {
+        const summary = await getTransferableMlmIncome(req.user.id);
+        const items = await Transaction.find({ user: req.user.id, userModel: "User", type: "Wallet Transfer" })
+            .sort({ createdAt: -1 })
+            .limit(30)
+            .lean();
+        return handleResponse(res, 200, "Wallet transfer summary fetched", {
+            ...summary,
+            items: items.map((t) => ({
+                id: String(t._id),
+                direction: t.meta?.direction,
+                amount: Math.abs(t.amount),
+                otherName: t.meta?.otherName || "",
+                otherPhone: t.meta?.otherPhone || "",
+                createdAt: t.createdAt,
+            })),
+        });
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
+export const findWalletTransferRecipient = async (req, res) => {
+    try {
+        const target = await findCustomerByPhone(req.query?.phone);
+        if (!target || target.isActive === false) return handleResponse(res, 404, "No user found with this mobile number");
+        if (String(target._id) === String(req.user.id)) return handleResponse(res, 400, "You cannot transfer to your own wallet");
+        return handleResponse(res, 200, "Recipient found", { name: maskName(target.name), phone: `XXXXXX${String(target.phone).slice(-4)}` });
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
+export const transferWalletToWallet = async (req, res) => {
+    const mongoose = (await import("mongoose")).default;
+    const session = await mongoose.startSession();
+    try {
+        const senderId = req.user.id;
+        const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+        if (!Number.isFinite(amount) || amount <= 0) return handleResponse(res, 400, "Please enter a valid amount");
+
+        const target = await findCustomerByPhone(req.body?.toPhone);
+        if (!target || target.isActive === false) return handleResponse(res, 404, "No user found with this mobile number");
+        if (String(target._id) === String(senderId)) return handleResponse(res, 400, "You cannot transfer to your own wallet");
+
+        const summary = await getTransferableMlmIncome(senderId);
+        if (amount > summary.transferable) {
+            return handleResponse(res, 400, `You can transfer only your MLM income. Available to transfer: ₹${summary.transferable}`);
+        }
+
+        const sender = await Customer.findById(senderId).select("name phone walletBalance").lean();
+        const ts = Date.now();
+        const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
+        const refOut = `WTR-${ts}-${rand}-OUT`;
+        const refIn = `WTR-${ts}-${rand}-IN`;
+
+        await session.withTransaction(async () => {
+            await Transaction.create([
+                {
+                    user: senderId,
+                    userModel: "User",
+                    type: "Wallet Transfer",
+                    amount: -amount,
+                    status: "Settled",
+                    reference: refOut,
+                    meta: { direction: "out", source: "mlm_income", otherCustomer: target._id, otherName: maskName(target.name), otherPhone: `XXXXXX${String(target.phone).slice(-4)}`, pairReference: refIn },
+                },
+                {
+                    user: target._id,
+                    userModel: "User",
+                    type: "Wallet Transfer",
+                    amount,
+                    status: "Settled",
+                    reference: refIn,
+                    meta: { direction: "in", source: "mlm_income", otherCustomer: senderId, otherName: maskName(sender?.name), otherPhone: `XXXXXX${String(sender?.phone || "").slice(-4)}`, pairReference: refOut },
+                },
+            ], { session, ordered: true });
+
+            await debitCustomerWalletForWithdrawal({ customerId: senderId, amount, reference: refOut, existing: sender, session, description: "Wallet to wallet transfer (sent)" });
+            await creditCustomerWallet({ customerId: target._id, amount, reference: refIn, existing: target, session, description: "Wallet to wallet transfer (received)" });
+        });
+
+        const after = await getTransferableMlmIncome(senderId);
+        return handleResponse(res, 200, `₹${amount} sent to ${maskName(target.name)}`, after);
+    } catch (error) {
+        if (error?.statusCode === 400 || /insufficient/i.test(error?.message || "")) {
+            return handleResponse(res, 400, "Insufficient wallet balance");
+        }
+        console.error("Wallet transfer failed:", error);
+        return handleResponse(res, 500, error.message || "Wallet transfer failed");
+    } finally {
+        session.endSession();
+    }
+};
+
+/* Credit a customer's wallet — same two paths as checkout (canonical wallet when the flag is on, legacy walletBalance otherwise). */
+async function creditCustomerWallet({ customerId, amount, reference, existing, session, description }) {
+    const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../constants/finance.js");
+    if (isWalletRedemptionReducesPayableEnabled()) {
+        const { getOrCreateWallet, creditWallet } = await import("../services/finance/walletService.js");
+        const LedgerEntry = (await import("../models/ledgerEntry.js")).default;
+        const seedKey = `WLT-SEED-${String(customerId)}`;
+        const seeded = await LedgerEntry.findOne({ idempotencyKey: seedKey }, { _id: 1 }, { session });
+        if (!seeded) {
+            const wallet = await getOrCreateWallet(OWNER_TYPE.CUSTOMER, customerId, { session });
+            const gap = Math.round(((Number(existing?.walletBalance) || 0) - (Number(wallet.availableBalance) || 0)) * 100) / 100;
+            if (gap > 0) {
+                await creditWallet({
+                    ownerType: OWNER_TYPE.CUSTOMER, ownerId: customerId, amount: gap, bucket: "available", session,
+                    ledgerType: LEDGER_TRANSACTION_TYPE.ADJUSTMENT, ledgerReference: seedKey,
+                    ledgerDescription: "Seed canonical wallet from legacy balance", idempotencyKey: seedKey, syncUserWalletBalance: false,
+                });
+            }
+        }
+        await creditWallet({
+            ownerType: OWNER_TYPE.CUSTOMER, ownerId: customerId, amount, bucket: "available", session,
+            ledgerType: LEDGER_TRANSACTION_TYPE.ADJUSTMENT, ledgerReference: reference,
+            ledgerDescription: description || "Wallet credit", idempotencyKey: reference,
+        });
+        return;
+    }
+    await Customer.updateOne({ _id: customerId }, { $inc: { walletBalance: amount } }, { session });
+}

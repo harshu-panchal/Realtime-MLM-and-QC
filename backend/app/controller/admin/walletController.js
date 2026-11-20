@@ -5,6 +5,7 @@ import {
   getAdminWalletOverview,
   getDeliveryTransactionsData,
   getDeliveryWithdrawalsData,
+  getCustomerWithdrawalsData,
   getSellerTransactionsData,
   getSellerWithdrawalsData,
   settleDeliveryTransactionById,
@@ -84,6 +85,20 @@ export const getDeliveryWithdrawals = async (req, res) => {
   }
 };
 
+export const getCustomerWithdrawals = async (req, res) => {
+  try {
+    const { page, limit, skip } = getPagination(req, {
+      defaultLimit: 25,
+      maxLimit: 200,
+    });
+
+    const data = await getCustomerWithdrawalsData({ page, limit, skip });
+    return handleResponse(res, 200, "Customer withdrawals fetched", data);
+  } catch (error) {
+    return handleResponse(res, 500, error.message);
+  }
+};
+
 export const updateWithdrawalStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -96,7 +111,7 @@ export const updateWithdrawalStatus = async (req, res) => {
 
     return handleResponse(res, 200, `Withdrawal ${status} successfully`);
   } catch (error) {
-    const statusCode = error.message === "Invalid status" ? 400 : 500;
+    const statusCode = error.statusCode || (error.message === "Invalid status" ? 400 : 500);
     return handleResponse(res, statusCode, error.message);
   }
 };

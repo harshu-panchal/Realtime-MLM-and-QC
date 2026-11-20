@@ -151,6 +151,16 @@ function eventDefinition(eventType) {
                 ? `Order #${payload.orderId} has been cancelled.`
                 : "An order has been cancelled."),
           },
+          {
+            // Only when a rider was already assigned (customer cancelled before packing).
+            role: NOTIFICATION_ROLES.DELIVERY,
+            recipientIds: (payload) => normalizeIdList(payload.deliveryId),
+            title: () => "Order Cancelled",
+            body: (payload) =>
+              payload.orderId
+                ? `Order #${payload.orderId} was cancelled by the customer. Please do not pick it up.`
+                : "An order assigned to you was cancelled by the customer.",
+          },
         ],
       };
     case NOTIFICATION_EVENTS.REFUND_INITIATED:

@@ -21,6 +21,13 @@ export const getSellerStats = async (req, res) => {
     }
 };
 
+// Seller wallet entries: shown with their own (signed) amount and this label.
+const WALLET_LEDGER_LABELS = {
+    'Seller Commission': 'Admin Commission',
+    'Wallet Recharge': 'Wallet Recharge',
+    'Seller Subscription': 'Subscription (Wallet)',
+};
+
 /* ===============================
    GET SELLER EARNINGS / TRANSACTIONS
 ================================ */
@@ -103,6 +110,12 @@ export const getSellerEarnings = async (req, res) => {
             });
         }
 
+        const commissionOrderIds = new Set(
+            transactions
+                .filter(t => t.type === 'Seller Commission' && t.order)
+                .map(t => String(t.order?._id || t.order)),
+        );
+
         return handleResponse(res, 200, "Earnings fetched successfully", {
             balances: {
                 settledBalance: settledBalance,
@@ -116,11 +129,16 @@ export const getSellerEarnings = async (req, res) => {
             ledger: transactions.map(t => ({
                 id: (t.reference || t._id).toString(),
                 type: t.type,
-                amount: t.order?.paymentBreakdown?.sellerPayoutTotal || t.amount,
+                // Wallet entries (commission / recharge / subscription) show their own amount.
+                // Orders whose commission is a separate row show the full credited amount,
+                // so the list adds up (e.g. +180 − 6.48 = 173.52).
+                amount: WALLET_LEDGER_LABELS[t.type] || (t.type === 'Order Payment' && commissionOrderIds.has(String(t.order?._id || t.order)))
+                    ? t.amount
+                    : (t.order?.paymentBreakdown?.sellerPayoutTotal || t.amount),
                 status: t.status,
                 date: t.createdAt.toISOString().split('T')[0],
                 time: t.createdAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                customer: t.type === 'Withdrawal' ? 'Bank Transfer' : 'Customer',
+                customer: WALLET_LEDGER_LABELS[t.type] || (t.type === 'Withdrawal' ? 'Bank Transfer' : 'Customer'),
                 ref: t.order ? `#${t.order.orderId}` : t.reference || t._id
             }))
         });

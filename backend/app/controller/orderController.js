@@ -424,6 +424,14 @@ export const updateOrderStatus = async (req, res) => {
 
     const canonicalOrderId = order.orderId;
 
+    // A cancelled order (e.g. customer cancelled before packing) cannot be moved
+    // forward by the seller / rider — prevents "packed"/"delivered" on a cancelled order.
+    const isCancelledOrder =
+      order.workflowStatus === "CANCELLED" || String(order.status || "").toLowerCase() === "cancelled";
+    if (isCancelledOrder && (role === "seller" || role === "delivery")) {
+      return handleResponse(res, 409, "This order was cancelled. Status cannot be changed.");
+    }
+
     if (order.workflowVersion >= 2 && role === "seller") {
       if (status === "confirmed") {
         try {

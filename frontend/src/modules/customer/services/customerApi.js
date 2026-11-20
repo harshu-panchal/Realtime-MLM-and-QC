@@ -12,6 +12,19 @@ export const customerApi = {
     axiosInstance.post("/customer/subscription/verify-payment", data),
   getSubscriptionStatus: () =>
     axiosInstance.get("/customer/subscription/status"),
+  paySubscriptionFromWallet: () =>
+    axiosInstance.post("/customer/subscription/pay-from-wallet"),
+  requestWithdrawal: (data) => {
+    invalidateCache("/customer/profile");
+    return axiosInstance.post("/customer/request-withdrawal", data);
+  },
+  getWithdrawals: () => axiosInstance.get("/customer/withdrawals"),
+  getWalletTransferSummary: () => axiosInstance.get("/customer/wallet-transfer/summary"),
+  findTransferRecipient: (phone) => axiosInstance.get("/customer/wallet-transfer/recipient", { params: { phone } }),
+  walletTransfer: (data) => {
+    invalidateCache("/customer/profile");
+    return axiosInstance.post("/customer/wallet-transfer", data);
+  },
   getProfile: () => getWithDedupe("/customer/profile", {}, { ttl: 5000 }), // Short cache for profile
   updateProfile: (data) => axiosInstance.put("/customer/profile", data),
   deleteAccount: () => axiosInstance.delete("/customer/delete-account"),

@@ -60,55 +60,27 @@ const Withdrawals = () => {
         document.body.appendChild(script);
     });
 
+    // Subscription is paid from the seller wallet (client requirement).
     const handlePaySubscription = async () => {
+        const fee = Number(subState?.fee || 0);
+        if (commission && Number(commission.walletBalance || 0) < fee) {
+            toast.error(`Not enough wallet balance. Please recharge your wallet to pay the ₹${fee} subscription.`);
+            setIsRechargeOpen(true);
+            return;
+        }
         setIsPayingSub(true);
         try {
-            if (!(await loadRazorpay())) {
-                toast.error("Payment gateway failed to load. Please check your internet connection.");
-                setIsPayingSub(false);
-                return;
-            }
-            const res = await sellerApi.createSubscriptionOrder();
+            const res = await sellerApi.paySubscriptionFromWallet();
             const r = res.data?.result || {};
-            if (r.exempt) {
-                toast.success("Subscription is not required right now.");
-                await loadSubscription();
-                setIsPayingSub(false);
-                return;
-            }
-            if (!r.razorpayOrderId) throw new Error("Unable to create subscription order");
-            const rzp = new window.Razorpay({
-                key: r.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-                amount: Math.round(Number(r.amount || 0) * 100),
-                currency: r.currency || "INR",
-                name: settings?.appName || "Seller Subscription",
-                description: `Seller Subscription (${r.validityDays} days)`,
-                order_id: r.razorpayOrderId,
-                theme: { color: "#0f172a" },
-                handler: async (pr) => {
-                    try {
-                        const v = await sellerApi.verifySubscriptionPayment({
-                            razorpay_order_id: pr.razorpay_order_id,
-                            razorpay_payment_id: pr.razorpay_payment_id,
-                            razorpay_signature: pr.razorpay_signature,
-                        });
-                        setSubState(v.data?.result || null);
-                        toast.success("Subscription activated! You can now request withdrawals.");
-                    } catch (error) {
-                        toast.error(error.response?.data?.message || "Payment verification failed");
-                    } finally {
-                        setIsPayingSub(false);
-                    }
-                },
-                modal: { ondismiss: () => setIsPayingSub(false) },
-            });
-            rzp.on("payment.failed", (resp) => {
-                toast.error(resp?.error?.description || "Payment failed");
-                setIsPayingSub(false);
-            });
-            rzp.open();
+            setSubState(r);
+            toast.success(r.exempt ? "Subscription is not required right now." : (r.changed === "activated" ? "Subscription paid from wallet! Your shop is active again." : "Subscription paid from wallet!"));
+            await loadCommission(1);
+            setCommissionPage(1);
+            refreshEarnings();
         } catch (error) {
-            toast.error(error.response?.data?.message || error.message || "Failed to start payment");
+            toast.error(error.response?.data?.message || "Failed to pay subscription");
+            await loadSubscription();
+        } finally {
             setIsPayingSub(false);
         }
     };
@@ -168,6 +140,7 @@ const Withdrawals = () => {
                         setRechargeAmount('');
                         setCommissionPage(1);
                         await loadCommission(1);
+                        loadSubscription();
                         refreshEarnings();
                     } catch (error) {
                         toast.error(error.response?.data?.message || "Payment verification failed");
@@ -181,7 +154,13 @@ const Withdrawals = () => {
                 toast.error(resp?.error?.description || "Payment failed");
                 setIsRecharging(false);
             });
-            rzp.open();
+            // The recharge popup (Radix Dialog) blocks clicks on the page while open,
+            // which also blocks the Razorpay window. Close it first, then open Razorpay.
+            setIsRechargeOpen(false);
+            setTimeout(() => {
+                document.body.style.pointerEvents = "";
+                rzp.open();
+            }, 350);
         } catch (error) {
             toast.error(error.response?.data?.message || error.message || "Failed to start payment");
             setIsRecharging(false);
@@ -329,8 +308,8 @@ const Withdrawals = () => {
                         </p>
                         <p className="text-xs font-medium text-slate-600 mt-0.5">
                             {subState.isActive
-                                ? `Valid until ${new Date(subState.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}. You can request withdrawals.`
-                                : `Pay ₹${subState.fee} for ${subState.validityDays} days to request withdrawals.`}
+                                ? `Valid until ${new Date(subState.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. ₹${subState.fee} is auto-deducted from your wallet every ${subState.validityDays} day(s).`
+                                : `₹${subState.fee} for ${subState.validityDays} day(s) is deducted from your wallet. If the wallet balance is not enough, your shop is suspended until you recharge.`}
                         </p>
                     </div>
                     <button
@@ -342,7 +321,7 @@ const Withdrawals = () => {
                             subState.isActive ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
                         )}
                     >
-                        {isPayingSub ? "Please wait..." : subState.isActive ? `Renew • ₹${subState.fee}` : `Pay & Activate • ₹${subState.fee}`}
+                        {isPayingSub ? "Please wait..." : subState.isActive ? `Renew from Wallet • ₹${subState.fee}` : `Pay from Wallet • ₹${subState.fee}`}
                     </button>
                 </div>
             )}
@@ -354,8 +333,8 @@ const Withdrawals = () => {
                         <div className="flex items-start gap-3 p-4 rounded-2xl bg-rose-50 border border-rose-200">
                             <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
                             <div>
-                                <p className="text-sm font-black text-rose-800">Shop suspended: wallet balance exhausted</p>
-                                <p className="text-xs font-medium text-rose-700 mt-0.5">Recharge your wallet to pay commission. Your shop will be activated automatically after recharge.</p>
+                                <p className="text-sm font-black text-rose-800">Shop suspended: please recharge your wallet</p>
+                                <p className="text-xs font-medium text-rose-700 mt-0.5">{commission.suspendReason || 'Recharge your wallet to pay commission.'} Your shop will be activated automatically after recharge.</p>
                             </div>
                         </div>
                     )}
@@ -407,12 +386,12 @@ const Withdrawals = () => {
                                     <tr key={t.id}>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                                         <td className="px-4 py-3 text-sm font-black text-slate-900">
-                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : `Commission • Order #${t.orderId || '-'}`}
-                                            {t.type !== 'Wallet Recharge' && t.commissionValue !== null && t.commissionValue !== undefined && (
+                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Seller Subscription' ? 'Seller Subscription' : `Commission • Order #${t.orderId || '-'}`}
+                                            {t.type === 'Seller Commission' && t.commissionValue !== null && t.commissionValue !== undefined && (
                                                 <span className="ml-2 text-[10px] font-bold text-slate-500">({t.commissionType === 'fixed' ? `₹${t.commissionValue} fixed` : `${t.commissionValue}%`})</span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : (t.paymentMode || '-')}</td>
+                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Seller Subscription' ? 'Wallet' : (t.paymentMode || '-')}</td>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.saleAmount !== null && t.saleAmount !== undefined ? inrC(t.saleAmount) : '-'}</td>
                                         <td className={cn("px-4 py-3 text-sm font-black text-right", t.amount < 0 ? "text-rose-600" : "text-emerald-600")}>
                                             {t.amount < 0 ? '- ' : '+ '}{inrC(Math.abs(t.amount))}
@@ -567,7 +546,8 @@ const Withdrawals = () => {
                     <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 flex items-center justify-between">
                         <div>
                             <p className="text-xs font-black text-slate-600 uppercase tracking-widest mb-1">Available to Withdraw</p>
-                            <h4 className="text-2xl font-black text-brand-600">₹{balances.available.toLocaleString()}</h4>
+                            {/* Same amount the server allows (wallet balance incl. recharge − min balance) */}
+                            <h4 className="text-2xl font-black text-brand-600">{commission ? inrC(commission.withdrawable) : `₹${balances.available.toLocaleString()}`}</h4>
                         </div>
                         <div className="h-12 w-12 bg-white rounded-xl flex items-center justify-center shadow-sm">
                             <Info className="h-6 w-6 text-slate-300" />
@@ -591,13 +571,11 @@ const Withdrawals = () => {
 
                         {/* Transfer type */}
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-2 gap-2">
 
                             {[
 
                                 { id: 'bank_transfer', label: 'Bank Transfer' },
-
-                                { id: 'wallet_to_wallet', label: 'Wallet to Wallet' },
 
                                 { id: 'quick_transfer', label: `Quick Transfer (+${Number(settings?.withdrawalQuickTransferPercent ?? 2)}%)` },
 
@@ -644,20 +622,6 @@ const Withdrawals = () => {
                                 </div>
                             );
                         })()}
-
-                        <div className="p-4 bg-brand-50/50 rounded-2xl border border-brand-100/50 space-y-3">
-                            <p className="text-[10px] font-black text-brand-600 uppercase tracking-widest mb-1">Transfer Destination</p>
-                            <div className="flex items-center gap-4">
-                                <div className="h-10 w-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
-                                    <Building2 className="h-5 w-5 text-brand-400" />
-                                </div>
-                                <div className="flex-1">
-                                    <p className="text-xs font-black text-slate-900 uppercase">HDFC Bank Limited</p>
-                                    <p className="text-[10px] font-bold text-slate-600 uppercase tracking-tighter">Acct Ending in **** 4589</p>
-                                </div>
-                                <ArrowRight className="h-4 w-4 text-slate-300" />
-                            </div>
-                        </div>
                     </div>
 
                     <div className="flex flex-col gap-3 pt-4">

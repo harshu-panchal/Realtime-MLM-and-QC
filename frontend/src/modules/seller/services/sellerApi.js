@@ -33,6 +33,7 @@ export const sellerApi = {
     getSubscriptionStatus: () => axiosInstance.get('/seller/subscription/status'),
     createSubscriptionOrder: () => axiosInstance.post('/seller/subscription/create-order'),
     verifySubscriptionPayment: (data) => axiosInstance.post('/seller/subscription/verify-payment', data),
+    paySubscriptionFromWallet: () => axiosInstance.post('/seller/subscription/pay-from-wallet'),
     getDeliveryBoys: () => axiosInstance.get('/seller/delivery-boys'),
     addDeliveryBoy: (data) => axiosInstance.post('/seller/delivery-boys', data),
     removeDeliveryBoy: (id) => axiosInstance.delete(`/seller/delivery-boys/${id}`),

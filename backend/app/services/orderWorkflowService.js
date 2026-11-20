@@ -876,9 +876,24 @@ export async function customerCancelV2(customerId, orderId, reason) {
     throw err;
   }
 
+  // Client rule: customer can cancel until the order is packed.
+  // Quick-commerce / takeaway: pending, accepted, searching rider, rider assigned
+  // (but not once the seller marked it "packed" / ready for pickup).
+  // E-commerce (Shiprocket) keeps the old rule: only before seller acceptance.
   const ws = resolveWorkflowStatus(order);
-  if (ws !== WORKFLOW_STATUS.SELLER_PENDING) {
-    const err = new Error("Order cannot be cancelled after confirmation");
+  const CANCELLABLE_BEFORE_PACKING = [
+    WORKFLOW_STATUS.SELLER_PENDING,
+    WORKFLOW_STATUS.SELLER_ACCEPTED,
+    WORKFLOW_STATUS.DELIVERY_SEARCH,
+    WORKFLOW_STATUS.DELIVERY_ASSIGNED,
+  ];
+  const isPacked = String(order.status || "").toLowerCase() === "packed";
+  const canCancel =
+    order.businessType === "ecommerce"
+      ? ws === WORKFLOW_STATUS.SELLER_PENDING
+      : CANCELLABLE_BEFORE_PACKING.includes(ws) && !isPacked;
+  if (!canCancel) {
+    const err = new Error("Order cannot be cancelled after it is packed");
     err.statusCode = 400;
     throw err;
   }
@@ -887,7 +902,8 @@ export async function customerCancelV2(customerId, orderId, reason) {
     {
       orderId,
       customer: customerId,
-      workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
+      workflowStatus: ws,
+      status: { $ne: "packed" },
     },
     {
       $set: {
@@ -907,6 +923,15 @@ export async function customerCancelV2(customerId, orderId, reason) {
   }
 
   await removeSellerTimeoutJob(orderId);
+  // Cancelled while riders were being searched: stop the search and pull the offer back from riders.
+  if (ws === WORKFLOW_STATUS.DELIVERY_SEARCH) {
+    try {
+      await removeDeliveryTimeoutJob(orderId, order.deliverySearchMeta?.attempt || 1);
+      await retractDeliveryBroadcastForOrder(orderId, null);
+    } catch (e) {
+      logger.warn("customerCancelV2 rider search cleanup failed", { orderId, error: e.message });
+    }
+  }
   await compensateOrderCancellation(updated, orderId);
   emitOrderStatusUpdate(orderId, { workflowStatus: WORKFLOW_STATUS.CANCELLED }, updated.customer);
   emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_CANCELLED, {
@@ -914,6 +939,8 @@ export async function customerCancelV2(customerId, orderId, reason) {
     customerId: updated.customer,
     userId: updated.customer,
     sellerId: updated.seller,
+    // Assigned rider (if any) is told too.
+    deliveryId: updated.deliveryBoy || undefined,
     customerMessage: "Your order has been cancelled successfully.",
     sellerMessage: `Order #${updated.orderId} was cancelled by customer.`,
   });

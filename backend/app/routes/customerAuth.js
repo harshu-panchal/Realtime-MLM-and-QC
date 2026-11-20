@@ -10,6 +10,12 @@ import {
     createCustomerSubscriptionOrder,
     verifyCustomerSubscriptionPayment,
     getCustomerSubscriptionStatus,
+    payCustomerSubscriptionFromWallet,
+    requestCustomerWithdrawal,
+    getCustomerWithdrawals,
+    getWalletTransferSummary,
+    findWalletTransferRecipient,
+    transferWalletToWallet,
 } from "../controller/customerAuthController.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
 import {
@@ -33,6 +39,14 @@ router.post("/verify-otp", authRouteRateLimiter, otpRouteRateLimiter, smallAuthP
 router.post("/subscription/create-order", createCustomerSubscriptionOrder);
 router.post("/subscription/verify-payment", verifyCustomerSubscriptionPayment);
 router.get("/subscription/status", verifyToken, getCustomerSubscriptionStatus);
+router.post("/subscription/pay-from-wallet", verifyToken, payCustomerSubscriptionFromWallet);
+// Customer withdrawal (Bank Transfer / Wallet to Wallet / Quick Transfer)
+router.post("/request-withdrawal", verifyToken, requestCustomerWithdrawal);
+router.get("/withdrawals", verifyToken, getCustomerWithdrawals);
+// Wallet to Wallet transfer (MLM income, no deduction)
+router.get("/wallet-transfer/summary", verifyToken, getWalletTransferSummary);
+router.get("/wallet-transfer/recipient", verifyToken, findWalletTransferRecipient);
+router.post("/wallet-transfer", verifyToken, transferWalletToWallet);
 
 // FCM push token registration
 router.post("/fcm-token", verifyToken, registerPushToken);

@@ -89,6 +89,17 @@ const Orders = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ordersFromContext?.length, ordersFromContext?.[0]?.orderId]);
 
+    // Keep the open order-details popup in sync with the latest order data, so it
+    // never shows an old status (e.g. still "Pending" after the order was accepted).
+    useEffect(() => {
+        if (!selectedOrder) return;
+        const fresh = orders.find((o) => o.id === selectedOrder.id);
+        if (fresh && (fresh.status !== selectedOrder.status || fresh.workflowStatus !== selectedOrder.workflowStatus)) {
+            setSelectedOrder(fresh);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orders]);
+
     const fetchOrders = async (requestedPage = 1, showPageLoader = false) => {
         try {
             if (showPageLoader) {
@@ -135,6 +146,10 @@ const Orders = () => {
                     ? `${order.address.address || ''}, ${order.address.city || ''}`.trim()
                     : '',
                 location: order.address?.location || null,
+                // Delivery boy who took the order (populated by the backend: name + phone)
+                deliveryBoy: order.deliveryBoy && typeof order.deliveryBoy === 'object'
+                    ? { name: order.deliveryBoy.name || '', phone: order.deliveryBoy.phone || '' }
+                    : null,
                 payment: order.payment?.method === 'cash' || order.payment?.method === 'cod'
                     ? 'Cash on Delivery'
                     : 'Online Paid'
@@ -234,7 +249,14 @@ const Orders = () => {
             }
         } catch (error) {
             console.error("Failed to update status:", error);
-            showToast(error?.response?.data?.message || "Failed to update status", "error");
+            if (error?.response?.status === 409 && String(newStatus).toLowerCase() === "confirmed") {
+                // Already accepted (e.g. from the new-order popup) or the accept time is over.
+                showToast("This order is already accepted or its accept time is over. Showing the latest status.", "warning");
+            } else {
+                showToast(error?.response?.data?.message || "Failed to update status", "error");
+            }
+            // Reload so the list and the open popup show the real status.
+            fetchOrders(page, false);
         }
     };
 
@@ -830,6 +852,27 @@ const Orders = () => {
                                                         <p className="text-xs font-semibold text-slate-600 mt-0.5">{selectedOrder.customer.email || 'NA'}</p>
                                                     </div>
                                                 </div>
+                                                {selectedOrder.orderType !== 'takeaway' && (
+                                                    <div>
+                                                        <h4 className="text-xs font-black text-slate-600 uppercase tracking-widest mb-2 flex items-center gap-2">
+                                                            <HiOutlineTruck className="h-3 w-3 text-brand-500" /> Delivery Boy
+                                                        </h4>
+                                                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-sm">
+                                                            {selectedOrder.deliveryBoy ? (
+                                                                <>
+                                                                    <p className="text-xs font-bold text-slate-800">{selectedOrder.deliveryBoy.name || 'Delivery Partner'}</p>
+                                                                    {selectedOrder.deliveryBoy.phone && (
+                                                                        <a href={`tel:${selectedOrder.deliveryBoy.phone}`} className="text-xs font-semibold text-brand-600 mt-0.5 inline-block">
+                                                                            {selectedOrder.deliveryBoy.phone}
+                                                                        </a>
+                                                                    )}
+                                                                </>
+                                                            ) : (
+                                                                <p className="text-xs font-semibold text-slate-500">Not assigned yet</p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="space-y-3 sm:space-y-4">
                                                 <div className="bg-primary/5 p-3 sm:p-4 rounded-3xl border border-primary/10">

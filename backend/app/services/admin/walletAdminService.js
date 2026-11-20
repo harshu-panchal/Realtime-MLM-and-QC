@@ -137,6 +137,66 @@ export async function getDeliveryWithdrawalsData({ page, limit, skip }) {
   };
 }
 
+export async function getCustomerWithdrawalsData({ page, limit, skip }) {
+  const query = { userModel: "User", type: "Withdrawal" };
+  const [transactions, total] = await Promise.all([
+    Transaction.find(query)
+      .populate("user", "name phone")
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Transaction.countDocuments(query),
+  ]);
+  return {
+    items: transactions,
+    page,
+    limit,
+    total,
+    totalPages: Math.ceil(total / limit) || 1,
+  };
+}
+
+/**
+ * Customer withdrawals hold the amount from the wallet at request time, so a
+ * rejection must give it back exactly once. Status moves atomically from
+ * Pending/Processing; a finished request cannot be changed again.
+ */
+async function updateCustomerWithdrawalStatus(transaction, { status, reason }) {
+  const id = transaction._id;
+  const updated = await Transaction.findOneAndUpdate(
+    { _id: id, status: { $in: ["Pending", "Processing"] } },
+    { $set: { status, ...(reason ? { notes: reason } : {}) } },
+    { new: true },
+  );
+  if (!updated) {
+    const err = new Error(`This withdrawal is already ${transaction.status}`);
+    err.statusCode = 409;
+    throw err;
+  }
+  if (status === "Failed") {
+    const amount = Math.abs(Number(updated.amount) || 0);
+    const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../../constants/finance.js");
+    if (isWalletRedemptionReducesPayableEnabled()) {
+      const { creditWallet } = await import("../finance/walletService.js");
+      await creditWallet({
+        ownerType: OWNER_TYPE.CUSTOMER,
+        ownerId: updated.user,
+        amount,
+        bucket: "available",
+        ledgerType: LEDGER_TRANSACTION_TYPE.ADJUSTMENT,
+        ledgerReference: `${updated.reference}-REFUND`,
+        ledgerDescription: "Withdrawal rejected - amount returned",
+        idempotencyKey: `${updated.reference}-REFUND`,
+      });
+    } else {
+      const Customer = (await import("../../models/customer.js")).default;
+      await Customer.updateOne({ _id: updated.user }, { $inc: { walletBalance: amount } });
+    }
+  }
+  return updated;
+}
+
 export async function updateWithdrawalStatusById({ id, status, reason }) {
   if (!["Settled", "Failed", "Processing"].includes(status)) {
     throw new Error("Invalid status");
@@ -145,6 +205,10 @@ export async function updateWithdrawalStatusById({ id, status, reason }) {
   const transaction = await Transaction.findById(id).populate("user", "name");
   if (!transaction) {
     return null;
+  }
+
+  if (transaction.userModel === "User" && transaction.type === "Withdrawal") {
+    return updateCustomerWithdrawalStatus(transaction, { status, reason });
   }
 
   transaction.status = status;

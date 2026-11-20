@@ -58,6 +58,10 @@ const transactionSchema = new mongoose.Schema(
                 "Seller Commission",
                 // Seller adds money to own wallet via Razorpay (positive)
                 "Wallet Recharge",
+                // Seller subscription paid from the seller wallet (negative)
+                "Seller Subscription",
+                // Customer → customer app wallet transfer (MLM income; −out / +in)
+                "Wallet Transfer",
             ],
             required: true,
         },

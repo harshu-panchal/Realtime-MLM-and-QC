@@ -12,7 +12,7 @@ import {
     createSellerOnboardingOrder,
     verifySellerOnboardingPayment,
 } from "../controller/sellerAuthController.js";
-import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment, getSellerCommissionSummaryController, createSellerWalletRechargeOrder, verifySellerWalletRecharge } from "../controller/sellerController.js";
+import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment, getSellerCommissionSummaryController, createSellerWalletRechargeOrder, verifySellerWalletRecharge, paySellerSubscriptionFromWalletController } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsController.js";
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
@@ -84,6 +84,7 @@ router.delete("/delivery-boys/:id", verifyToken, allowRoles("seller"), removeSel
 router.get("/subscription/status", verifyToken, allowRoles("seller"), getSellerSubscriptionStatus);
 router.post("/subscription/create-order", verifyToken, allowRoles("seller"), createSellerSubscriptionOrder);
 router.post("/subscription/verify-payment", verifyToken, allowRoles("seller"), verifySellerSubscriptionPayment);
+router.post("/subscription/pay-from-wallet", verifyToken, allowRoles("seller"), paySellerSubscriptionFromWalletController);
 
 // Analytics & Financials
 router.get("/stats", verifyToken, allowRoles("seller"), getSellerStats);

@@ -158,6 +158,10 @@ const OrderDetailPage = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Customer cancel (allowed until the order is packed)
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const [returnDetails, setReturnDetails] = useState(null);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [requestingReturn, setRequestingReturn] = useState(false);
@@ -464,6 +468,33 @@ const OrderDetailPage = () => {
   };
 
   const status = order ? getLegacyStatusFromOrder(order) : null;
+
+  // Client rule: customer can cancel until the order is packed (same rule as the backend).
+  const canCustomerCancel = (() => {
+    if (!order) return false;
+    const ws = String(order.workflowStatus || "").toUpperCase();
+    const raw = String(order.status || "").toLowerCase();
+    if (raw === "cancelled" || ws === "CANCELLED") return false;
+    if ((Number(order.workflowVersion) || 0) < 2) return raw === "pending";
+    if (order.businessType === "ecommerce") return ws === "SELLER_PENDING";
+    return ["SELLER_PENDING", "SELLER_ACCEPTED", "DELIVERY_SEARCH", "DELIVERY_ASSIGNED"].includes(ws) && raw !== "packed";
+  })();
+
+  const handleCancelOrder = async () => {
+    if (!order) return;
+    setCancelling(true);
+    try {
+      await customerApi.cancelOrder(order.orderId, { reason: cancelReason.trim() || "Cancelled by customer" });
+      setOrder((prev) => (prev ? { ...prev, status: "cancelled", workflowStatus: "CANCELLED" } : prev));
+      setShowCancelModal(false);
+      setCancelReason("");
+      toast.success("Order cancelled. Any amount paid will be refunded.");
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Unable to cancel this order");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   /**
    * mapStatus — what we tell LiveTrackingMap.
@@ -980,6 +1011,48 @@ const OrderDetailPage = () => {
               initialOtp={order?.deliveryOtp}
             />
           </>
+        )}
+
+        {/* Cancel order (until packed) */}
+        {canCustomerCancel && (
+          <div className="bg-white rounded-3xl p-4 shadow-sm border border-rose-100 flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold text-slate-600">You can cancel this order until it is packed.</p>
+            <button
+              type="button"
+              onClick={() => setShowCancelModal(true)}
+              className="shrink-0 px-4 py-2 rounded-xl border-2 border-rose-500 text-rose-600 text-xs font-black uppercase tracking-wider hover:bg-rose-50"
+            >
+              Cancel Order
+            </button>
+          </div>
+        )}
+
+        {showCancelModal && (
+          <div className="fixed inset-0 z-[100] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !cancelling && setShowCancelModal(false)}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-4"
+              style={{ paddingBottom: "calc(1.25rem + var(--app-safe-bottom, 0px))" }}
+            >
+              <h3 className="text-lg font-black text-slate-900">Cancel this order?</h3>
+              <p className="text-xs text-slate-500">If you paid online or from your wallet, the amount will be refunded.</p>
+              <textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value.slice(0, 200))}
+                placeholder="Reason (optional)"
+                rows={3}
+                className="w-full px-4 py-3 rounded-2xl ring-1 ring-slate-200 text-sm outline-none"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setShowCancelModal(false)} disabled={cancelling} className="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-black uppercase">
+                  Keep Order
+                </button>
+                <button type="button" onClick={handleCancelOrder} disabled={cancelling} className="flex-1 py-3 rounded-2xl bg-rose-600 text-white text-xs font-black uppercase disabled:opacity-60">
+                  {cancelling ? "Cancelling..." : "Yes, Cancel"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Delivery Partner Card - Redesigned */}

@@ -20,7 +20,8 @@ import {
     CheckCircle,
     FileText,
     AlertCircle,
-    RotateCw
+    RotateCw,
+    User
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -43,17 +44,21 @@ const WithdrawalRequests = () => {
     const [pageSize, setPageSize] = useState(25);
     const [sellerTotal, setSellerTotal] = useState(0);
     const [deliveryTotal, setDeliveryTotal] = useState(0);
+    const [customerRequests, setCustomerRequests] = useState([]);
+    const [customerPage, setCustomerPage] = useState(1);
+    const [customerTotal, setCustomerTotal] = useState(0);
 
-    const fetchData = async (sellerPageNum = 1, deliveryPageNum = 1) => {
+    const fetchData = async (sellerPageNum = 1, deliveryPageNum = 1, customerPageNum = customerPage) => {
         try {
             setLoading(true);
             const commonParams = { page: 1, limit: pageSize };
             if (searchTerm.trim()) commonParams.search = searchTerm.trim();
             if (filterStatus !== 'all') commonParams.status = filterStatus;
 
-            const [sellerRes, deliveryRes] = await Promise.all([
+            const [sellerRes, deliveryRes, customerRes] = await Promise.all([
                 adminApi.getSellerWithdrawals({ ...commonParams, page: sellerPageNum }).catch(err => ({ data: { success: false, result: {} } })),
-                adminApi.getDeliveryWithdrawals({ ...commonParams, page: deliveryPageNum }).catch(err => ({ data: { success: false, result: {} } }))
+                adminApi.getDeliveryWithdrawals({ ...commonParams, page: deliveryPageNum }).catch(err => ({ data: { success: false, result: {} } })),
+                adminApi.getCustomerWithdrawals({ ...commonParams, page: customerPageNum }).catch(err => ({ data: { success: false, result: {} } }))
             ]);
 
             if (sellerRes.data.success) {
@@ -70,6 +75,13 @@ const WithdrawalRequests = () => {
                 setDeliveryTotal(typeof payload.total === 'number' ? payload.total : items.length);
                 setDeliveryPage(typeof payload.page === 'number' ? payload.page : deliveryPageNum);
             }
+            if (customerRes.data.success) {
+                const payload = customerRes.data.result || {};
+                const items = Array.isArray(payload.items) ? payload.items : (customerRes.data.results || []);
+                setCustomerRequests(items);
+                setCustomerTotal(typeof payload.total === 'number' ? payload.total : items.length);
+                setCustomerPage(typeof payload.page === 'number' ? payload.page : customerPageNum);
+            }
         } catch (error) {
             console.error("Fetch error:", error);
             toast.error("Failed to fetch requests");
@@ -80,7 +92,7 @@ const WithdrawalRequests = () => {
 
     useEffect(() => {
         const timer = setTimeout(() => {
-            fetchData(1, 1);
+            fetchData(1, 1, 1);
         }, 500);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,10 +106,15 @@ const WithdrawalRequests = () => {
         fetchData(sellerPage, p);
         setDeliveryPage(p);
     };
+    const fetchCustomerPage = (p) => {
+        fetchData(sellerPage, deliveryPage, p);
+        setCustomerPage(p);
+    };
 
     const stats = useMemo(() => {
         const sData = Array.isArray(sellerRequests) ? sellerRequests : [];
         const dData = Array.isArray(deliveryRequests) ? deliveryRequests : [];
+        const cData = Array.isArray(customerRequests) ? customerRequests : [];
 
         return {
             sellers: {
@@ -109,12 +126,17 @@ const WithdrawalRequests = () => {
                 pending: dData.filter(r => r.status === 'Pending' || r.status === 'Processing').length,
                 amount: Math.abs(dData.filter(r => r.status === 'Pending' || r.status === 'Processing').reduce((acc, r) => acc + (Number(r.amount) || 0), 0)),
                 processed: dData.filter(r => r.status === 'Settled').length
+            },
+            customers: {
+                pending: cData.filter(r => r.status === 'Pending' || r.status === 'Processing').length,
+                amount: Math.abs(cData.filter(r => r.status === 'Pending' || r.status === 'Processing').reduce((acc, r) => acc + (Number(r.amount) || 0), 0)),
+                processed: cData.filter(r => r.status === 'Settled').length
             }
         };
-    }, [sellerRequests, deliveryRequests]);
+    }, [sellerRequests, deliveryRequests, customerRequests]);
 
     const currentData = useMemo(() => {
-        const data = activeTab === 'sellers' ? (sellerRequests || []) : (deliveryRequests || []);
+        const data = activeTab === 'sellers' ? (sellerRequests || []) : activeTab === 'customers' ? (customerRequests || []) : (deliveryRequests || []);
         return data.filter(r => {
             const name = r.user?.shopName || r.user?.name || "";
             const matchesSearch = name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -122,7 +144,7 @@ const WithdrawalRequests = () => {
             const matchesStatus = filterStatus === 'all' || r.status?.toLowerCase() === filterStatus.toLowerCase();
             return matchesSearch && matchesStatus;
         });
-    }, [activeTab, sellerRequests, deliveryRequests, searchTerm, filterStatus]);
+    }, [activeTab, sellerRequests, deliveryRequests, customerRequests, searchTerm, filterStatus]);
 
     const handleAction = (type, request) => {
         setActionModal({ isOpen: true, type, request });
@@ -135,11 +157,11 @@ const WithdrawalRequests = () => {
             const res = await adminApi.updateWithdrawalStatus(actionModal.request._id, { status });
             if (res.data.success) {
                 toast.success(`Request ${status} successfully`);
-                fetchData(sellerPage, deliveryPage);
+                fetchData(sellerPage, deliveryPage, customerPage);
                 setActionModal({ isOpen: false, type: null, request: null });
             }
         } catch (error) {
-            toast.error("Action failed");
+            toast.error(error?.response?.data?.message || "Action failed");
         } finally {
             setLoading(false);
         }
@@ -154,11 +176,11 @@ const WithdrawalRequests = () => {
                         Withdrawal Requests
                         <Badge variant="primary" className="text-[10px] px-2 py-0.5 font-bold uppercase tracking-wider">Financial Hub</Badge>
                     </h1>
-                    <p className="ds-description mt-1">Review and process fund disbursement requests from sellers and delivery partners.</p>
+                    <p className="ds-description mt-1">Review and process fund disbursement requests from sellers, delivery partners and customers.</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button
-                        onClick={() => fetchData(sellerPage, deliveryPage)}
+                        onClick={() => fetchData(sellerPage, deliveryPage, customerPage)}
                         className="p-2.5 bg-white ring-1 ring-slate-200 text-slate-600 rounded-2xl hover:bg-slate-50 transition-all shadow-sm"
                     >
                         <RotateCw className={cn("h-4 w-4", loading && "animate-spin")} />
@@ -173,9 +195,9 @@ const WithdrawalRequests = () => {
             {/* Quick Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {[
-                    { label: 'Total Pending', value: stats.sellers.pending + stats.delivery.pending, icon: Clock, color: 'amber', bg: 'bg-amber-50', iconColor: 'text-amber-500' },
-                    { label: 'Pending Volume', value: `₹${(stats.sellers.amount + stats.delivery.amount).toLocaleString()}`, icon: Banknote, color: 'blue', bg: 'bg-brand-50', iconColor: 'text-brand-500' },
-                    { label: 'Settled Today', value: stats.sellers.processed + stats.delivery.processed, icon: CheckCircle2, color: 'emerald', bg: 'bg-brand-50', iconColor: 'text-brand-500' },
+                    { label: 'Total Pending', value: stats.sellers.pending + stats.delivery.pending + stats.customers.pending, icon: Clock, color: 'amber', bg: 'bg-amber-50', iconColor: 'text-amber-500' },
+                    { label: 'Pending Volume', value: `₹${(stats.sellers.amount + stats.delivery.amount + stats.customers.amount).toLocaleString()}`, icon: Banknote, color: 'blue', bg: 'bg-brand-50', iconColor: 'text-brand-500' },
+                    { label: 'Settled Today', value: stats.sellers.processed + stats.delivery.processed + stats.customers.processed, icon: CheckCircle2, color: 'emerald', bg: 'bg-brand-50', iconColor: 'text-brand-500' },
                 ].map((stat, i) => (
                     <Card key={i} className="p-6 border-none shadow-sm ring-1 ring-slate-100 bg-white">
                         <div className="flex items-center gap-4">
@@ -222,6 +244,20 @@ const WithdrawalRequests = () => {
                                 "ml-1 px-2 py-0.5 rounded-full text-[10px]",
                                 activeTab === 'delivery' ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-600"
                             )}>{deliveryRequests.length}</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveTab('customers')}
+                            className={cn(
+                                "flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold transition-all",
+                                activeTab === 'customers' ? "bg-white text-slate-900 shadow-md" : "text-slate-500 hover:text-slate-700"
+                            )}
+                        >
+                            <User className="h-4 w-4" />
+                            CUSTOMERS
+                            <span className={cn(
+                                "ml-1 px-2 py-0.5 rounded-full text-[10px]",
+                                activeTab === 'customers' ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-600"
+                            )}>{customerRequests.length}</span>
                         </button>
                     </div>
 
@@ -275,7 +311,7 @@ const WithdrawalRequests = () => {
                                                     "h-12 w-12 rounded-2xl flex items-center justify-center shadow-inner",
                                                     activeTab === 'sellers' ? "bg-brand-50 text-brand-600" : "bg-brand-50 text-brand-600"
                                                 )}>
-                                                    {activeTab === 'sellers' ? <Building2 className="h-6 w-6" /> : <Truck className="h-6 w-6" />}
+                                                    {activeTab === 'sellers' ? <Building2 className="h-6 w-6" /> : activeTab === 'customers' ? <User className="h-6 w-6" /> : <Truck className="h-6 w-6" />}
                                                 </div>
                                                 <div>
                                                     <p className="text-sm font-bold text-slate-900 group-hover:text-primary transition-colors cursor-pointer" onClick={() => setSelectedRequest(req)}>
@@ -358,15 +394,16 @@ const WithdrawalRequests = () => {
                     </div>
                     <div className="px-6 py-3 border-t border-slate-100">
                         <Pagination
-                            page={activeTab === 'sellers' ? sellerPage : deliveryPage}
-                            totalPages={Math.ceil((activeTab === 'sellers' ? sellerTotal : deliveryTotal) / pageSize) || 1}
-                            total={activeTab === 'sellers' ? sellerTotal : deliveryTotal}
+                            page={activeTab === 'sellers' ? sellerPage : activeTab === 'customers' ? customerPage : deliveryPage}
+                            totalPages={Math.ceil((activeTab === 'sellers' ? sellerTotal : activeTab === 'customers' ? customerTotal : deliveryTotal) / pageSize) || 1}
+                            total={activeTab === 'sellers' ? sellerTotal : activeTab === 'customers' ? customerTotal : deliveryTotal}
                             pageSize={pageSize}
-                            onPageChange={activeTab === 'sellers' ? fetchSellerPage : fetchDeliveryPage}
+                            onPageChange={activeTab === 'sellers' ? fetchSellerPage : activeTab === 'customers' ? fetchCustomerPage : fetchDeliveryPage}
                             onPageSizeChange={(newSize) => {
                                 setPageSize(newSize);
                                 setSellerPage(1);
                                 setDeliveryPage(1);
+                                setCustomerPage(1);
                             }}
                             loading={loading}
                         />
@@ -388,7 +425,7 @@ const WithdrawalRequests = () => {
                                 "h-20 w-20 rounded-xl flex items-center justify-center shadow-xl",
                                 activeTab === 'sellers' ? "bg-black  text-primary-foreground" : "bg-black  text-primary-foreground"
                             )}>
-                                {activeTab === 'sellers' ? <Building2 className="h-10 w-10" /> : <Truck className="h-10 w-10" />}
+                                {activeTab === 'sellers' ? <Building2 className="h-10 w-10" /> : activeTab === 'customers' ? <User className="h-10 w-10" /> : <Truck className="h-10 w-10" />}
                             </div>
                             <div>
                                 <h3 className="text-2xl font-black text-slate-900 tracking-tight">{selectedRequest.user?.shopName || selectedRequest.user?.name || "Unknown"}</h3>
@@ -419,6 +456,22 @@ const WithdrawalRequests = () => {
                                         <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Admin Charge ({c.adminChargePercent}%)</span><span>- {fmt(c.adminChargeAmount)}</span></div>
                                         {Number(c.quickTransferAmount) > 0 && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Quick Transfer ({c.quickTransferPercent}%)</span><span>- {fmt(c.quickTransferAmount)}</span></div>)}
                                         <div className="flex justify-between text-sm font-black text-emerald-700 pt-2 border-t border-slate-100"><span>Amount to Pay</span><span>{fmt(c.netPayable)}</span></div>
+                                    </Card>
+                                );
+                            })()}
+                            {selectedRequest.meta?.payoutDetails && (() => {
+                                const d = selectedRequest.meta.payoutDetails;
+                                return (
+                                    <Card className="p-5 border-none bg-white ring-1 ring-slate-100 rounded-xl space-y-1.5">
+                                        <p className="ds-label mb-1">Send Money To</p>
+                                        {d.accountNumber && (
+                                            <>
+                                                <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Account Holder</span><span className="text-slate-900">{d.accountHolderName || '-'}</span></div>
+                                                <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Account Number</span><span className="text-slate-900 font-mono">{d.accountNumber}</span></div>
+                                                <div className="flex justify-between text-xs font-semibold text-slate-600"><span>IFSC</span><span className="text-slate-900 font-mono">{d.ifsc || '-'}</span></div>
+                                            </>
+                                        )}
+                                        {d.upiId && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>UPI ID</span><span className="text-slate-900 font-mono">{d.upiId}</span></div>)}
                                     </Card>
                                 );
                             })()}

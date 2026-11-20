@@ -250,7 +250,7 @@ export const processBinaryCommission = async ({ entityId, entityType, source, am
           type: "Bonus",
           amount: PER_ID_INCOME,
           status: "Settled",
-          reference: `MLM-PER-ID-${startNode._id}`,
+          reference: `MLM-PER-ID-${startNode._id}-${currentNode._id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           meta: { source, amount, note: "Per-ID Income 0.0002", remarks },
         });
 
@@ -279,7 +279,7 @@ export const processBinaryCommission = async ({ entityId, entityType, source, am
         // Admin Wallet Credit
         // Using ownerType "ADMIN" with a centralized ownerId "SYSTEM"
         await Wallet.findOneAndUpdate(
-          { ownerType: "ADMIN", ownerId: "ADMIN_SYSTEM_WALLET" },
+          { ownerType: "ADMIN", ownerId: null },
           { $inc: { availableBalance: pairAmount, totalCredited: pairAmount } },
           { upsert: true }
         );

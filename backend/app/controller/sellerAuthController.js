@@ -463,6 +463,24 @@ export const loginSeller = async (req, res) => {
             return handleResponse(res, 401, "Invalid credentials");
         }
 
+        // Wallet rules (subscription from wallet / balance) before the approval check.
+        try {
+            const { enforceSellerWalletStatus } = await import("../services/sellerCommissionService.js");
+            await enforceSellerWalletStatus(seller._id);
+            const fresh = await Seller.findById(seller._id).select("applicationStatus isActive isVerified walletSuspended rejectionReason statusBeforeSuspension subscription").lean();
+            if (fresh) {
+                seller.applicationStatus = fresh.applicationStatus;
+                seller.isActive = fresh.isActive;
+                seller.isVerified = fresh.isVerified;
+                seller.walletSuspended = fresh.walletSuspended;
+                seller.rejectionReason = fresh.rejectionReason;
+                seller.statusBeforeSuspension = fresh.statusBeforeSuspension;
+                seller.subscription = fresh.subscription;
+            }
+        } catch (walletErr) {
+            console.error("wallet rules on login failed:", walletErr.message);
+        }
+
         const applicationStatus =
             seller.applicationStatus || (seller.isVerified ? "approved" : "pending");
         const isApproved =

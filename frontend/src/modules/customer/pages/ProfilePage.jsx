@@ -101,6 +101,31 @@ const ProfilePage = () => {
             setIsRenewing(false);
         }
     };
+    // Weekly subscription paid from the customer's wallet.
+    const [isPayingFromWallet, setIsPayingFromWallet] = React.useState(false);
+    const walletBalance = Number(user?.walletBalance || 0);
+    const handlePaySubscriptionFromWallet = async () => {
+        const fee = Number(settings?.userWeeklySubscriptionFee ?? 50);
+        if (walletBalance < fee) {
+            toast.error(`Not enough wallet balance (₹${walletBalance}). Please pay online.`);
+            return;
+        }
+        setIsPayingFromWallet(true);
+        try {
+            const res = await customerApi.paySubscriptionFromWallet();
+            const updated = res.data?.result?.customer;
+            if (updated) {
+                updateUser({ weeklySubscription: updated.weeklySubscription, walletBalance: updated.walletBalance });
+            }
+            await refreshUser?.();
+            toast.success("Weekly subscription paid from wallet!");
+        } catch (error) {
+            toast.error(error?.response?.data?.message || "Failed to pay from wallet");
+            await refreshUser?.();
+        } finally {
+            setIsPayingFromWallet(false);
+        }
+    };
     const { settings } = useSettings();
     const { t, language, setLanguage, languages } = useTranslation();
     const appName = settings?.appName || 'App';
@@ -203,6 +228,19 @@ const ProfilePage = () => {
                                 {isRenewing
                                     ? "Please wait..."
                                     : `${weeklySub.expiresAt ? 'Renew' : 'Activate'} Now • ₹${settings?.userWeeklySubscriptionFee ?? 50}`}
+                            </button>
+                        )}
+                        {!isSubActive && Number(settings?.userWeeklySubscriptionFee ?? 50) > 0 && (
+                            <button
+                                type="button"
+                                onClick={handlePaySubscriptionFromWallet}
+                                disabled={isPayingFromWallet || isRenewing}
+                                className="w-full py-2.5 rounded-xl border-2 border-orange-500 bg-white hover:bg-orange-50 text-orange-600 text-xs font-black uppercase tracking-wider transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+                            >
+                                <Wallet size={14} />
+                                {isPayingFromWallet
+                                    ? "Please wait..."
+                                    : `Pay from Wallet • ₹${settings?.userWeeklySubscriptionFee ?? 50} (Balance ₹${walletBalance})`}
                             </button>
                         )}
                     </div>
