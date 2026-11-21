@@ -24,6 +24,7 @@ import { sellerApi } from "../services/sellerApi";
 import { toast } from "sonner";
 import { useSellerEarnings } from "../context/SellerEarningsContext";
 import { useSettings } from "@core/context/SettingsContext";
+import { useAuth } from "@core/context/AuthContext";
 import Pagination from "@shared/components/ui/Pagination";
 
 const inrC = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -33,6 +34,7 @@ const Withdrawals = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [amount, setAmount] = useState('');
     const { settings } = useSettings();
+    const { refreshUser } = useAuth();
     const [transferType, setTransferType] = useState('bank_transfer');
 
     // ---- Seller paid subscription (required to withdraw when a fee is set) ----
@@ -77,6 +79,7 @@ const Withdrawals = () => {
             await loadCommission(1);
             setCommissionPage(1);
             refreshEarnings();
+            refreshUser?.(); // shop may be active again → unlock the dashboard
         } catch (error) {
             toast.error(error.response?.data?.message || "Failed to pay subscription");
             await loadSubscription();
@@ -142,6 +145,7 @@ const Withdrawals = () => {
                         await loadCommission(1);
                         loadSubscription();
                         refreshEarnings();
+                        refreshUser?.(); // shop may be active again → unlock the dashboard
                     } catch (error) {
                         toast.error(error.response?.data?.message || "Payment verification failed");
                     } finally {
@@ -601,27 +605,30 @@ const Withdrawals = () => {
 
                         </div>
 
-                        {/* Withdrawal deductions preview (percentages from Settings / DB) */}
+                        {/* Seller withdrawal: no TDS / service / admin charge. Only Quick Transfer % (from Settings / DB). */}
                         {Number(amount) > 0 && (() => {
                             const a = Number(amount);
-                            const tdsP = Number(settings?.withdrawalTdsPercent ?? 5);
-                            const svcP = Number(settings?.withdrawalServiceChargePercent ?? 5);
-                            const admP = Number(settings?.withdrawalAdminChargePercent ?? 15);
                             const qtP = transferType === 'quick_transfer' ? Number(settings?.withdrawalQuickTransferPercent ?? 2) : 0;
                             const r2 = (n) => Math.round(n * 100) / 100;
-                            const tds = r2((a * tdsP) / 100), svc = r2((a * svcP) / 100), adm = r2((a * admP) / 100), qt = r2((a * qtP) / 100);
-                            const net = r2(Math.max(0, a - tds - svc - adm - qt));
+                            const qt = r2((a * qtP) / 100);
+                            const net = r2(Math.max(0, a - qt));
                             const f = (n) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
                             return (
                                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>TDS ({tdsP}%)</span><span>- {f(tds)}</span></div>
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Service Charge ({svcP}%)</span><span>- {f(svc)}</span></div>
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Admin Charge ({admP}%)</span><span>- {f(adm)}</span></div>
-                                    {qt > 0 && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Quick Transfer ({qtP}%)</span><span>- {f(qt)}</span></div>)}
+                                    {qt > 0 ? (
+                                        <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Quick Transfer ({qtP}%)</span><span>- {f(qt)}</span></div>
+                                    ) : (
+                                        <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Charges</span><span>₹0</span></div>
+                                    )}
                                     <div className="flex justify-between text-sm font-black text-emerald-700 pt-2 border-t border-slate-200"><span>You will receive</span><span>{f(net)}</span></div>
                                 </div>
                             );
                         })()}
+                        {transferType === 'bank_transfer' && (
+                            <p className="text-[11px] font-semibold text-slate-500 px-1">
+                                Bank Transfer payout is done manually by the company within 2–3 working days.
+                            </p>
+                        )}
                     </div>
 
                     <div className="flex flex-col gap-3 pt-4">

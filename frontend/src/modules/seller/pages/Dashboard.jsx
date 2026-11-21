@@ -220,6 +220,12 @@ const Dashboard = () => {
       adminCommission: Number(order.paymentBreakdown?.adminProductCommissionTotal ?? 0),
       total: Number(order.pricing?.total ?? order.paymentBreakdown?.grandTotal ?? 0),
       status: order.status || "pending",
+      orderType: order.orderType || "delivery",
+      // Delivery boy who took the order (populated by the backend: name + phone)
+      deliveryBoy:
+        order.deliveryBoy && typeof order.deliveryBoy === "object"
+          ? { name: order.deliveryBoy.name || "", phone: order.deliveryBoy.phone || "" }
+          : null,
       payment:
         order.payment?.method === "cash" || order.payment?.method === "cod"
           ? "Cash on Delivery"
@@ -593,6 +599,33 @@ const Dashboard = () => {
                         </p>
                       </div>
                     </div>
+                    {selectedOrder.orderType !== "takeaway" && (
+                      <div>
+                        <h4 className="text-xs font-black text-slate-600 uppercase tracking-widest mb-2 flex items-center gap-2">
+                          <HiOutlineTruck className="h-3 w-3 text-brand-500" />{" "}
+                          Delivery Boy
+                        </h4>
+                        <div className="bg-slate-50 p-3 rounded-2xl border border-slate-100 shadow-sm">
+                          {selectedOrder.deliveryBoy ? (
+                            <>
+                              <p className="text-xs font-bold text-slate-800">
+                                {selectedOrder.deliveryBoy.name || "Delivery Partner"}
+                              </p>
+                              {selectedOrder.deliveryBoy.phone && (
+                                <a
+                                  href={`tel:${selectedOrder.deliveryBoy.phone}`}
+                                  className="text-[11px] font-semibold text-brand-600 mt-0.5 inline-block"
+                                >
+                                  {selectedOrder.deliveryBoy.phone}
+                                </a>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-[11px] font-semibold text-slate-500">Not assigned yet</p>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-3 sm:space-y-4">
                     <div className="bg-primary/5 p-3 sm:p-4 rounded-3xl border border-primary/10">

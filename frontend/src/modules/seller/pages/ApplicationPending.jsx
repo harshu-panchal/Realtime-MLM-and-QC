@@ -31,6 +31,13 @@ const ApplicationPending = () => {
   }
 
   const isRejected = applicationStatus === "rejected";
+  // Suspended because the wallet ran out (commission / subscription) → seller can recharge.
+  const isWalletSuspended =
+    applicationStatus === "suspended" &&
+    (location.state?.walletSuspended === true ||
+      user?.walletSuspended === true ||
+      /recharge your wallet/i.test(rejectionReason));
+  const rechargeLink = !isLoading && isAuthenticated && role === "seller" ? "/seller/withdrawals" : "/seller/auth";
 
   return (
     <div className="min-h-screen bg-slate-950 relative overflow-hidden font-['Outfit']">
@@ -62,30 +69,42 @@ const ApplicationPending = () => {
                   : "bg-amber-400/20 text-amber-100"
               }`}
             >
-              {isRejected ? <ShieldAlert className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
-              {isRejected ? "Application Rejected" : "Application Pending"}
+              {isRejected || isWalletSuspended ? <ShieldAlert className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
+              {isWalletSuspended ? "Shop Suspended" : isRejected ? "Application Rejected" : "Application Pending"}
             </div>
           </div>
 
           <h1 className="text-3xl md:text-4xl font-black text-white leading-tight">
-            {isRejected
-              ? "Your seller application needs action."
-              : "Your seller application is under review."}
+            {isWalletSuspended
+              ? "Your shop is suspended."
+              : isRejected
+                ? "Your seller application needs action."
+                : "Your seller application is under review."}
           </h1>
           <p className="mt-4 text-base md:text-lg text-slate-200/90 font-medium max-w-2xl">
-            {isRejected
-              ? "You cannot access the seller dashboard yet. Please contact admin support and re-submit with the required details."
-              : "Dashboard access unlocks automatically once admin approves your account."}
+            {isWalletSuspended
+              ? "Recharge your wallet to activate your shop again. It becomes active automatically after the recharge."
+              : isRejected
+                ? "You cannot access the seller dashboard yet. Please contact admin support and re-submit with the required details."
+                : "Dashboard access unlocks automatically once admin approves your account."}
           </p>
 
           {rejectionReason ? (
             <div className="mt-6 rounded-2xl border border-rose-300/25 bg-rose-400/10 px-4 py-3 text-sm text-rose-100">
               <span className="font-black uppercase tracking-widest text-[11px]">Reason</span>
               <p className="mt-1 font-medium">{rejectionReason}</p>
+              {isWalletSuspended && (
+                <Link
+                  to={rechargeLink}
+                  className="mt-3 inline-flex items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-2.5 text-sm font-black tracking-wide transition-colors"
+                >
+                  {rechargeLink === "/seller/withdrawals" ? "Recharge Wallet" : "Login to Recharge Wallet"}
+                </Link>
+              )}
             </div>
           ) : null}
 
-          {!isRejected ? (
+          {!isRejected && !isWalletSuspended ? (
             <div className="mt-6 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 flex items-start gap-3">
               <CheckCircle2 className="h-5 w-5 mt-0.5 shrink-0 text-emerald-400" />
               <p className="font-semibold">

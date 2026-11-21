@@ -8,12 +8,16 @@ export const customerApi = {
   verifyOtp: (data) => axiosInstance.post("/customer/verify-otp", data),
   createSubscriptionOrder: (data) =>
     axiosInstance.post("/customer/subscription/create-order", data),
-  verifySubscriptionPayment: (data) =>
-    axiosInstance.post("/customer/subscription/verify-payment", data),
+  verifySubscriptionPayment: (data) => {
+    invalidateCache("/customer/profile");
+    return axiosInstance.post("/customer/subscription/verify-payment", data);
+  },
   getSubscriptionStatus: () =>
     axiosInstance.get("/customer/subscription/status"),
-  paySubscriptionFromWallet: () =>
-    axiosInstance.post("/customer/subscription/pay-from-wallet"),
+  paySubscriptionFromWallet: () => {
+    invalidateCache("/customer/profile");
+    return axiosInstance.post("/customer/subscription/pay-from-wallet");
+  },
   requestWithdrawal: (data) => {
     invalidateCache("/customer/profile");
     return axiosInstance.post("/customer/request-withdrawal", data);

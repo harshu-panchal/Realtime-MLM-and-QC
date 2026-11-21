@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, ArrowDownLeft, ChevronLeft, Wallet, ArrowRight } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, ChevronLeft, Wallet, ArrowRight, ShieldCheck } from 'lucide-react';
 import { customerApi } from '../services/customerApi';
 import { useToast } from '@shared/components/ui/Toast';
 import { useSettings } from '@core/context/SettingsContext';
@@ -37,6 +37,95 @@ const WalletPage = () => {
     const [payout, setPayout] = useState(emptyPayout);
     const [isSubmittingWd, setIsSubmittingWd] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+
+    // ---- Weekly subscription (same APIs as the Profile page: wallet or Razorpay) ----
+    const [profileInfo, setProfileInfo] = useState(null);
+    const [isPayingSub, setIsPayingSub] = useState(false);
+    const subFee = Number(settings?.userWeeklySubscriptionFee ?? 50);
+    const weeklySub = profileInfo?.weeklySubscription || {};
+    const isSubActive = weeklySub.status === 'active' && weeklySub.expiresAt && new Date(weeklySub.expiresAt) > new Date();
+
+    const paySubscriptionFromWallet = async () => {
+        if (Number(balance || 0) < subFee) {
+            showToast(`Not enough wallet balance (₹${Number(balance || 0).toFixed(2)}). Please pay online.`, 'error');
+            return;
+        }
+        setIsPayingSub(true);
+        try {
+            await customerApi.paySubscriptionFromWallet();
+            showToast('Weekly subscription activated!', 'success');
+            setReloadKey((k) => k + 1);
+        } catch (err) {
+            showToast(err?.response?.data?.message || 'Failed to pay from wallet', 'error');
+        } finally {
+            setIsPayingSub(false);
+        }
+    };
+
+    const loadRazorpay = () => new Promise((resolve) => {
+        if (window.Razorpay) return resolve(true);
+        const script = document.createElement('script');
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.async = true;
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.body.appendChild(script);
+    });
+
+    const paySubscriptionOnline = async () => {
+        setIsPayingSub(true);
+        try {
+            if (!(await loadRazorpay())) {
+                showToast('Payment gateway failed to load. Please check your internet connection.', 'error');
+                setIsPayingSub(false);
+                return;
+            }
+            const res = await customerApi.createSubscriptionOrder({ phone: profileInfo?.phone });
+            const r = res.data?.result || {};
+            if (r.exempt) {
+                showToast('No subscription fee is required right now.', 'info');
+                setIsPayingSub(false);
+                return;
+            }
+            if (!r.razorpayOrderId) throw new Error('Unable to create subscription order');
+            const rzp = new window.Razorpay({
+                key: r.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
+                amount: Math.round(Number(r.amount || 0) * 100),
+                currency: r.currency || 'INR',
+                name: settings?.appName || 'Weekly Subscription',
+                description: 'Weekly Subscription (Saturday-to-Saturday)',
+                order_id: r.razorpayOrderId,
+                prefill: { name: profileInfo?.name || 'Customer', contact: profileInfo?.phone || '' },
+                theme: { color: '#f97316' },
+                handler: async (pr) => {
+                    try {
+                        await customerApi.verifySubscriptionPayment({
+                            razorpay_order_id: pr.razorpay_order_id,
+                            razorpay_payment_id: pr.razorpay_payment_id,
+                            razorpay_signature: pr.razorpay_signature,
+                            phone: profileInfo?.phone,
+                            customerId: profileInfo?._id || profileInfo?.id,
+                        });
+                        showToast('Weekly subscription activated!', 'success');
+                        setReloadKey((k) => k + 1);
+                    } catch (err) {
+                        showToast(err?.response?.data?.message || 'Payment verification failed', 'error');
+                    } finally {
+                        setIsPayingSub(false);
+                    }
+                },
+                modal: { ondismiss: () => setIsPayingSub(false) },
+            });
+            rzp.on('payment.failed', (resp) => {
+                showToast(resp?.error?.description || 'Payment failed', 'error');
+                setIsPayingSub(false);
+            });
+            rzp.open();
+        } catch (err) {
+            showToast(err?.response?.data?.message || err.message || 'Failed to start payment', 'error');
+            setIsPayingSub(false);
+        }
+    };
 
     // ---- Wallet to Wallet transfer (MLM income, no charges) ----
     const [transferInfo, setTransferInfo] = useState(null);
@@ -146,6 +235,7 @@ const WalletPage = () => {
                 const rawOrders = ordersRes.data?.results ?? ordersRes.data?.result ?? [];
                 const orders = Array.isArray(rawOrders) ? rawOrders : [];
                 setBalance(profile?.walletBalance ?? 0);
+                setProfileInfo(profile || null);
                 if (profile?.mlmInfo) {
                     setMlmInfo(profile.mlmInfo);
                 }
@@ -227,6 +317,47 @@ const WalletPage = () => {
                         />
                     </div>
                 </div>
+
+                {/* Weekly Subscription */}
+                {subFee > 0 && (
+                    <div className="bg-gradient-to-r from-orange-50/80 via-white to-amber-50/80 rounded-3xl p-4 border border-orange-200/70 shadow-xs space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <ShieldCheck className="h-5 w-5 text-orange-500" />
+                                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Weekly Subscription</span>
+                            </div>
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${isSubActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                                {isSubActive ? 'Active' : weeklySub.expiresAt ? 'Expired' : 'Not Active'}
+                            </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-slate-600">
+                            <span>Amount: <b>₹{subFee} / week</b></span>
+                            {weeklySub.expiresAt && (
+                                <span>Valid until: <b>{new Date(weeklySub.expiresAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>
+                            )}
+                        </div>
+                        {!isSubActive && (
+                            <div className="grid grid-cols-2 gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={paySubscriptionFromWallet}
+                                    disabled={isPayingSub || loading}
+                                    className="py-2.5 rounded-xl border-2 border-orange-500 bg-white text-orange-600 text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
+                                >
+                                    {isPayingSub ? 'Please wait...' : `Pay from Wallet • ₹${subFee}`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={paySubscriptionOnline}
+                                    disabled={isPayingSub || loading}
+                                    className="py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
+                                >
+                                    {isPayingSub ? 'Please wait...' : `Pay Online • ₹${subFee}`}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* MLM Earnings Breakdown Card */}
                 <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 rounded-3xl border border-amber-100 p-5 shadow-xs">

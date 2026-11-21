@@ -36,6 +36,12 @@ const ProtectedRoute = ({ children }) => {
             user.isActive === true &&
             applicationStatus === 'approved';
 
+        // Wallet-suspended seller (balance / subscription): allow only the Money Request page to recharge.
+        const isWalletSuspended = applicationStatus === 'suspended' && user?.walletSuspended === true;
+        if (!isApprovedSeller && isWalletSuspended && location.pathname.startsWith('/seller/withdrawals')) {
+            return <>{children}</>;
+        }
+
         if (!isApprovedSeller) {
             return (
                 <Navigate
@@ -44,6 +50,7 @@ const ProtectedRoute = ({ children }) => {
                         approvalRequired: true,
                         applicationStatus,
                         rejectionReason: user?.rejectionReason || '',
+                        walletSuspended: isWalletSuspended,
                     }}
                     replace
                 />

@@ -257,7 +257,8 @@ export async function bulkSettleDeliveryTransactions() {
  */
 export const WITHDRAWAL_TRANSFER_TYPES = ["bank_transfer", "wallet_to_wallet", "quick_transfer"];
 
-export async function computeWithdrawalCharges(amount, transferType = "bank_transfer") {
+// standardCharges=false → no TDS / service / admin charge (sellers); Quick Transfer % still applies.
+export async function computeWithdrawalCharges(amount, transferType = "bank_transfer", { standardCharges = true } = {}) {
   if (!WITHDRAWAL_TRANSFER_TYPES.includes(transferType)) transferType = "bank_transfer";
   const setting = (await Setting.findOne()
     .select("withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent")
@@ -269,9 +270,9 @@ export async function computeWithdrawalCharges(amount, transferType = "bank_tran
   const round2 = (n) => Math.round(n * 100) / 100;
 
   const grossAmount = round2(Math.abs(Number(amount) || 0));
-  const tdsPercent = pct(setting.withdrawalTdsPercent, 5);
-  const serviceChargePercent = pct(setting.withdrawalServiceChargePercent, 5);
-  const adminChargePercent = pct(setting.withdrawalAdminChargePercent, 15);
+  const tdsPercent = standardCharges ? pct(setting.withdrawalTdsPercent, 5) : 0;
+  const serviceChargePercent = standardCharges ? pct(setting.withdrawalServiceChargePercent, 5) : 0;
+  const adminChargePercent = standardCharges ? pct(setting.withdrawalAdminChargePercent, 15) : 0;
   // Extra cut only for Quick Transfer.
   const quickTransferPercent = transferType === "quick_transfer" ? pct(setting.withdrawalQuickTransferPercent, 2) : 0;
 

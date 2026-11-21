@@ -244,7 +244,8 @@ export const requestWithdrawal = async (req, res) => {
       return handleResponse(res, 400, "Wallet to Wallet transfer is not available for sellers. Please choose Bank Transfer or Quick Transfer.");
     }
     const transferType = WITHDRAWAL_TRANSFER_TYPES.includes(req.body?.transferType) ? req.body.transferType : "bank_transfer";
-    const charges = await computeWithdrawalCharges(amount, transferType);
+    // Sellers: no TDS / service / admin charge — only the Quick Transfer % (from Settings).
+    const charges = await computeWithdrawalCharges(amount, transferType, { standardCharges: false });
 
     // 3. Create Withdrawal Transaction
     // Withdrawals have negative amounts per the model comment.
