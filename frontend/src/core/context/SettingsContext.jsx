@@ -29,6 +29,10 @@ export const SettingsProvider = ({ children }) => {
       });
       const data = res.data?.result || res.data;
       const merged = { ...DEFAULT_SETTINGS, ...data };
+      // Empty branding in DB → keep the Realtime defaults (name + /rlogo.png).
+      if (!merged.appName) merged.appName = DEFAULT_SETTINGS.appName;
+      if (!merged.logoUrl) merged.logoUrl = DEFAULT_SETTINGS.logoUrl;
+      if (!merged.faviconUrl) merged.faviconUrl = DEFAULT_SETTINGS.faviconUrl;
       setSettings(merged);
       applyThemeVariables(merged);
       try {

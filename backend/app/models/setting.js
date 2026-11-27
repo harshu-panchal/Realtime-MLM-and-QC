@@ -9,7 +9,7 @@ const settingSchema = new mongoose.Schema(
         // General
         appName: {
             type: String,
-            default: "Appzeto Quick Commerce",
+            default: "REALTIME",
         },
         supportEmail: {
             type: String,
@@ -121,8 +121,8 @@ const settingSchema = new mongoose.Schema(
         },
 
         // Branding
-        logoUrl: String,
-        faviconUrl: String,
+        logoUrl: { type: String, default: "/rlogo.png" },
+        faviconUrl: { type: String, default: "/rlogo.png" },
         customerSplashImage: {
             type: String,
             default: "",

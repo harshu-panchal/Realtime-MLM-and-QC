@@ -1,13 +1,13 @@
 /** Default fallbacks when settings are not yet loaded or API fails */
 export const DEFAULT_SETTINGS = {
-  appName: "App",
+  appName: "REALTIME",
   supportEmail: "",
   supportPhone: "",
   currencySymbol: "\u20B9",
   currencyCode: "INR",
   timezone: "Asia/Kolkata",
-  logoUrl: "",
-  faviconUrl: "",
+  logoUrl: "/rlogo.png",
+  faviconUrl: "/rlogo.png",
   customerSplashImage: "",
   deliverySplashImage: "",
   primaryColor: "var(--primary)",
