@@ -479,8 +479,22 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
       (sum, s) => sum + (Number(s.requestedAmount) || 0),
       0
     );
-    // Total Seller Inflow = Onboarding + Order Commission
-    const grandTotalSellerInflow = totalVendorFeeAmount + totalSellerCommissionAmount;
+    // Client rule: every rupee collected forms IDs. Use the SAME 7 sources as the
+    // Admin Wallet "Total Earning" (getAdminFinanceSummary) so both pages always
+    // show the same total / IDs. Falls back to the old log-based numbers on error.
+    let walletTotals = null;
+    try {
+      const { getAdminFinanceSummary } = await import("./finance/walletService.js");
+      walletTotals = await getAdminFinanceSummary();
+    } catch (e) {
+      console.error("Pool: wallet totals unavailable, using log-based totals:", e.message);
+    }
+    const wt = (k) => Number(walletTotals?.[k] || 0);
+
+    // Total Seller Inflow = Onboarding + Order Commission (+ seller plan, from wallet totals)
+    const grandTotalSellerInflow = walletTotals
+      ? wt("sellerOnboardingTotal") + wt("sellerCommissionTotal") + wt("sellerSubscriptionTotal")
+      : totalVendorFeeAmount + totalSellerCommissionAmount;
 
     // Fetch Delivery Order Commissions
     const deliveryCommissionLogs = await MlmCommissionLog.find({
@@ -492,13 +506,17 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
       0
     );
     // Total Delivery Inflow = Onboarding / Subscription + Order Commission
-    const grandTotalDeliveryInflow = totalRiderFeeAmount + totalDeliveryCommissionAmount;
+    const grandTotalDeliveryInflow = walletTotals
+      ? wt("deliveryOnboardingTotal") + wt("deliveryCommissionTotal") + wt("deliverySubscriptionTotal")
+      : totalRiderFeeAmount + totalDeliveryCommissionAmount;
 
     // CLIENT EXACT COMBINED POOL FORMULA:
     // In sabhi 7 sources ka paisa ek hi jagah pool mein aayega:
     // 1. User Subscription + 2. Seller Sub + 3. Delivery Sub + 4. Seller Onboarding + 5. Delivery Onboarding + 6. Seller Commission + 7. Delivery Commission + Order Commission
     // e.g. Total = ₹78 -> 78 / 3.60 = 21 IDs generate hongi aur ₹2.40 paise baaki rahenge
-    const grandCombinedInflow = totalCustomerSubAmount + totalOrderCommissionAmount + grandTotalSellerInflow + grandTotalDeliveryInflow;
+    const grandCombinedInflow = walletTotals
+      ? Number((wt("userSubscriptionTotal") + grandTotalSellerInflow + grandTotalDeliveryInflow).toFixed(2))
+      : totalCustomerSubAmount + totalOrderCommissionAmount + grandTotalSellerInflow + grandTotalDeliveryInflow;
     const combinedTotalGeneratedIds = grandCombinedInflow > 0
       ? Number((grandCombinedInflow / PAIR_VALUE).toFixed(2))
       : 0;
@@ -539,7 +557,8 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
     // 2. Combined Network Pool Calculation (Seller + Rider + User)
     // Client Rule: Seller (83 IDs) + Rider + User (15 IDs) = Combined Pool
     // Root Gaurav gets combined total: 15 + 83 = 98 IDs
-    const grandTotalCombinedNetworkIds = integerIds + vendorGeneratedIds + riderGeneratedIds;
+    // With wallet totals the combined pool IDs are exactly the all-money IDs (same as Admin Wallet).
+    const grandTotalCombinedNetworkIds = walletTotals ? combinedIntegerIds : integerIds + vendorGeneratedIds + riderGeneratedIds;
     const PER_ID_INCOME = Number(setting.mlmPerIdIncome ?? 0.0002);
 
     const completedCommissionLogs = await MlmCommissionLog.find({
@@ -896,14 +915,15 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
     return {
       poolSummary: {
         date: startOfDay.toISOString().split("T")[0],
-        totalCustomerSubAmount,
+        totalCustomerSubAmount: walletTotals ? wt("userSubscriptionTotal") : totalCustomerSubAmount,
         totalVendorFeeAmount,
         grandTotalSellerInflow,
-        totalSellerCommissionAmount,
+        totalSellerCommissionAmount: walletTotals ? wt("sellerCommissionTotal") : totalSellerCommissionAmount,
         totalRiderFeeAmount,
         grandTotalDeliveryInflow,
-        totalDeliveryCommissionAmount,
-        totalOrderCommissionAmount,
+        totalDeliveryCommissionAmount: walletTotals ? wt("deliveryCommissionTotal") : totalDeliveryCommissionAmount,
+        // Card "Order Commission Pool": seller + delivery commission (already inside the Seller / Rider totals)
+        totalOrderCommissionAmount: walletTotals ? Number((wt("sellerCommissionTotal") + wt("deliveryCommissionTotal")).toFixed(2)) : totalOrderCommissionAmount,
         grandTotalInflow,
         grandCombinedInflow,
         combinedTotalGeneratedIds,
