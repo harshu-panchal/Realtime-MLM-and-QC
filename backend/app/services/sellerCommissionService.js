@@ -292,12 +292,12 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
       { $match: { user: sellerOid, userModel: "Seller", type: "Wallet Recharge", status: "Settled" } },
       { $group: { _id: null, total: { $sum: "$amount" } } },
     ]),
-    Transaction.find({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription"] } })
+    Transaction.find({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription"] } })
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .lean(),
-    Transaction.countDocuments({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription"] } }),
+    Transaction.countDocuments({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription"] } }),
   ]);
 
   return {

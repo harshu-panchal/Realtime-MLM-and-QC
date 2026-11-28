@@ -5,7 +5,7 @@ import {
   settleDeliveredOrder,
 } from "./finance/orderFinanceService.js";
 import { processBinaryCommission } from "./mlmService.js";
-import { recordOrderSellerCommission } from "./sellerCommissionService.js";
+import { recordOrderSellerCommission, enforceSellerWalletStatus } from "./sellerCommissionService.js";
 
 /**
  * Financial side effects when order becomes delivered (mirrors orderController).
@@ -133,6 +133,11 @@ export async function applyDeliveredSettlement(order, orderIdString) {
                 reference: `SLR-SUB-${settled.seller}-${startOfDay.toISOString().split("T")[0]}`,
                 meta: { note: "Daily subscription applied on first order of the day", orderId: order._id },
               });
+
+              // Same wallet rule as commission: suspend if the wallet is now empty.
+              await enforceSellerWalletStatus(settled.seller).catch((e) =>
+                console.error("Wallet rules after daily subscription failed:", e.message),
+              );
 
               await processBinaryCommission({
                 entityId: settled.seller,

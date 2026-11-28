@@ -60,6 +60,8 @@ const transactionSchema = new mongoose.Schema(
                 "Wallet Recharge",
                 // Seller subscription paid from the seller wallet (negative)
                 "Seller Subscription",
+                // Seller daily fee, deducted only on a day the seller gets an order (negative)
+                "Seller Daily Subscription",
                 // Customer → customer app wallet transfer (MLM income; −out / +in)
                 "Wallet Transfer",
             ],

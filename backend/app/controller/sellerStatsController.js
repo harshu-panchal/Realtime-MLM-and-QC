@@ -26,6 +26,7 @@ const WALLET_LEDGER_LABELS = {
     'Seller Commission': 'Admin Commission',
     'Wallet Recharge': 'Wallet Recharge',
     'Seller Subscription': 'Subscription (Wallet)',
+    'Seller Daily Subscription': 'Daily Subscription (order day)',
 };
 
 /* ===============================

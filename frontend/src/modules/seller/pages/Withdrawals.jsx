@@ -390,12 +390,12 @@ const Withdrawals = () => {
                                     <tr key={t.id}>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                                         <td className="px-4 py-3 text-sm font-black text-slate-900">
-                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Seller Subscription' ? 'Seller Subscription' : `Commission • Order #${t.orderId || '-'}`}
+                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : `Commission • Order #${t.orderId || '-'}`}
                                             {t.type === 'Seller Commission' && t.commissionValue !== null && t.commissionValue !== undefined && (
                                                 <span className="ml-2 text-[10px] font-bold text-slate-500">({t.commissionType === 'fixed' ? `₹${t.commissionValue} fixed` : `${t.commissionValue}%`})</span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Seller Subscription' ? 'Wallet' : (t.paymentMode || '-')}</td>
+                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription') ? 'Wallet' : (t.paymentMode || '-')}</td>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.saleAmount !== null && t.saleAmount !== undefined ? inrC(t.saleAmount) : '-'}</td>
                                         <td className={cn("px-4 py-3 text-sm font-black text-right", t.amount < 0 ? "text-rose-600" : "text-emerald-600")}>
                                             {t.amount < 0 ? '- ' : '+ '}{inrC(Math.abs(t.amount))}
