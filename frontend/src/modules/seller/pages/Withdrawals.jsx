@@ -300,36 +300,6 @@ const Withdrawals = () => {
                 </div>
             </BlurFade>
 
-            {/* Seller Subscription status (withdrawals need an active subscription) */}
-            {subState?.required && (
-                <div className={cn(
-                    "flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border",
-                    subState.isActive ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"
-                )}>
-                    <div>
-                        <p className={cn("text-sm font-black", subState.isActive ? "text-emerald-800" : "text-amber-800")}>
-                            {subState.isActive ? "Seller Subscription Active" : subState.status === "expired" ? "Seller Subscription Expired" : "Seller Subscription Required"}
-                        </p>
-                        <p className="text-xs font-medium text-slate-600 mt-0.5">
-                            {subState.isActive
-                                ? `Valid until ${new Date(subState.expiresAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. ₹${subState.fee} is auto-deducted from your wallet every ${subState.validityDays} day(s).`
-                                : `₹${subState.fee} for ${subState.validityDays} day(s) is deducted from your wallet. If the wallet balance is not enough, your shop is suspended until you recharge.`}
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={handlePaySubscription}
-                        disabled={isPayingSub}
-                        className={cn(
-                            "px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white transition-all disabled:opacity-60",
-                            subState.isActive ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-600 hover:bg-amber-700"
-                        )}
-                    >
-                        {isPayingSub ? "Please wait..." : subState.isActive ? `Renew from Wallet • ₹${subState.fee}` : `Pay from Wallet • ₹${subState.fee}`}
-                    </button>
-                </div>
-            )}
-
             {/* Commission Wallet: seller pays admin commission per sale; auto-suspend when empty */}
             {commission && (
                 <Card className="p-5 sm:p-6 border-none shadow-sm ring-1 ring-slate-100 bg-white space-y-4">
