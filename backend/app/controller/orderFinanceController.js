@@ -103,6 +103,7 @@ export const createOrderWithFinancialSnapshot = async (req, res) => {
       // instead.
       couponCode: validated.couponCode || null,
       directPaymentUtr: validated.directPaymentUtr || "",
+      directPaymentMethod: validated.directPaymentMethod || "",
     };
     const idempotencyKey = String(req.headers["idempotency-key"] || "").trim() || null;
 

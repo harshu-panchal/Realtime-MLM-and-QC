@@ -84,6 +84,10 @@ const orderSchema = new mongoose.Schema(
     // Direct payment to the seller (paymentMode DIRECT): what the customer saw + the UTR they entered.
     directPayment: {
       utr: { type: String, trim: true, default: "" },
+      method: { type: String, enum: ["qr", "upi", "bank", ""], default: "" },
+      // Seller's check of the direct payment: "completed" (received) / "incomplete" (not received)
+      verification: { type: String, enum: ["", "completed", "incomplete"], default: "" },
+      verifiedAt: { type: Date, default: null },
       upiId: { type: String, trim: true, default: "" },
       accountHolderName: { type: String, trim: true, default: "" },
       accountNumber: { type: String, trim: true, default: "" },

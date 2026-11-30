@@ -6,6 +6,7 @@ import {
   cancelOrder,
   updateOrderStatus,
   getSellerOrders,
+  markDirectPaymentStatus,
   getAvailableOrders,
   acceptOrder,
   skipOrder,
@@ -135,6 +136,14 @@ router.put(
   allowRoles("admin", "seller"),
   requireApprovedSeller,
   updateOrderStatus,
+);
+// Seller: Payment Completed / Payment Incomplete for 'Pay to Seller' orders
+router.patch(
+  "/:orderId/direct-payment",
+  verifyToken,
+  allowRoles("seller"),
+  requireApprovedSeller,
+  markDirectPaymentStatus,
 );
 router.get(
   "/seller-returns",

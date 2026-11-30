@@ -149,6 +149,7 @@ const CheckoutPage = () => {
   // Order payment: customer pays the seller directly (QR / UPI / bank). COD and online gateway removed.
   const [selectedPayment, setSelectedPayment] = useState("direct");
   const [directUtr, setDirectUtr] = useState("");
+  const [directMethod, setDirectMethod] = useState(""); // "qr" | "upi" | "bank"
   const [previewSellerBreakdowns, setPreviewSellerBreakdowns] = useState([]);
   const [selectedTip, setSelectedTip] = useState(0);
   // "delivery" | "takeaway" (customer collects from the shop)
@@ -772,6 +773,16 @@ const CheckoutPage = () => {
       showToast("Please provide a valid delivery address before placing your order.", "error");
       return;
     }
+
+    // Pay to Seller: one option must be selected and the UTR is required.
+    if (!directMethod) {
+      showToast("Please select how you paid: QR, UPI or Bank transfer.", "error");
+      return;
+    }
+    if (!/^[A-Za-z0-9]{6,30}$/.test(directUtr.trim())) {
+      showToast("Please enter a valid UTR / Transaction ID (6-30 letters or numbers).", "error");
+      return;
+    }
     
     setIsPlacingOrder(true);
     try {
@@ -780,6 +791,7 @@ const CheckoutPage = () => {
         address: orderAddress,
         paymentMode: "DIRECT",
         directPaymentUtr: directUtr.trim(),
+        directPaymentMethod: directMethod,
         orderType,
         discountTotal: discountAmount,
         taxTotal: taxAmount,
@@ -1190,6 +1202,8 @@ const CheckoutPage = () => {
               sellerBreakdowns={previewSellerBreakdowns}
               utr={directUtr}
               onUtrChange={setDirectUtr}
+              method={directMethod}
+              onMethodChange={setDirectMethod}
             />
 
             {/* Desktop Slide to Pay */}

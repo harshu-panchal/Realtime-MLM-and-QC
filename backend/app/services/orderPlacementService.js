@@ -528,6 +528,31 @@ export async function placeOrderAtomic({
       }
     }
     const directUtr = String(normalizedPayload.directPaymentUtr || "").trim().slice(0, 60);
+    const directMethod = String(normalizedPayload.directPaymentMethod || "").trim().toLowerCase();
+    if (paymentMode === "DIRECT") {
+      // Customer must choose how they paid (QR / UPI / bank) and enter the UTR / transaction ID.
+      if (!["qr", "upi", "bank"].includes(directMethod)) {
+        const error = new Error("Please select how you paid: QR, UPI or Bank transfer");
+        error.statusCode = 400;
+        throw error;
+      }
+      if (!/^[A-Za-z0-9]{6,30}$/.test(directUtr)) {
+        const error = new Error("Please enter a valid UTR / Transaction ID (6-30 letters or numbers)");
+        error.statusCode = 400;
+        throw error;
+      }
+      for (const [, pd] of sellerPaymentDetailsById) {
+        const available =
+          (directMethod === "qr" && pd.qrImage) ||
+          (directMethod === "upi" && pd.upiId) ||
+          (directMethod === "bank" && pd.accountNumber && pd.ifsc);
+        if (!available) {
+          const error = new Error("The selected payment option is not available for this shop. Please choose another.");
+          error.statusCode = 400;
+          throw error;
+        }
+      }
+    }
 
     for (let index = 0; index < pricingSnapshot.sellerBreakdownEntries.length; index += 1) {
       const entry = pricingSnapshot.sellerBreakdownEntries[index];
@@ -596,6 +621,7 @@ export async function placeOrderAtomic({
               return {
                 directPayment: {
                   utr: directUtr,
+                  method: directMethod,
                   upiId: pd.upiId || "",
                   accountHolderName: pd.accountHolderName || "",
                   accountNumber: pd.accountNumber || "",

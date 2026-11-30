@@ -28,6 +28,8 @@ export const sellerApi = {
     getStats: (range) => axiosInstance.get('/seller/stats', { params: { range } }),
     getOrders: (params) => axiosInstance.get('/orders/seller-orders', { params }),
     updateOrderStatus: (orderId, data) => axiosInstance.put(`/orders/status/${orderId}`, data),
+    // 'Pay to Seller' orders: Payment Completed / Payment Incomplete
+    updateDirectPayment: (orderId, status) => axiosInstance.patch(`/orders/${orderId}/direct-payment`, { status }),
     getEarnings: () => axiosInstance.get('/seller/earnings'),
     getWalletSummary: () => axiosInstance.get('/seller/wallet/summary'),
     getProfile: () => axiosInstance.get('/seller/profile'),

@@ -151,11 +151,14 @@ const Orders = () => {
                     ? { name: order.deliveryBoy.name || '', phone: order.deliveryBoy.phone || '' }
                     : null,
                 payment: order.payment?.method === 'direct' || order.paymentMode === 'DIRECT'
-                    ? 'Paid to you (UPI / QR / Bank) - please verify'
+                    ? (order.directPayment?.verification === 'completed' ? 'Pay to Seller - Payment Completed ✓' : order.directPayment?.verification === 'incomplete' ? 'Pay to Seller - Payment Incomplete' : 'Paid to you (UPI / QR / Bank) - please verify')
                     : order.payment?.method === 'cash' || order.payment?.method === 'cod'
                     ? 'Cash on Delivery'
                     : 'Online Paid',
-                directUtr: order.directPayment?.utr || ''
+                directUtr: order.directPayment?.utr || '',
+                directMethod: ({ qr: 'QR', upi: 'UPI', bank: 'Bank Transfer' })[order.directPayment?.method] || '',
+                isDirect: order.paymentMode === 'DIRECT' || order.payment?.method === 'direct',
+                paymentVerification: order.directPayment?.verification || ''
             }));
 
             setOrders(formattedOrders);
@@ -243,6 +246,18 @@ const Orders = () => {
     };
 
     const handleStatusUpdate = async (orderId, newStatus) => {
+        // 'Pay to Seller' payment check (does not change the order status)
+        if (newStatus === 'payment_completed' || newStatus === 'payment_incomplete') {
+            try {
+                const st = newStatus === 'payment_completed' ? 'completed' : 'incomplete';
+                await sellerApi.updateDirectPayment(orderId, st);
+                showToast(st === 'completed' ? 'Payment marked as completed' : 'Payment marked as incomplete', 'success');
+                fetchOrders(page, false);
+            } catch (error) {
+                showToast(error?.response?.data?.message || 'Failed to update payment status', 'error');
+            }
+            return;
+        }
         try {
             await sellerApi.updateOrderStatus(orderId, { status: newStatus.toLowerCase() });
             showToast(`Order status updated to ${newStatus}`, "success");
@@ -530,7 +545,8 @@ const Orders = () => {
                                                         <option value="packed">{order.orderType === 'takeaway' ? 'Ready for Pickup' : 'Packed'}</option>
                                                         {order.orderType !== 'takeaway' && (<option value="out_for_delivery">Out</option>)}
                                                         <option value="delivered">{order.orderType === 'takeaway' ? 'Picked Up' : 'Delivered'}</option>
-                                                        <option value="cancelled">Cancelled</option>
+                                                        <option value="cancelled">Cancelled</option>{order.isDirect && (<option value="payment_completed">Payment Completed</option>)}
+{order.isDirect && (<option value="payment_incomplete">Payment Incomplete</option>)}
                                                     </select>
                                                     <button
                                                         onClick={() => handleViewDetails(order)}
@@ -620,7 +636,8 @@ const Orders = () => {
                                                                 <option value="packed">{order.orderType === 'takeaway' ? 'Ready for Pickup' : 'Packed'}</option>
                                                                 {order.orderType !== 'takeaway' && (<option value="out_for_delivery">Out for Delivery</option>)}
                                                                 <option value="delivered">{order.orderType === 'takeaway' ? 'Picked Up' : 'Delivered'}</option>
-                                                                <option value="cancelled">Cancelled</option>
+                                                                <option value="cancelled">Cancelled</option>{order.isDirect && (<option value="payment_completed">Payment Completed</option>)}
+{order.isDirect && (<option value="payment_incomplete">Payment Incomplete</option>)}
                                                             </select>
                                                             <HiOutlineChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none opacity-60" />
                                                         </div>
@@ -901,7 +918,7 @@ const Orders = () => {
                                                     <div className="flex items-center gap-2">
                                                         <HiOutlineBanknotes className="h-5 w-5 text-brand-400" />
                                                         <span className="text-xs font-bold tracking-tight">{selectedOrder.payment}</span>
-                                                        {selectedOrder.directUtr && (<span className="block text-[11px] font-semibold opacity-80">UTR: {selectedOrder.directUtr}</span>)}
+                                                        {selectedOrder.directUtr && (<span className="block text-[11px] font-semibold opacity-80">{selectedOrder.directMethod ? `Paid via ${selectedOrder.directMethod} • ` : ''}UTR: {selectedOrder.directUtr}</span>)}
                                                     </div>
                                                 </div>
                                             </div>
@@ -952,7 +969,8 @@ const Orders = () => {
                                                     <option value="packed">{selectedOrder.orderType === 'takeaway' ? 'Ready for Pickup' : 'Packed'}</option>
                                                     {selectedOrder.orderType !== 'takeaway' && (<option value="out_for_delivery">Out for Delivery</option>)}
                                                     <option value="delivered">{selectedOrder.orderType === 'takeaway' ? 'Picked Up' : 'Delivered'}</option>
-                                                    <option value="cancelled">Cancelled</option>
+                                                    <option value="cancelled">Cancelled</option>{selectedOrder.isDirect && (<option value="payment_completed">Payment Completed</option>)}
+{selectedOrder.isDirect && (<option value="payment_incomplete">Payment Incomplete</option>)}
                                                 </select>
                                                 <HiOutlineChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none opacity-60" />
                                             </div>

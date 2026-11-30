@@ -58,6 +58,8 @@ export const createFinanceOrderSchema = checkoutPreviewSchema.keys({
   walletAmount: Joi.number().min(0).default(0),
   // Direct payment to the seller: UTR / transaction ID entered by the customer (optional)
   directPaymentUtr: Joi.string().trim().allow("").max(60).optional(),
+  // Which seller detail the customer paid with: QR / UPI / bank transfer
+  directPaymentMethod: Joi.string().valid("qr", "upi", "bank").allow("").optional(),
 });
 
 export const verifyOnlinePaymentSchema = Joi.object({

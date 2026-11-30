@@ -1535,3 +1535,47 @@ export const uploadReturnPickupProof = async (req, res) => {
     return handleResponse(res, 500, error.message);
   }
 };
+
+/* ===============================
+   SELLER: mark a direct payment (customer paid the seller via QR / UPI / bank)
+   as Payment Completed / Payment Incomplete. Does not change the order status.
+================================ */
+export const markDirectPaymentStatus = async (req, res) => {
+  try {
+    const status = String(req.body?.status || "").toLowerCase();
+    if (!["completed", "incomplete"].includes(status)) {
+      return handleResponse(res, 400, "Status must be completed or incomplete");
+    }
+    const orderKey = orderMatchQueryFromRouteParam(req.params.orderId);
+    if (!orderKey) return handleResponse(res, 404, "Order not found");
+
+    const order = await Order.findOne({ ...orderKey, seller: req.user.id }).select("orderId paymentMode customer").lean();
+    if (!order) return handleResponse(res, 404, "Order not found");
+    if (order.paymentMode !== "DIRECT") {
+      return handleResponse(res, 400, "Payment status can be set only for 'Pay to Seller' orders");
+    }
+
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, seller: req.user.id },
+      {
+        $set: {
+          "directPayment.verification": status,
+          "directPayment.verifiedAt": new Date(),
+          "payment.status": status === "completed" ? "completed" : "pending",
+        },
+      },
+      { new: true },
+    ).lean();
+
+    try {
+      await invalidate(buildKey("orders", "customer", `${String(order.customer)}:*`));
+    } catch (_) { /* non-critical */ }
+
+    return handleResponse(res, 200, status === "completed" ? "Payment marked as completed" : "Payment marked as incomplete", {
+      orderId: updated.orderId,
+      directPayment: updated.directPayment,
+    });
+  } catch (error) {
+    return handleResponse(res, 500, error.message);
+  }
+};

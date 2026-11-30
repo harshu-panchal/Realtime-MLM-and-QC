@@ -1258,7 +1258,7 @@ const OrderDetailPage = () => {
                   {order.payment.method === "cash"
                     ? "Cash on Delivery"
                     : order.payment.method === "direct"
-                      ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}`
+                      ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}${order.directPayment?.verification === "completed" ? " • Payment Completed ✓" : order.directPayment?.verification === "incomplete" ? " • Payment Incomplete (contact seller)" : ""}`
                       : order.payment.method}
                 </p>
               </div>

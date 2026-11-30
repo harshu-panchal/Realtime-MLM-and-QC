@@ -228,15 +228,31 @@ const Dashboard = () => {
           : null,
       payment:
         order.payment?.method === "direct" || order.paymentMode === "DIRECT"
-          ? "Paid to you (UPI / QR / Bank) - please verify"
+          ? (order.directPayment?.verification === "completed" ? "Pay to Seller - Payment Completed ✓" : order.directPayment?.verification === "incomplete" ? "Pay to Seller - Payment Incomplete" : "Paid to you (UPI / QR / Bank) - please verify")
           : order.payment?.method === "cash" || order.payment?.method === "cod"
           ? "Cash on Delivery"
           : "Online Paid",
       directUtr: order.directPayment?.utr || "",
+      directMethod: ({ qr: "QR", upi: "UPI", bank: "Bank Transfer" })[order.directPayment?.method] || "",
+      isDirect: order.paymentMode === "DIRECT" || order.payment?.method === "direct",
+      paymentVerification: order.directPayment?.verification || "",
     };
   };
 
   const handleStatusUpdate = async (orderId, newStatus) => {
+    // 'Pay to Seller' payment check (does not change the order status)
+    if (newStatus === "payment_completed" || newStatus === "payment_incomplete") {
+      try {
+        const st = newStatus === "payment_completed" ? "completed" : "incomplete";
+        await sellerApi.updateDirectPayment(orderId, st);
+        toast.success(st === "completed" ? "Payment marked as completed" : "Payment marked as incomplete");
+        setSelectedOrder((prev) => (prev && prev.id === orderId ? { ...prev, paymentVerification: st, payment: st === "completed" ? "Pay to Seller - Payment Completed ✓" : "Pay to Seller - Payment Incomplete" } : prev));
+        if (typeof refreshOrders === "function") refreshOrders();
+      } catch (error) {
+        toast.error(error?.response?.data?.message || "Failed to update payment status");
+      }
+      return;
+    }
     try {
       await sellerApi.updateOrderStatus(orderId, {
         status: newStatus.toLowerCase(),
@@ -691,7 +707,7 @@ const Dashboard = () => {
                         <HiOutlineBanknotes className="h-5 w-5 text-brand-400" />
                         <span className="text-xs font-bold tracking-tight">
                           {selectedOrder.payment}
-                          {selectedOrder.directUtr ? ` • UTR: ${selectedOrder.directUtr}` : ""}
+                          {selectedOrder.directMethod ? ` • via ${selectedOrder.directMethod}` : ""}{selectedOrder.directUtr ? ` • UTR: ${selectedOrder.directUtr}` : ""}
                         </span>
                       </div>
                     </div>
@@ -781,6 +797,8 @@ const Dashboard = () => {
                       <option value="out_for_delivery">Out for Delivery</option>
                       <option value="delivered">Delivered</option>
                       <option value="cancelled">Cancelled</option>
+                      {selectedOrder.isDirect && (<option value="payment_completed">Payment Completed</option>)}
+                      {selectedOrder.isDirect && (<option value="payment_incomplete">Payment Incomplete</option>)}
                     </select>
                     <HiOutlineChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none opacity-60" />
                   </div>
