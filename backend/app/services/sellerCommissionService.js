@@ -215,6 +215,7 @@ function resolvePaymentLabel(order) {
   const wallet = Number(pb.walletAmount || 0);
   if (wallet > 0 && wallet >= grand) return "WALLET";
   const method = String(order?.payment?.method || "").toLowerCase();
+  if (order?.paymentMode === "DIRECT" || method === "direct") return "DIRECT (UPI/BANK)";
   if (order?.paymentMode === "COD" || method === "cash" || method === "cod") return "CASH";
   return "ONLINE";
 }

@@ -227,9 +227,12 @@ const Dashboard = () => {
           ? { name: order.deliveryBoy.name || "", phone: order.deliveryBoy.phone || "" }
           : null,
       payment:
-        order.payment?.method === "cash" || order.payment?.method === "cod"
+        order.payment?.method === "direct" || order.paymentMode === "DIRECT"
+          ? "Paid to you (UPI / QR / Bank) - please verify"
+          : order.payment?.method === "cash" || order.payment?.method === "cod"
           ? "Cash on Delivery"
           : "Online Paid",
+      directUtr: order.directPayment?.utr || "",
     };
   };
 
@@ -688,6 +691,7 @@ const Dashboard = () => {
                         <HiOutlineBanknotes className="h-5 w-5 text-brand-400" />
                         <span className="text-xs font-bold tracking-tight">
                           {selectedOrder.payment}
+                          {selectedOrder.directUtr ? ` • UTR: ${selectedOrder.directUtr}` : ""}
                         </span>
                       </div>
                     </div>

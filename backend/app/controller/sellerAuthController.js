@@ -97,6 +97,7 @@ export const signupSeller = async (req, res) => {
             phoneVerificationToken,
             shopName,
             category,
+            headerCategoryId,
             businessType,
             description,
             address,
@@ -252,13 +253,26 @@ export const signupSeller = async (req, res) => {
             );
         }
 
+        // Header category (admin header categories from DB) — required at registration.
+        let headerCategoryDoc = null;
+        if (headerCategoryId) {
+            const Category = (await import("../models/category.js")).default;
+            if (/^[a-f0-9]{24}$/i.test(String(headerCategoryId))) {
+                headerCategoryDoc = await Category.findOne({ _id: headerCategoryId, type: "header" }).select("name").lean();
+            }
+            if (!headerCategoryDoc) {
+                return handleResponse(res, 400, "Please select a valid category for your shop");
+            }
+        }
+
         const sellerData = {
             name,
             email,
             phone,
             password,
             shopName,
-            category,
+            category: headerCategoryDoc ? headerCategoryDoc.name : category,
+            headerCategory: headerCategoryDoc ? headerCategoryDoc._id : null,
             businessType,
             description,
             address,

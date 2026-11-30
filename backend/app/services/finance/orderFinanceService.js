@@ -150,6 +150,11 @@ export function freezeFinancialSnapshot(order, breakdown) {
 
 export async function createPendingSellerPayout(order, { session, actorId } = {}) {
   if (!order?.seller) return null;
+  // DIRECT: the seller was paid by the customer directly — nothing to pay out.
+  if (order.paymentMode === "DIRECT") {
+    order.settlementStatus = { ...(order.settlementStatus || {}), sellerPayout: "NOT_APPLICABLE" };
+    return null;
+  }
   if (order.financeFlags?.sellerPayoutQueued) return null;
 
   const amount = roundCurrency(order.paymentBreakdown?.sellerPayoutTotal || 0);
@@ -270,7 +275,8 @@ export async function creditAdminEarning(order, { session, actorId } = {}) {
 
   // Requirement: For COD orders, do not recognize/credit admin earning at delivery time.
   // COD inflows are tracked via remittance (system float) instead.
-  if (order.paymentMode === "COD") {
+  // DIRECT: the customer paid the seller directly — the platform received nothing.
+  if (order.paymentMode === "COD" || order.paymentMode === "DIRECT") {
     order.settlementStatus = {
       ...(order.settlementStatus || {}),
       adminEarningCredited: true,
@@ -432,6 +438,9 @@ export async function handleCodOrderFinance(
 
     if (order.paymentMode === "ONLINE") {
       throw new Error("COD collection is not allowed for ONLINE orders");
+    }
+    if (order.paymentMode === "DIRECT") {
+      throw new Error("COD collection is not allowed: customer paid the seller directly");
     }
 
     if (order.paymentMode !== "COD") {

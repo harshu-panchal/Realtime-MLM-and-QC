@@ -63,6 +63,7 @@ function normalizePaymentMode(value) {
   const raw = String(value || "").trim().toUpperCase();
   if (!raw) return null;
   if (raw === "ONLINE") return "ONLINE";
+  if (raw === "DIRECT") return "DIRECT";
   if (raw === "COD" || raw === "CASH") return "COD";
   return null;
 }

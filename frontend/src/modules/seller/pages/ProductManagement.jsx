@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { sellerApi } from "../services/sellerApi";
+import { useAuth } from "@core/context/AuthContext";
 import { toast } from "sonner";
 import Pagination from "@shared/components/ui/Pagination";
 
@@ -106,7 +107,12 @@ const ProductManagement = () => {
     fetchCategories();
   }, []);
 
-  const categories = dbCategories;
+  const { user: authUser } = useAuth();
+  // Seller registered with a header category: only that header (and its categories / subcategories).
+  const sellerHeaderId = authUser?.headerCategory?._id || authUser?.headerCategory || null;
+  const categories = sellerHeaderId
+    ? dbCategories.filter((h) => String(h._id || h.id) === String(sellerHeaderId))
+    : dbCategories;
 
   const [searchTerm, setSearchTerm] = useState(qFromUrl);
 

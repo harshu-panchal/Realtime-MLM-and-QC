@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import Card from "@shared/components/ui/Card";
 import Button from "@shared/components/ui/Button";
 import MapPicker from "../../../shared/components/MapPicker";
+import PaymentDetailsCard from "../components/PaymentDetailsCard";
 
 const SellerProfile = () => {
   const [profile, setProfile] = useState(null);
@@ -1055,6 +1056,9 @@ const SellerProfile = () => {
               Takeaway orders: accept → set status "Ready for Pickup" → "Picked Up" when the customer collects.
             </p>
           </Card>
+
+          {/* Payment details: customers pay the shop directly (QR / UPI / bank) */}
+          <PaymentDetailsCard />
 
           {/* Free Delivery + own delivery boys */}
           <Card className="p-8 border-none shadow-[0_20px_50px_rgba(0,0,0,0.05)] rounded-lg">

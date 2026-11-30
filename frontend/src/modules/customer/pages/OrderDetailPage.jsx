@@ -1257,7 +1257,9 @@ const OrderDetailPage = () => {
                 <p className="text-sm font-bold text-slate-900">
                   {order.payment.method === "cash"
                     ? "Cash on Delivery"
-                    : order.payment.method}
+                    : order.payment.method === "direct"
+                      ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}`
+                      : order.payment.method}
                 </p>
               </div>
             </div>

@@ -102,6 +102,7 @@ export const createOrderWithFinancialSnapshot = async (req, res) => {
       // coupon engine fills the discount in via `couponCode`/`couponId`
       // instead.
       couponCode: validated.couponCode || null,
+      directPaymentUtr: validated.directPaymentUtr || "",
     };
     const idempotencyKey = String(req.headers["idempotency-key"] || "").trim() || null;
 
@@ -172,7 +173,7 @@ export const markCodCollectedAfterDelivery = async (req, res) => {
       return handleResponse(res, 404, "Order not found");
     }
 
-    if (order.paymentMode === "ONLINE") {
+    if (order.paymentMode === "ONLINE" || order.paymentMode === "DIRECT") {
       return handleResponse(res, 400, "COD collection is only allowed for COD orders");
     }
 

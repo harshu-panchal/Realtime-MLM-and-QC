@@ -116,6 +116,7 @@ const Auth = () => {
       state: "",
       category: "",
       businessType: "",
+      headerCategoryId: "",
       description: "",
       lat: null,
       lng: null,
@@ -123,6 +124,27 @@ const Auth = () => {
       address: "",
     };
   });
+
+  // Header categories (admin, from DB) for the selected business type
+  const [headerCategories, setHeaderCategories] = useState([]);
+  const [headerCategoriesLoading, setHeaderCategoriesLoading] = useState(false);
+  useEffect(() => {
+    if (!formData.businessType) { setHeaderCategories([]); return undefined; }
+    let cancelled = false;
+    setHeaderCategoriesLoading(true);
+    sellerApi.getHeaderCategories(formData.businessType)
+      .then((res) => {
+        if (cancelled) return;
+        const raw = res.data?.results || res.data?.result || [];
+        const list = Array.isArray(raw) ? raw : [];
+        setHeaderCategories(list);
+        // Clear a picked category that is not valid for this business type
+        setFormData((prev) => (prev.headerCategoryId && !list.some((h) => String(h._id || h.id) === String(prev.headerCategoryId)) ? { ...prev, headerCategoryId: "" } : prev));
+      })
+      .catch(() => { if (!cancelled) setHeaderCategories([]); })
+      .finally(() => { if (!cancelled) setHeaderCategoriesLoading(false); });
+    return () => { cancelled = true; };
+  }, [formData.businessType]);
 
   const [touched, setTouched] = useState({
     email: false,
@@ -622,6 +644,10 @@ const Auth = () => {
       if (!isLogin && signupStep === 2) {
         if (!formData.businessType) {
           toast.error("Please select a business type to continue.");
+          return;
+        }
+        if (!formData.headerCategoryId) {
+          toast.error("Please select your shop category to continue.");
           return;
         }
 
@@ -1298,6 +1324,25 @@ const Auth = () => {
                         );
                       })}
                     </div>
+
+                    {/* Shop category = admin header categories (from DB) */}
+                    {formData.businessType && (
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-black text-slate-600 uppercase tracking-widest">Shop Category</label>
+                        <select
+                          name="headerCategoryId"
+                          value={formData.headerCategoryId || ""}
+                          onChange={(e) => setFormData((prev) => ({ ...prev, headerCategoryId: e.target.value }))}
+                          className="w-full px-4 py-3.5 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200"
+                        >
+                          <option value="">{headerCategoriesLoading ? "Loading categories..." : "Select your shop category"}</option>
+                          {headerCategories.map((h) => (
+                            <option key={h._id || h.id} value={h._id || h.id}>{h.name}</option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-slate-500 font-medium">You can add products only in this category.</p>
+                      </div>
+                    )}
 
                     {/* Dynamic Onboarding Fee Notice & Razorpay Pay Button */}
                     <div className="mt-4 p-4 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50/70 to-orange-50/50 space-y-3">

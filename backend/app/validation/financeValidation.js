@@ -39,7 +39,7 @@ export const checkoutPreviewSchema = Joi.object({
   // client-side math. Backward-compatible — clients that don't send it
   // get the pre-wallet `grandTotal` exactly as before.
   walletAmount: Joi.number().min(0).default(0),
-  paymentMode: Joi.string().valid("ONLINE", "COD").default("COD"),
+  paymentMode: Joi.string().valid("ONLINE", "COD", "DIRECT").default("COD"),
   orderType: Joi.string().valid("delivery", "takeaway").default("delivery"),
   timeSlot: Joi.string().allow("", null),
   couponId: Joi.string().allow("", null).optional(),
@@ -54,8 +54,10 @@ export const checkoutPreviewSchema = Joi.object({
 
 export const createFinanceOrderSchema = checkoutPreviewSchema.keys({
   items: Joi.array().items(orderItemSchema).min(1).optional(),
-  paymentMode: Joi.string().valid("ONLINE", "COD").required(),
+  paymentMode: Joi.string().valid("ONLINE", "COD", "DIRECT").required(),
   walletAmount: Joi.number().min(0).default(0),
+  // Direct payment to the seller: UTR / transaction ID entered by the customer (optional)
+  directPaymentUtr: Joi.string().trim().allow("").max(60).optional(),
 });
 
 export const verifyOnlinePaymentSchema = Joi.object({
@@ -92,7 +94,7 @@ export const financeLedgerQuerySchema = Joi.object({
   actorId: Joi.string().optional(),
   orderId: Joi.string().optional(),
   payoutId: Joi.string().optional(),
-  paymentMode: Joi.string().valid("ONLINE", "COD").optional(),
+  paymentMode: Joi.string().valid("ONLINE", "COD", "DIRECT").optional(),
   fromDate: Joi.date().optional(),
   toDate: Joi.date().optional(),
 });

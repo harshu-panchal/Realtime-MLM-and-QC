@@ -3,6 +3,8 @@ export const CURRENCY = "INR";
 export const PAYMENT_MODE = {
   ONLINE: "ONLINE",
   COD: "COD",
+  // Customer pays the seller directly (seller's QR / UPI / bank account). No gateway, no cash with rider.
+  DIRECT: "DIRECT",
 };
 
 export const ORDER_PAYMENT_STATUS = {
@@ -14,6 +16,8 @@ export const ORDER_PAYMENT_STATUS = {
   COD_RECONCILED: "COD_RECONCILED",
   FAILED: "FAILED",
   REFUNDED: "REFUNDED",
+  // Customer says they paid the seller directly (QR / UPI / bank); seller verifies.
+  PAID_TO_SELLER: "PAID_TO_SELLER",
 };
 
 export const ORDER_SETTLEMENT_STATUS = {

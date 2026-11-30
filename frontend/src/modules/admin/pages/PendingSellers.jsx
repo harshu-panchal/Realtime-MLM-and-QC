@@ -423,9 +423,22 @@ const PendingSellers = () => {
                                                     <HiOutlinePhone className="h-4 w-4 text-slate-400" />
                                                     <span className="text-xs font-bold text-slate-700">{viewingSeller.phone}</span>
                                                 </div>
-                                                <div className="flex items-center gap-3">
-                                                    <HiOutlineMapPin className="h-4 w-4 text-slate-400" />
-                                                    <span className="text-xs font-semibold text-slate-500">{viewingSeller.location}</span>
+                                                <div className="flex items-start gap-3">
+                                                    <HiOutlineMapPin className="h-4 w-4 text-slate-400 mt-0.5 shrink-0" />
+                                                    <div className="text-xs">
+                                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Shop Address</p>
+                                                        <p className="font-semibold text-slate-700 leading-relaxed">{viewingSeller.addressDetails?.address || viewingSeller.location || 'Not provided'}</p>
+                                                        {(viewingSeller.addressDetails?.locality || viewingSeller.addressDetails?.city || viewingSeller.addressDetails?.state || viewingSeller.addressDetails?.pincode) && (
+                                                            <p className="font-medium text-slate-500 mt-1">
+                                                                {[
+                                                                    viewingSeller.addressDetails?.locality,
+                                                                    viewingSeller.addressDetails?.city,
+                                                                    viewingSeller.addressDetails?.state,
+                                                                ].filter(Boolean).join(', ')}
+                                                                {viewingSeller.addressDetails?.pincode ? ` - ${viewingSeller.addressDetails.pincode}` : ''}
+                                                            </p>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
 

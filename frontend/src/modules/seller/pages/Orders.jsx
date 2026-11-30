@@ -150,9 +150,12 @@ const Orders = () => {
                 deliveryBoy: order.deliveryBoy && typeof order.deliveryBoy === 'object'
                     ? { name: order.deliveryBoy.name || '', phone: order.deliveryBoy.phone || '' }
                     : null,
-                payment: order.payment?.method === 'cash' || order.payment?.method === 'cod'
+                payment: order.payment?.method === 'direct' || order.paymentMode === 'DIRECT'
+                    ? 'Paid to you (UPI / QR / Bank) - please verify'
+                    : order.payment?.method === 'cash' || order.payment?.method === 'cod'
                     ? 'Cash on Delivery'
-                    : 'Online Paid'
+                    : 'Online Paid',
+                directUtr: order.directPayment?.utr || ''
             }));
 
             setOrders(formattedOrders);
@@ -898,6 +901,7 @@ const Orders = () => {
                                                     <div className="flex items-center gap-2">
                                                         <HiOutlineBanknotes className="h-5 w-5 text-brand-400" />
                                                         <span className="text-xs font-bold tracking-tight">{selectedOrder.payment}</span>
+                                                        {selectedOrder.directUtr && (<span className="block text-[11px] font-semibold opacity-80">UTR: {selectedOrder.directUtr}</span>)}
                                                     </div>
                                                 </div>
                                             </div>

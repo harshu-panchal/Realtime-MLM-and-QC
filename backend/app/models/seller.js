@@ -41,6 +41,23 @@ const sellerSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Where customers pay this seller directly (order payment): QR image, UPI ID, bank account.
+    paymentDetails: {
+      qrImage: { type: String, trim: true, default: "" },
+      upiId: { type: String, trim: true, default: "" },
+      accountHolderName: { type: String, trim: true, default: "" },
+      accountNumber: { type: String, trim: true, default: "" },
+      ifsc: { type: String, trim: true, default: "" },
+    },
+
+    // Header category chosen at registration (admin header categories, from DB).
+    // The seller can add products only under this header category.
+    headerCategory: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Category",
+      default: null,
+    },
+
     description: {
       type: String,
       trim: true,

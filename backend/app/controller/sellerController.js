@@ -658,3 +658,85 @@ export const paySellerSubscriptionFromWalletController = async (req, res) => {
     return handleResponse(res, error.statusCode || 500, error.message);
   }
 };
+
+
+/* ===============================
+   SELLER PAYMENT DETAILS (customer pays the seller directly: QR / UPI / bank)
+================================ */
+const pickPaymentDetails = (pd = {}) => ({
+  qrImage: pd.qrImage || "",
+  upiId: pd.upiId || "",
+  accountHolderName: pd.accountHolderName || "",
+  accountNumber: pd.accountNumber || "",
+  ifsc: pd.ifsc || "",
+});
+
+export const getSellerPaymentDetails = async (req, res) => {
+  try {
+    const seller = await Seller.findById(req.user.id).select("paymentDetails").lean();
+    if (!seller) return handleResponse(res, 404, "Seller not found");
+    return handleResponse(res, 200, "Payment details fetched", pickPaymentDetails(seller.paymentDetails));
+  } catch (error) {
+    return handleResponse(res, 500, error.message);
+  }
+};
+
+export const updateSellerPaymentDetails = async (req, res) => {
+  try {
+    const seller = await Seller.findById(req.user.id).select("paymentDetails");
+    if (!seller) return handleResponse(res, 404, "Seller not found");
+    const current = pickPaymentDetails(seller.paymentDetails?.toObject?.() || seller.paymentDetails || {});
+
+    const upiId = String(req.body?.upiId ?? current.upiId).trim();
+    const accountHolderName = String(req.body?.accountHolderName ?? current.accountHolderName).trim().slice(0, 80);
+    const accountNumber = String(req.body?.accountNumber ?? current.accountNumber).replace(/\s/g, "");
+    const ifsc = String(req.body?.ifsc ?? current.ifsc).trim().toUpperCase();
+
+    if (upiId && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(upiId)) return handleResponse(res, 400, "Enter a valid UPI ID (e.g. name@okaxis)");
+    if (accountNumber && !/^\d{6,18}$/.test(accountNumber)) return handleResponse(res, 400, "Account number must be 6 to 18 digits");
+    if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) return handleResponse(res, 400, "Enter a valid IFSC code (e.g. SBIN0001234)");
+    if ((accountNumber && !ifsc) || (!accountNumber && ifsc)) return handleResponse(res, 400, "Enter both account number and IFSC");
+
+    // QR image: uploaded through multer (memory) → saved by the existing media service
+    // (local storage → local URL, live server → live URL, as configured).
+    let qrImage = current.qrImage;
+    const qrFile = (req.files || []).find((f) => f.fieldname === "qrImage") || req.file;
+    if (qrFile) {
+      if (!/^image\/(png|jpe?g|webp)$/i.test(qrFile.mimetype || "")) return handleResponse(res, 400, "QR must be a PNG, JPG or WEBP image");
+      if (qrFile.size > 5 * 1024 * 1024) return handleResponse(res, 400, "QR image must be under 5 MB");
+      const { uploadMedia } = await import("../services/mediaService.js");
+      qrImage = await uploadMedia(qrFile.buffer, "seller-payment-qr", { mimeType: qrFile.mimetype, originalName: qrFile.originalname });
+    } else if (String(req.body?.removeQr) === "true") {
+      qrImage = "";
+    }
+
+    if (!qrImage && !upiId && !(accountNumber && ifsc)) {
+      return handleResponse(res, 400, "Add at least one: QR image, UPI ID or bank account (account number + IFSC)");
+    }
+
+    seller.paymentDetails = { qrImage, upiId, accountHolderName, accountNumber, ifsc };
+    await seller.save();
+    return handleResponse(res, 200, "Payment details saved", pickPaymentDetails(seller.paymentDetails));
+  } catch (error) {
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+/* Customer checkout: payment details of ONE seller (only approved, active sellers). */
+export const getSellerPaymentDetailsForCustomer = async (req, res) => {
+  try {
+    const { sellerId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(sellerId)) return handleResponse(res, 400, "Invalid seller");
+    const seller = await Seller.findOne({ _id: sellerId, applicationStatus: "approved", isActive: true })
+      .select("shopName paymentDetails")
+      .lean();
+    if (!seller) return handleResponse(res, 404, "Seller not available");
+    return handleResponse(res, 200, "Seller payment details fetched", {
+      sellerId: String(seller._id),
+      shopName: seller.shopName,
+      ...pickPaymentDetails(seller.paymentDetails),
+    });
+  } catch (error) {
+    return handleResponse(res, 500, error.message);
+  }
+};

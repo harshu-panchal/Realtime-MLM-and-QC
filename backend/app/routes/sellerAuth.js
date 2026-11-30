@@ -12,7 +12,7 @@ import {
     createSellerOnboardingOrder,
     verifySellerOnboardingPayment,
 } from "../controller/sellerAuthController.js";
-import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment, getSellerCommissionSummaryController, createSellerWalletRechargeOrder, verifySellerWalletRecharge, paySellerSubscriptionFromWalletController } from "../controller/sellerController.js";
+import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getSellerStorefront, getSellerDeliveryBoys, addSellerDeliveryBoy, removeSellerDeliveryBoy, getSellerSubscriptionStatus, createSellerSubscriptionOrder, verifySellerSubscriptionPayment, getSellerCommissionSummaryController, createSellerWalletRechargeOrder, verifySellerWalletRecharge, paySellerSubscriptionFromWalletController, getSellerPaymentDetails, updateSellerPaymentDetails, getSellerPaymentDetailsForCustomer } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsController.js";
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
@@ -56,6 +56,10 @@ router.post("/check-exists", checkSellerExists);
 router.post("/login", loginSeller);
 router.get("/nearby", getNearbySellers);
 router.get("/:sellerId/storefront-meta", getSellerStorefront);
+// Seller payment details (customer pays the seller directly: QR / UPI / bank)
+router.get("/payment-details", verifyToken, allowRoles("seller"), getSellerPaymentDetails);
+router.put("/payment-details", verifyToken, allowRoles("seller"), upload.single("qrImage"), updateSellerPaymentDetails);
+router.get("/:sellerId/payment-details", verifyToken, getSellerPaymentDetailsForCustomer);
 
 import { registerPushToken } from "../modules/notifications/notification.controller.js";
 

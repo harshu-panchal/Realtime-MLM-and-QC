@@ -21,6 +21,7 @@ import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { sellerApi } from "../services/sellerApi";
+import { useAuth } from "@core/context/AuthContext";
 
 export const PRESET_HIGHLIGHT_ICONS = [
   { id: "leaf", emoji: "🌿", name: "Natural / Organic" },
@@ -139,7 +140,12 @@ const AddProduct = () => {
     fetchCats();
   }, []);
 
-  const categories = dbCategories;
+  const { user: authUser } = useAuth();
+  // Seller registered with a header category: only that header (and its categories / subcategories).
+  const sellerHeaderId = authUser?.headerCategory?._id || authUser?.headerCategory || null;
+  const categories = sellerHeaderId
+    ? dbCategories.filter((h) => String(h._id || h.id) === String(sellerHeaderId))
+    : dbCategories;
 
   const handleSave = async () => {
     // Validate required fields

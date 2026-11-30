@@ -52,6 +52,7 @@ const IDEMPOTENCY_RECORD_TTL_MS = 24 * 60 * 60 * 1000;
 
 function normalizePaymentMode(raw) {
   const mode = String(raw || "COD").trim().toUpperCase();
+  if (mode === "DIRECT") return "DIRECT";
   return mode === "ONLINE" ? "ONLINE" : "COD";
 }
 
@@ -285,6 +286,7 @@ async function seedCanonicalCustomerWalletFromUser({ customerId, user, session }
 }
 
 function buildCheckoutGroupPaymentStatus(paymentMode) {
+  if (paymentMode === "DIRECT") return ORDER_PAYMENT_STATUS.PAID_TO_SELLER;
   return paymentMode === "ONLINE"
     ? ORDER_PAYMENT_STATUS.CREATED
     : ORDER_PAYMENT_STATUS.PENDING_CASH_COLLECTION;
@@ -369,7 +371,7 @@ export async function placeOrderAtomic({
     const orderType = normalizedPayload.orderType === "takeaway" ? "takeaway" : "delivery";
     // Takeaway: no rider, so no tip. Online payment only (seller never collects cash).
     const tipAmount = orderType === "takeaway" ? 0 : Math.max(0, Number(normalizedPayload.tipAmount || 0));
-    if (orderType === "takeaway" && paymentMode !== "ONLINE") {
+    if (orderType === "takeaway" && paymentMode !== "ONLINE" && paymentMode !== "DIRECT") {
       const error = new Error("Takeaway orders can be paid online only");
       error.statusCode = 400;
       throw error;
@@ -485,7 +487,8 @@ export async function placeOrderAtomic({
     const orders = [];
     const pendingLowStockAlerts = [];
     const sellerTimeoutMs = DEFAULT_SELLER_TIMEOUT_MS();
-    const shouldStartSellerWorkflow = paymentMode === "COD";
+    // COD and direct-to-seller payments go straight to the seller (no gateway to wait for).
+    const shouldStartSellerWorkflow = paymentMode === "COD" || paymentMode === "DIRECT";
 
     // Denormalize each order's businessType from its seller at creation
     // time (Order.businessType) so Phase 2 fulfillment can branch on it
@@ -507,6 +510,24 @@ export async function placeOrderAtomic({
           ).map((s) => [String(s._id), s.businessType])
         : [],
     );
+
+    // Direct payment: every seller in the checkout must have payment details (QR / UPI / bank).
+    const sellerPaymentDetailsById = new Map();
+    if (paymentMode === "DIRECT") {
+      const sellersForPayment = sellerIdsInCheckout.length
+        ? await Seller.find({ _id: { $in: sellerIdsInCheckout } }).select("paymentDetails shopName").session(session).lean()
+        : [];
+      for (const s of sellersForPayment) {
+        const pd = s.paymentDetails || {};
+        if (!pd.qrImage && !pd.upiId && !(pd.accountNumber && pd.ifsc)) {
+          const error = new Error(`${s.shopName || "This seller"} has not added payment details yet. Please try again later.`);
+          error.statusCode = 400;
+          throw error;
+        }
+        sellerPaymentDetailsById.set(String(s._id), pd);
+      }
+    }
+    const directUtr = String(normalizedPayload.directPaymentUtr || "").trim().slice(0, 60);
 
     for (let index = 0; index < pricingSnapshot.sellerBreakdownEntries.length; index += 1) {
       const entry = pricingSnapshot.sellerBreakdownEntries[index];
@@ -562,11 +583,28 @@ export async function placeOrderAtomic({
         paymentStatus:
           paymentMode === "ONLINE"
             ? ORDER_PAYMENT_STATUS.CREATED
-            : ORDER_PAYMENT_STATUS.PENDING_CASH_COLLECTION,
+            : paymentMode === "DIRECT"
+              ? ORDER_PAYMENT_STATUS.PAID_TO_SELLER
+              : ORDER_PAYMENT_STATUS.PENDING_CASH_COLLECTION,
         payment: {
-          method: paymentMode === "ONLINE" ? "online" : "cash",
+          method: paymentMode === "ONLINE" ? "online" : paymentMode === "DIRECT" ? "direct" : "cash",
           status: "pending",
         },
+        ...(paymentMode === "DIRECT"
+          ? (() => {
+              const pd = sellerPaymentDetailsById.get(String(entry.actualSellerId)) || {};
+              return {
+                directPayment: {
+                  utr: directUtr,
+                  upiId: pd.upiId || "",
+                  accountHolderName: pd.accountHolderName || "",
+                  accountNumber: pd.accountNumber || "",
+                  ifsc: pd.ifsc || "",
+                  qrImage: pd.qrImage || "",
+                },
+              };
+            })()
+          : {}),
         delivery: {
           warehouseLocation: entry.deliveryData?.warehouseLocation,
           customerLocation: entry.deliveryData?.customerLocation,
@@ -687,7 +725,8 @@ export async function placeOrderAtomic({
       }, { session });
     }
 
-    const transactionRows = orders.map((order) => ({
+    // Direct payment: the seller already received the money, so it is NOT credited to the seller wallet again.
+    const transactionRows = orders.filter((order) => order.paymentMode !== "DIRECT").map((order) => ({
       user: order.seller,
       userModel: "Seller",
       order: order._id,

@@ -21,6 +21,8 @@ export const sellerApi = {
     // Categories (Public)
     getCategories: () => axiosInstance.get('/admin/categories'),
     getCategoryTree: () => axiosInstance.get('/admin/categories?tree=true'),
+    // Header categories (from DB) for the seller's business type, used at registration
+    getHeaderCategories: (businessType) => axiosInstance.get('/categories', { params: { tree: true, businessType } }),
 
     // Others
     getStats: (range) => axiosInstance.get('/seller/stats', { params: { range } }),
@@ -35,6 +37,9 @@ export const sellerApi = {
     verifySubscriptionPayment: (data) => axiosInstance.post('/seller/subscription/verify-payment', data),
     paySubscriptionFromWallet: () => axiosInstance.post('/seller/subscription/pay-from-wallet'),
     getDeliveryBoys: () => axiosInstance.get('/seller/delivery-boys'),
+    // Payment details customers use to pay this shop directly (QR / UPI / bank)
+    getPaymentDetails: () => axiosInstance.get('/seller/payment-details'),
+    updatePaymentDetails: (formData) => axiosInstance.put('/seller/payment-details', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
     addDeliveryBoy: (data) => axiosInstance.post('/seller/delivery-boys', data),
     removeDeliveryBoy: (id) => axiosInstance.delete(`/seller/delivery-boys/${id}`),
     uploadMedia: (formData) => axiosInstance.post('/media/upload', formData, {

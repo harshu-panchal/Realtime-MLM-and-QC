@@ -95,6 +95,14 @@ export function formatSellerApplication(seller) {
     commissionValue: seller.commissionValue ?? null,
     dailySubscriptionFee: seller.dailySubscriptionFee ?? 0,
     location: seller.address || "Not provided",
+    // Full shop address (as entered by the seller at registration)
+    addressDetails: {
+      address: seller.address || "",
+      locality: seller.locality || "",
+      city: seller.city || "",
+      state: seller.state || "",
+      pincode: seller.pincode || "",
+    },
     description: seller.description || "No application note provided.",
     rejectionReason: seller.rejectionReason || "",
     reviewedAt: seller.reviewedAt || null,

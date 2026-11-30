@@ -71,7 +71,7 @@ const orderSchema = new mongoose.Schema(
     payment: {
       method: {
         type: String,
-        enum: ["cash", "online", "wallet"],
+        enum: ["cash", "online", "wallet", "direct"],
         default: "cash",
       },
       status: {
@@ -80,6 +80,15 @@ const orderSchema = new mongoose.Schema(
         default: "pending",
       },
       transactionId: String,
+    },
+    // Direct payment to the seller (paymentMode DIRECT): what the customer saw + the UTR they entered.
+    directPayment: {
+      utr: { type: String, trim: true, default: "" },
+      upiId: { type: String, trim: true, default: "" },
+      accountHolderName: { type: String, trim: true, default: "" },
+      accountNumber: { type: String, trim: true, default: "" },
+      ifsc: { type: String, trim: true, default: "" },
+      qrImage: { type: String, trim: true, default: "" },
     },
     /**
      * @deprecated Phase 4 (P4-7). Use the canonical `paymentBreakdown`
@@ -677,12 +686,14 @@ orderSchema.pre('save', function(next) {
   }
   if (!this.paymentMode) {
     const method = String(this.payment?.method || "").toLowerCase();
-    this.paymentMode = method === "online" ? "ONLINE" : "COD";
+    this.paymentMode = method === "online" ? "ONLINE" : method === "direct" ? "DIRECT" : "COD";
   }
   if (!this.paymentStatus) {
     const paymentStatusLegacy = String(this.payment?.status || "").toLowerCase();
     if (this.paymentMode === "ONLINE") {
       this.paymentStatus = paymentStatusLegacy === "completed" ? "PAID" : "CREATED";
+    } else if (this.paymentMode === "DIRECT") {
+      this.paymentStatus = "PAID_TO_SELLER";
     } else {
       this.paymentStatus = paymentStatusLegacy === "completed" ? "CASH_COLLECTED" : "PENDING_CASH_COLLECTION";
     }
@@ -759,7 +770,7 @@ function mirrorCanonicalToLegacy(update) {
   // values are "cash" / "online" / "wallet"; we never derive "wallet"
   // automatically (it is set explicitly by the wallet-payment flow).
   if (set.paymentMode && set["payment.method"] == null) {
-    set["payment.method"] = set.paymentMode === "ONLINE" ? "online" : "cash";
+    set["payment.method"] = set.paymentMode === "ONLINE" ? "online" : set.paymentMode === "DIRECT" ? "direct" : "cash";
   }
 
   // deliveryBoy ↔ deliveryPartner mirror (Phase 4 P4-9 prep).

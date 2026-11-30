@@ -2,6 +2,17 @@ import Product from "../models/product.js";
 import Order from "../models/order.js";
 import Review from "../models/review.js";
 import { handleResponse } from "../utils/helper.js";
+import Seller from "../models/seller.js";
+
+// Seller registered with a header category → products only under that header category.
+async function sellerHeaderCategoryError(sellerId, headerId) {
+  if (!headerId) return null;
+  const seller = await Seller.findById(sellerId).select("headerCategory").lean();
+  if (seller?.headerCategory && String(seller.headerCategory) !== String(headerId)) {
+    return "You can add products only in your shop's category";
+  }
+  return null;
+}
 import https from "https";
 
 // Helper function to translate input search terms to English dynamically
@@ -730,6 +741,8 @@ export const createProduct = async (req, res) => {
       }
     } else {
       productData.sellerId = req.user.id;
+      const headerErr = await sellerHeaderCategoryError(req.user.id, productData.headerId);
+      if (headerErr) return handleResponse(res, 400, headerErr);
     }
 
     // Handle multipart files (mainImage, image, galleryImages, and variantImage_*)
@@ -949,6 +962,11 @@ export const updateProduct = async (req, res) => {
     stripRestrictedModerationFields(productData);
     if (Object.prototype.hasOwnProperty.call(productData, "sellerId")) {
       delete productData.sellerId;
+    }
+
+    if (role !== "admin") {
+      const headerErr = await sellerHeaderCategoryError(sellerId, productData.headerId);
+      if (headerErr) return handleResponse(res, 400, headerErr);
     }
 
     // Admin bypasses sellerId check

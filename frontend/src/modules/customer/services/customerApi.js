@@ -23,6 +23,8 @@ export const customerApi = {
     return axiosInstance.post("/customer/request-withdrawal", data);
   },
   getWithdrawals: () => axiosInstance.get("/customer/withdrawals"),
+  // Seller's payment details (QR / UPI / bank) for paying the seller directly at checkout
+  getSellerPaymentDetails: (sellerId) => axiosInstance.get(`/seller/${sellerId}/payment-details`),
   getWalletTransferSummary: () => axiosInstance.get("/customer/wallet-transfer/summary"),
   findTransferRecipient: (phone) => axiosInstance.get("/customer/wallet-transfer/recipient", { params: { phone } }),
   walletTransfer: (data) => {

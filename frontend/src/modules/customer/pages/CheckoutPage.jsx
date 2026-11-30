@@ -66,6 +66,7 @@ import CheckoutAddressSection from "./checkout/components/CheckoutAddressSection
 import CheckoutCartSummary from "./checkout/components/CheckoutCartSummary";
 import CheckoutPricingBreakdown from "./checkout/components/CheckoutPricingBreakdown";
 import CheckoutPaymentSelector from "./checkout/components/CheckoutPaymentSelector";
+import DirectPaymentDetails from "./checkout/components/DirectPaymentDetails";
 import CheckoutCouponSection from "./checkout/components/CheckoutCouponSection";
 import CheckoutRecommendedProducts from "./checkout/components/CheckoutRecommendedProducts";
 import CheckoutWishlistSection from "./checkout/components/CheckoutWishlistSection";
@@ -145,7 +146,10 @@ const CheckoutPage = () => {
 
   // State management
   const [selectedTimeSlot, setSelectedTimeSlot] = useState("now");
-  const [selectedPayment, setSelectedPayment] = useState("cash");
+  // Order payment: customer pays the seller directly (QR / UPI / bank). COD and online gateway removed.
+  const [selectedPayment, setSelectedPayment] = useState("direct");
+  const [directUtr, setDirectUtr] = useState("");
+  const [previewSellerBreakdowns, setPreviewSellerBreakdowns] = useState([]);
   const [selectedTip, setSelectedTip] = useState(0);
   // "delivery" | "takeaway" (customer collects from the shop)
   const [orderType, setOrderType] = useState("delivery");
@@ -234,26 +238,12 @@ const CheckoutPage = () => {
   }, [user, locationSavedAddresses, currentLocation]);
 
   const paymentMethods = [
-    ...(settings?.onlineEnabled === false
-      ? []
-      : [
-          {
-            id: "online",
-            label: "Pay Online",
-            icon: CreditCard,
-            sublabel: "UPI / Cards / NetBanking",
-          },
-        ]),
-    ...(settings?.codEnabled === false || isTakeaway
-      ? []
-      : [
-          {
-            id: "cash",
-            label: "Cash on Delivery",
-            icon: Banknote,
-            sublabel: "Pay after delivery",
-          },
-        ]),
+    {
+      id: "direct",
+      label: "Pay to Seller",
+      icon: Banknote,
+      sublabel: "QR / UPI / Bank transfer",
+    },
   ];
 
   const tipAmounts = [
@@ -708,7 +698,7 @@ const CheckoutPage = () => {
       discountTotal: discountAmount,
       taxTotal: 0,
       tipAmount: isTakeaway ? 0 : selectedTip,
-      paymentMode: selectedPayment === "online" ? "ONLINE" : "COD",
+      paymentMode: "DIRECT",
       orderType,
       timeSlot: selectedTimeSlot,
     });
@@ -719,6 +709,7 @@ const CheckoutPage = () => {
         const res = await customerApi.checkoutPreview(buildPreviewPayload());
         if (res.data?.success) {
           setPricingPreview(res.data.result?.breakdown ?? null);
+          setPreviewSellerBreakdowns(Array.isArray(res.data.result?.sellerBreakdowns) ? res.data.result.sellerBreakdowns : []);
           setTakeawayAvailable(!!res.data.result?.takeawayAvailable);
         }
       } catch (error) {
@@ -787,7 +778,8 @@ const CheckoutPage = () => {
       const taxAmount = pricingPreview?.taxTotal || 0;
       const orderData = {
         address: orderAddress,
-        paymentMode: selectedPayment === "online" ? "ONLINE" : "COD",
+        paymentMode: "DIRECT",
+        directPaymentUtr: directUtr.trim(),
         orderType,
         discountTotal: discountAmount,
         taxTotal: taxAmount,
@@ -905,7 +897,7 @@ const CheckoutPage = () => {
 
         // COD flow
         clearCart();
-        showToast("Order placed — waiting for seller to accept.", "success");
+        showToast("Order placed — the seller will verify your payment and accept the order.", "success");
         setOrderId(mainOrderId);
         setShowSuccess(true);
 
@@ -1130,7 +1122,7 @@ const CheckoutPage = () => {
             />
 
             {/* Delivery / Takeaway */}
-            {((takeawayAvailable && settings?.onlineEnabled !== false) || isTakeaway) && (
+            {(takeawayAvailable || isTakeaway) && (
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
                 <h3 className="font-black text-slate-800 mb-3">How do you want your order?</h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -1191,6 +1183,13 @@ const CheckoutPage = () => {
               onToggleWallet={() => setUseWallet((v) => !v)}
               walletBalance={user?.walletBalance || 0}
               walletAmountToUse={walletAmountToUse}
+            />
+
+            {/* Pay to Seller: that seller's QR / UPI / bank details (from DB) */}
+            <DirectPaymentDetails
+              sellerBreakdowns={previewSellerBreakdowns}
+              utr={directUtr}
+              onUtrChange={setDirectUtr}
             />
 
             {/* Desktop Slide to Pay */}
