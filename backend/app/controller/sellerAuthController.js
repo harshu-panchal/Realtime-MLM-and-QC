@@ -196,10 +196,11 @@ export const signupSeller = async (req, res) => {
             );
         }
 
-        let seller = await Seller.findOne({ $or: [{ email }, { phone }] });
+        // Same email may register another shop; the mobile number must be new.
+        let seller = await Seller.findOne({ phone });
 
         if (seller) {
-            return handleResponse(res, 400, "Seller with this email or phone already exists");
+            return handleResponse(res, 400, "A seller with this mobile number already exists");
         }
 
         const setting = await Setting.findOne().lean();
@@ -336,11 +337,8 @@ export const signupSeller = async (req, res) => {
         }
 
         try {
-            await placeInTree({
-                entityId: seller._id,
-                entityType: "Seller",
-                sponsorId: req.body.sponsorId || req.body.referralCode || null,
-            });
+            // Client rule: sellers are NOT placed in the MLM tree (only users are).
+            // The seller onboarding money still counts in the MLM pool (IDs).
             // Source 1: Vendor Registration Fee (Dynamic from Setting)
             const setting = await Setting.findOne().lean();
             const defaultFee = setting?.vendorRegistrationFee ?? 1000;
@@ -451,7 +449,28 @@ export const loginSeller = async (req, res) => {
             ? { email: identifier.toLowerCase() }
             : { phone: identifier.replace(/\D/g, "") };
 
-        const seller = await Seller.findOne(query).select("+password");
+        let seller;
+        if (query.email) {
+            // One email can own more than one shop: open the shop whose password matches.
+            const candidates = await Seller.find(query).select("+password");
+            if (candidates.length > 1) {
+                const matched = [];
+                for (const c of candidates) {
+                    if (await c.comparePassword(password)) matched.push(c);
+                }
+                if (matched.length > 1) {
+                    return handleResponse(res, 409, "This email has more than one shop. Please login with your shop's mobile number.");
+                }
+                if (matched.length === 0) {
+                    return handleResponse(res, 401, "Invalid credentials");
+                }
+                seller = matched[0];
+            } else {
+                seller = candidates[0] || null;
+            }
+        } else {
+            seller = await Seller.findOne(query).select("+password");
+        }
 
         if (!seller) {
             return handleResponse(res, 404, "Seller not found");
@@ -617,15 +636,18 @@ export const resetSellerPassword = async (req, res) => {
 
         // Find the seller
         const query = channel === "email" ? { email: rawValue.toLowerCase() } : { phone: rawValue };
-        const seller = await Seller.findOne(query);
+        // Email can be shared by more than one shop: reset all of them (they share the email owner).
+        const sellers = await Seller.find(query);
 
-        if (!seller) {
+        if (!sellers.length) {
             return handleResponse(res, 404, "Seller not found");
         }
 
         // Update password (pre-save hook will hash it)
-        seller.password = newPassword;
-        await seller.save();
+        for (const seller of sellers) {
+            seller.password = newPassword;
+            await seller.save();
+        }
 
         return handleResponse(res, 200, "Password reset successfully");
     } catch (error) {
@@ -647,7 +669,10 @@ export const checkSellerExists = async (req, res) => {
             return handleResponse(res, 400, "Email or phone is required");
         }
 
-        const seller = await Seller.findOne({ $or: query }).select("_id").lean();
+        // Email can be shared by more than one shop: a seller "exists" only by mobile number.
+        const seller = phone
+            ? await Seller.findOne({ phone: phone.replace(/\D/g, "") }).select("_id").lean()
+            : null;
 
         const userQuery = [];
         if (email) userQuery.push({ email: email.toLowerCase() });
@@ -676,13 +701,10 @@ export const createSellerOnboardingOrder = async (req, res) => {
             return handleResponse(res, 400, "Email or phone is required");
         }
 
-        const query = [];
-        if (email) query.push({ email: email.toLowerCase() });
-        if (phone) query.push({ phone });
-
-        const existingSeller = await Seller.findOne({ $or: query });
+        // Same email may register another shop; only the mobile number must be new.
+        const existingSeller = phone ? await Seller.findOne({ phone }) : null;
         if (existingSeller) {
-            return handleResponse(res, 400, "Seller with this email or phone is already registered. Please login instead.");
+            return handleResponse(res, 400, "A seller with this mobile number is already registered. Please login instead.");
         }
 
         const setting = await Setting.findOne().lean();

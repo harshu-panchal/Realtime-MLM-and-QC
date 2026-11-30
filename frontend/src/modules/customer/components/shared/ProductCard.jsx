@@ -243,24 +243,27 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
 
     if (isStorefront) {
       const weightLabel = activeVariant?.name || product.weight || "1 unit";
+      const hasOptions = variantsList.length > 1;
+
+      // ADD: products with more than one size open the existing variant sheet ("N options").
+      const onAdd = (e) => {
+        if (hasOptions && openVariantSelection) {
+          e.preventDefault();
+          e.stopPropagation();
+          openVariantSelection(product);
+          return;
+        }
+        handleAddToCart(e);
+      };
 
       return (
         <div
-          className={cn(
-            "relative flex flex-col bg-white rounded-2xl border border-slate-100 shadow-2xs hover:shadow-md transition-all duration-300 cursor-pointer overflow-visible",
-            className,
-          )}
+          className={cn("relative flex flex-col bg-white cursor-pointer p-1.5", className)}
           onClick={handleProductClick}
         >
-          {/* Image + overlapping badges/button */}
-          <div className="relative w-full aspect-square p-2">
-            <div className="relative w-full h-full rounded-xl overflow-hidden bg-slate-50 flex items-center justify-center">
-              {product.deliveryTime && (
-                <span className="absolute top-1.5 left-1.5 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm flex items-center gap-0.5 uppercase tracking-tight">
-                  <Clock size={9} className="stroke-[3]" />
-                  {product.deliveryTime}
-                </span>
-              )}
+          {/* Image box: weight at bottom-left, ADD overlapping bottom-right */}
+          <div className="relative w-full aspect-square rounded-xl border border-slate-200 bg-white">
+            <div className="absolute inset-0 rounded-xl overflow-hidden flex items-center justify-center p-3">
               <img
                 ref={imageRef}
                 src={applyCloudinaryTransform(
@@ -269,105 +272,90 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
                 alt={product.name}
                 loading={priority ? "eager" : "lazy"}
                 fetchPriority={priority ? "high" : "auto"}
-                className="w-full h-full object-contain mix-blend-multiply"
+                className="w-full h-full object-contain"
               />
             </div>
 
-            {/* Bookmark / wishlist toggle */}
+            {/* Delivery time (top-left) */}
+            {product.deliveryTime && (
+              <span className="absolute top-1.5 left-1.5 z-10 bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-sm flex items-center gap-0.5 uppercase tracking-tight">
+                <Clock size={9} className="stroke-[3]" />
+                {product.deliveryTime}
+              </span>
+            )}
+
+            {/* Wishlist (top-right) */}
             <button
               onClick={toggleWishlist}
-              className="absolute top-3 right-3 z-20 w-6 h-6 rounded-md bg-white/95 shadow-2xs flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
+              className="absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-md bg-white/95 shadow-2xs flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
               title="Wishlist"
             >
               <ParticleBurst isActive={showHeartPopup} />
-              <Bookmark
-                size={13}
-                className={cn(isWishlisted ? "text-primary fill-current" : "text-slate-400")}
-              />
+              <Bookmark size={13} className={cn(isWishlisted ? "text-primary fill-current" : "text-slate-400")} />
             </button>
 
-            {/* ADD / stepper button, overlapping the bottom-right of the image */}
+            <span className="absolute left-2 bottom-2 text-[11px] font-medium text-slate-600 leading-none">
+              {weightLabel}
+            </span>
+
             <div
-              className="absolute -bottom-2.5 right-3.5 z-20"
+              className="absolute -bottom-3 right-1.5 z-20"
               onClick={(e) => e.stopPropagation()}
             >
-              {quantity > 0 ? (
-                <div className="h-8 min-w-[64px] flex items-center justify-between rounded-lg bg-[#FF8200] text-white shadow-md px-0.5">
+              {quantity > 0 && !hasOptions ? (
+                <div className="h-9 min-w-[72px] flex items-center justify-between rounded-lg bg-[#0E7490] text-white shadow-sm px-0.5">
                   <button
                     onClick={handleDecrement}
-                    className="w-6 h-full flex items-center justify-center active:bg-orange-600 rounded-md transition-colors"
+                    className="w-7 h-full flex items-center justify-center rounded-md active:bg-cyan-800 transition-colors"
                   >
-                    <Minus size={13} strokeWidth={2.5} />
+                    <Minus size={14} strokeWidth={2.5} />
                   </button>
-                  <span className="font-bold text-[12px]">{quantity}</span>
+                  <span className="font-bold text-[13px]">{quantity}</span>
                   <button
                     onClick={handleIncrement}
-                    className="w-6 h-full flex items-center justify-center active:bg-orange-600 rounded-md transition-colors"
+                    className="w-7 h-full flex items-center justify-center rounded-md active:bg-cyan-800 transition-colors"
                   >
-                    <Plus size={13} strokeWidth={2.5} />
+                    <Plus size={14} strokeWidth={2.5} />
                   </button>
                 </div>
               ) : (
                 <button
-                  onClick={handleAddToCart}
-                  className="w-8 h-8 rounded-lg border border-[#FF8200] bg-white text-[#FF8200] flex items-center justify-center shadow-md hover:bg-orange-50 active:scale-90 transition-all"
+                  onClick={onAdd}
+                  className="min-w-[72px] px-3 rounded-lg border border-[#0E7490] bg-white text-[#0E7490] shadow-sm flex flex-col items-center justify-center active:scale-95 transition-all"
+                  style={{ height: hasOptions ? 44 : 36 }}
                   title="Add to Cart"
                 >
-                  <Plus size={16} strokeWidth={3} />
+                  <span className="text-[13px] font-extrabold leading-none tracking-wide">ADD</span>
+                  {hasOptions && (
+                    <span className="text-[9.5px] font-semibold text-slate-500 leading-none mt-1">
+                      {variantsList.length} options
+                    </span>
+                  )}
                 </button>
               )}
             </div>
           </div>
 
-          {/* Content */}
-          <div className="px-2.5 pb-2.5 pt-1">
-            <h4 className="font-bold text-slate-800 text-[12.5px] leading-snug line-clamp-2 min-h-[2.2em]">
-              {product.name}
-            </h4>
-
-            {/* Weight / variant chips */}
-            {variantsList.length > 1 ? (
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                {variantsList.map((variant, index) => {
-                  const isSelected = index === selectedVariantIndex;
-                  return (
-                    <button
-                      key={variant?.sku || variant?.name || index}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setSelectedVariantIndex(index);
-                      }}
-                      className={cn(
-                        "px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-all",
-                        isSelected
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-slate-200 text-slate-500 hover:border-slate-300",
-                      )}
-                    >
-                      {variant?.name || variant?.sku}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-[11px] font-semibold text-slate-400 mt-1">{weightLabel}</p>
-            )}
-
-            {/* Price + discount */}
-            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-              <span className="font-black text-slate-900 text-[13px] tracking-tight leading-none">
+          {/* Price, discount, name */}
+          <div className="pt-5 px-0.5">
+            <div className="flex items-baseline gap-1.5 flex-wrap">
+              <span className="font-extrabold text-slate-900 text-[15px] leading-none">
                 ₹{storefrontPrice?.price}
               </span>
               {storefrontPrice?.originalPrice > storefrontPrice?.price && (
-                <span className="text-[10px] text-slate-400 line-through font-semibold leading-none">
+                <span className="text-[12px] text-slate-400 line-through leading-none">
                   ₹{storefrontPrice.originalPrice}
                 </span>
               )}
             </div>
             {storefrontDiscountText && (
-              <p className="text-[10.5px] font-black text-emerald-600 mt-0.5">{storefrontDiscountText}</p>
+              <p className="text-[12px] font-semibold text-emerald-600 mt-1 leading-none">
+                {storefrontDiscountText.replace("OFF", "off")}
+              </p>
             )}
+            <h4 className="font-semibold text-slate-800 text-[13px] leading-snug line-clamp-2 mt-1.5">
+              {product.name}
+            </h4>
           </div>
         </div>
       );

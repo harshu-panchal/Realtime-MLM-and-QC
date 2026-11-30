@@ -166,11 +166,8 @@ export const signupDelivery = async (req, res) => {
                 }
             }
             try {
-                await placeInTree({
-                    entityId: delivery._id,
-                    entityType: "Delivery",
-                    sponsorId: req.body.sponsorId || req.body.referralCode || null,
-                });
+                // Client rule: riders are NOT placed in the MLM tree (only users are).
+                // The rider onboarding money still counts in the MLM pool (IDs).
                 // Source 2: Rider Registration Fee (Dynamic from Setting)
                 const setting = await Setting.findOne().lean();
                 const defaultFee = setting?.riderRegistrationFee ?? 500;

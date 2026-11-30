@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ChevronLeft, Search, X, Flame, Store } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,11 @@ const SellerCategoryProductsPage = () => {
   const [shopName, setShopName] = useState(routerLocation.state?.shopName || "");
   const [subcategories, setSubcategories] = useState([]);
   const [activeSubcategoryId, setActiveSubcategoryId] = useState(null);
+  // Products pane scrolls on its own; show the top when another subcategory is picked.
+  const productsPaneRef = useRef(null);
+  useEffect(() => {
+    if (productsPaneRef.current) productsPaneRef.current.scrollTop = 0;
+  }, [activeSubcategoryId]);
   const [productsByKey, setProductsByKey] = useState({});
   const [isLoadingMeta, setIsLoadingMeta] = useState(!routerLocation.state?.categoryName);
   const [isLoadingSubcategories, setIsLoadingSubcategories] = useState(true);
@@ -166,9 +171,9 @@ const SellerCategoryProductsPage = () => {
   const isLoading = isLoadingMeta || (isLoadingProducts && rawActiveProducts.length === 0);
 
   return (
-    <div className="bg-slate-50 min-h-screen w-full max-w-lg mx-auto relative font-sans pb-28">
+    <div className="bg-white w-full max-w-lg md:max-w-5xl lg:max-w-6xl mx-auto relative font-sans flex flex-col overflow-hidden h-[calc(100dvh-3.25rem-var(--app-safe-bottom,0px))] md:h-[100dvh]">
       {/* Sticky Top Header Bar */}
-      <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/60 h-14 flex items-center justify-between px-4 transition-all">
+      <header className="shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/60 h-14 flex items-center justify-between px-4 transition-all">
         <button
           onClick={() => navigate(-1)}
           className="p-2 hover:bg-slate-100 rounded-full transition-colors flex items-center justify-center text-slate-800"
@@ -202,7 +207,7 @@ const SellerCategoryProductsPage = () => {
 
       {/* In-Store Search Bar (Collapsible / Dynamic) */}
       {isSearching && (
-        <div className="mx-4 mt-3 animate-in fade-in slide-in-from-top-2 duration-200">
+        <div className="shrink-0 mx-4 mt-3 animate-in fade-in slide-in-from-top-2 duration-200">
           <div className="relative flex items-center bg-white border border-slate-200 rounded-2xl shadow-sm px-3.5 h-11">
             <Search size={16} className="text-slate-400 mr-2 shrink-0" />
             <input
@@ -223,9 +228,10 @@ const SellerCategoryProductsPage = () => {
       )}
 
       {/* Subcategory Sidebar + Products Grid (two-pane, Blinkit style) */}
-      <div className="flex mt-3">
+      {/* Sidebar and products scroll independently */}
+      <div className="flex flex-1 min-h-0 mt-2">
         {subcategories.length > 0 && (
-          <div className="w-[76px] sm:w-24 shrink-0 sticky top-14 self-start max-h-[calc(100vh-56px)] overflow-y-auto bg-white border-r border-slate-100 hide-scrollbar">
+          <div className="w-[76px] sm:w-24 md:w-32 shrink-0 h-full overflow-y-auto overscroll-contain bg-white border-r border-slate-100 hide-scrollbar pb-24">
             <button
               onClick={() => setActiveSubcategoryId(null)}
               className={cn(
@@ -295,7 +301,7 @@ const SellerCategoryProductsPage = () => {
         )}
 
         {/* Products List Section */}
-        <div className="flex-1 min-w-0 px-1.5 pt-1 pb-3">
+        <div ref={productsPaneRef} className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain hide-scrollbar px-1.5 pt-1 pb-28">
           {isLoading ? (
             <div className="grid grid-cols-2 gap-1.5 pt-2">
               {[1, 2, 3, 4].map((i) => (
@@ -342,7 +348,7 @@ const SellerCategoryProductsPage = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-1 md:gap-x-3 gap-y-3 md:gap-y-5">
                 {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} layout="storefront" />
                 ))}

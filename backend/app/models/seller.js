@@ -13,7 +13,7 @@ const sellerSchema = new mongoose.Schema(
     email: {
       type: String,
       required: true,
-      unique: true,
+      // Not unique: one email can register more than one shop (mobile number stays unique).
       lowercase: true,
       trim: true,
     },

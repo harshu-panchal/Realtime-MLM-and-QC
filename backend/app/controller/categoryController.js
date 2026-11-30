@@ -284,16 +284,40 @@ export const createCategory = async (req, res) => {
       if (type === "subcategory") return handleResponse(res, 400, "Level 3 Subcategory must be linked to a Level 2 Category");
     }
 
-    // Final sanity check for unique slug to prevent catch block late failure
-    const existing = await Category.findOne({ slug: categoryData.slug }).lean();
-    if (existing) {
-        return handleResponse(res, 400, "The URL Slug already exists; please use a unique name");
-    }
-
     if (categoryData.businessType) {
       if (!["quick_commerce", "ecommerce", "both"].includes(categoryData.businessType)) {
         categoryData.businessType = "both";
       }
+    }
+
+    // Same name is allowed for a different business type (e.g. "Grocery" in Quick Commerce
+    // and in E-commerce). Only a real duplicate is blocked: same name + same level + same
+    // parent + overlapping business type ("both" overlaps with each).
+    const bt = categoryData.businessType || Category.schema.path("businessType")?.defaultValue || "both";
+    const nameText = String(categoryData.name || "").trim();
+    if (nameText) {
+      const escaped = nameText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const duplicate = await Category.findOne({
+        type,
+        parentId: categoryData.parentId || null,
+        name: new RegExp(`^${escaped}$`, "i"),
+        ...(bt === "both" ? {} : { businessType: { $in: [bt, "both"] } }),
+      }).lean();
+      if (duplicate) {
+        return handleResponse(res, 400, `"${nameText}" already exists for this business type`);
+      }
+    }
+
+    // URL slug must stay unique: if taken (by the same name in another business type),
+    // add the business type to it, e.g. "grocery-ecommerce", then -2, -3 if needed.
+    if (categoryData.slug && (await Category.exists({ slug: categoryData.slug }))) {
+      const suffix = bt === "ecommerce" ? "ecommerce" : bt === "quick_commerce" ? "quick-commerce" : "all";
+      const base = `${categoryData.slug}-${suffix}`;
+      let candidate = base;
+      for (let i = 2; await Category.exists({ slug: candidate }); i += 1) {
+        candidate = `${base}-${i}`;
+      }
+      categoryData.slug = candidate;
     }
 
     const category = await Category.create(categoryData);

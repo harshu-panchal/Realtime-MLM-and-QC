@@ -41,6 +41,7 @@ import {
 } from "../constants/homeConstants";
 import PromoMarquee from "../components/home/PromoMarquee";
 import CategoryGrid from "../components/home/CategoryGrid";
+import QuickHeaderCategorySections from "../components/home/QuickHeaderCategorySections";
 import QuickCategorySlider from "../components/home/QuickCategorySlider";
 import LowestPriceSection from "../components/home/LowestPriceSection";
 import OfferSections from "../components/home/OfferSections";
@@ -607,7 +608,14 @@ const Home = () => {
           /* QUICK MODE: category grid (shown just below the hero banner), NO seller list, extra categories slider, or admin sections */
           <div className="pb-12 pt-2">
             {/* Shop by Category grid — Quick mode only; tapping a tile navigates to that category's sellers page */}
-            <CategoryGrid categories={displayCategories} onCategorySelect={handleCategoryGridSelect} />
+            {/* One section per header category with its categories (from DB) */}
+            <QuickHeaderCategorySections
+              headers={displayCategories}
+              categoryMap={displayCategoryMap}
+              onSelect={(header, cat) =>
+                navigate(`/category/${header._id || header.id}/sellers`, { state: { categoryName: cat ? cat.name : header.name } })
+              }
+            />
           </div>
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */

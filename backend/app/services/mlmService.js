@@ -636,23 +636,27 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
       const allocations = new Map();
       if (!rootId) return allocations;
 
-      // 1. Assign BFS 1-based heap indices (Top-to-Bottom, Left-to-Right)
+      // 1. Assign BFS 1-based heap indices (Top-to-Bottom, Left-to-Right).
+      // Client rule: only USERS are in the MLM tree — seller / rider nodes do not
+      // take a position. Users get positions 1, 2, 3, ... in level order.
       const nodeHeapIndices = new Map();
-      nodeHeapIndices.set(String(rootId), 1);
       const queue = [String(rootId)];
       const visited = new Set([String(rootId)]);
+      let nextK = 0;
 
       while (queue.length > 0) {
         const currId = queue.shift();
-        const currK = nodeHeapIndices.get(currId);
         const currNode = allTreeNodesMap.get(currId);
         if (!currNode) continue;
+        if (currNode.entityType === "User") {
+          nextK += 1;
+          nodeHeapIndices.set(currId, nextK);
+        }
 
         if (currNode.leftId) {
           const leftIdStr = String(currNode.leftId);
           if (!visited.has(leftIdStr)) {
             visited.add(leftIdStr);
-            nodeHeapIndices.set(leftIdStr, 2 * currK);
             queue.push(leftIdStr);
           }
         }
@@ -660,21 +664,16 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
           const rightIdStr = String(currNode.rightId);
           if (!visited.has(rightIdStr)) {
             visited.add(rightIdStr);
-            nodeHeapIndices.set(rightIdStr, 2 * currK + 1);
             queue.push(rightIdStr);
           }
         }
       }
 
-      // If any nodes were not reachable via leftId/rightId pointers, assign sequential BFS slots
-      let maxK = 1;
-      for (const k of nodeHeapIndices.values()) {
-        if (k > maxK) maxK = k;
-      }
-      for (const [nodeId] of allTreeNodesMap) {
-        if (!nodeHeapIndices.has(nodeId)) {
-          maxK++;
-          nodeHeapIndices.set(nodeId, maxK);
+      // Users not reachable via leftId/rightId pointers get the next positions
+      for (const [nodeId, node] of allTreeNodesMap) {
+        if (node?.entityType === "User" && !nodeHeapIndices.has(nodeId)) {
+          nextK += 1;
+          nodeHeapIndices.set(nodeId, nextK);
         }
       }
 
