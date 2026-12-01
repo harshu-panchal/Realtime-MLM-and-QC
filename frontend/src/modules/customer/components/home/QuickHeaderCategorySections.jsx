@@ -51,25 +51,48 @@ const QuickHeaderCategorySections = ({ headers = [], categoryMap = {}, onSelect 
       });
   }, [headers, categoryMap]);
 
+  // Headers with 2+ categories get their own heading + grid. Headers with 0 or 1
+  // category are put side by side in ONE grid (horizontal), so single cards are
+  // not stacked one below the other.
+  const { bigSections, smallCards } = useMemo(() => {
+    const big = [];
+    const small = [];
+    for (const s of sections) {
+      if (s.children.length >= 2) {
+        big.push(s);
+      } else if (s.children.length === 1) {
+        small.push({ key: s.children[0]._id, name: s.children[0].name, image: s.children[0].image, header: s.header, cat: s.children[0] });
+      } else {
+        small.push({ key: s.header._id || s.header.id, name: s.header.name, image: typeof s.header.image === "string" ? s.header.image : null, header: s.header, cat: null });
+      }
+    }
+    return { bigSections: big, smallCards: small };
+  }, [sections]);
+
   if (!sections.length) return null;
+
+  const gridCls = "grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-5";
 
   return (
     <div className="px-4 pt-3 space-y-7">
-      {sections.map(({ header, children }) => (
+      {smallCards.length > 0 && (
+        <section>
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mb-3">Shop by Category</h2>
+          <div className={gridCls}>
+            {smallCards.map((c) => (
+              <Card key={c.key} name={c.name} image={c.image} onClick={() => onSelect && onSelect(c.header, c.cat || undefined)} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {bigSections.map(({ header, children }) => (
         <section key={header._id || header.id}>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mb-3">{header.name}</h2>
-          <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-5">
-            {children.length > 0 ? (
-              children.map((cat) => (
-                <Card key={cat._id} name={cat.name} image={cat.image} onClick={() => onSelect && onSelect(header, cat)} />
-              ))
-            ) : (
-              <Card
-                name={header.name}
-                image={typeof header.image === "string" ? header.image : null}
-                onClick={() => onSelect && onSelect(header)}
-              />
-            )}
+          <div className={gridCls}>
+            {children.map((cat) => (
+              <Card key={cat._id} name={cat.name} image={cat.image} onClick={() => onSelect && onSelect(header, cat)} />
+            ))}
           </div>
         </section>
       ))}
