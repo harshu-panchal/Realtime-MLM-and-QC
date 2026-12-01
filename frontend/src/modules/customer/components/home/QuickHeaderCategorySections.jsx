@@ -11,22 +11,26 @@ import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
  *   headers       – header categories (displayCategories); "All" is skipped
  *   categoryMap   – { id: category } (type "category", parentId = header id)
  *   onSelect(header, category?) – tap handler
+ *   extraCards    – other services shown as tiles after the categories:
+ *                   [{ key, name, icon, onClick }]
  */
 const FALLBACK_IMG = "https://cdn-icons-png.flaticon.com/128/2321/2321831.png";
 
-const Card = ({ name, image, onClick }) => (
+const Card = ({ name, image, icon, onClick }) => (
   <button
     type="button"
     onClick={onClick}
     className="flex flex-col items-center gap-2 cursor-pointer group active:scale-95 transition-transform min-w-0"
   >
     <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
-      <img
-        src={applyCloudinaryTransform(image || FALLBACK_IMG, "f_auto,q_auto,w_300")}
-        alt={name}
-        loading="lazy"
-        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-      />
+      {icon || (
+        <img
+          src={applyCloudinaryTransform(image || FALLBACK_IMG, "f_auto,q_auto,w_300")}
+          alt={name}
+          loading="lazy"
+          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+        />
+      )}
     </div>
     <span className="w-full text-center text-[13px] sm:text-sm font-medium text-slate-800 leading-snug line-clamp-2 break-words px-0.5">
       {name}
@@ -34,7 +38,7 @@ const Card = ({ name, image, onClick }) => (
   </button>
 );
 
-const QuickHeaderCategorySections = ({ headers = [], categoryMap = {}, onSelect }) => {
+const QuickHeaderCategorySections = ({ headers = [], categoryMap = {}, onSelect, extraCards = [] }) => {
   const sections = useMemo(() => {
     const cats = Object.values(categoryMap || {}).filter((c) => c && c.type === "category");
     return headers
@@ -69,18 +73,21 @@ const QuickHeaderCategorySections = ({ headers = [], categoryMap = {}, onSelect 
     return { bigSections: big, smallCards: small };
   }, [sections]);
 
-  if (!sections.length) return null;
+  if (!sections.length && !extraCards.length) return null;
 
   const gridCls = "grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-5";
 
   return (
     <div className="px-4 pt-3 space-y-7">
-      {smallCards.length > 0 && (
+      {(smallCards.length > 0 || extraCards.length > 0) && (
         <section>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mb-3">Shop by Category</h2>
           <div className={gridCls}>
             {smallCards.map((c) => (
               <Card key={c.key} name={c.name} image={c.image} onClick={() => onSelect && onSelect(c.header, c.cat || undefined)} />
+            ))}
+            {extraCards.map(({ key, ...card }) => (
+              <Card key={key} {...card} />
             ))}
           </div>
         </section>

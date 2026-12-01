@@ -1,0 +1,137 @@
+import { STAGES } from '../data/data.js'
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DELIVERY_DAYS = 2
+
+export const formatRupees = (amount) => {
+  // Paise are shown only when there are some.
+  const digits = Number.isInteger(amount) ? 0 : 2
+  const number = Math.abs(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+  return `₹${number}`
+}
+
+// Dates are handled as local "YYYY-MM-DD" strings to avoid timezone shifts.
+export const toISODate = (date) => {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+const fromISODate = (iso) => {
+  const [year, month, day] = iso.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
+export const addDays = (iso, days) => {
+  const date = fromISODate(iso)
+  date.setDate(date.getDate() + days)
+  return toISODate(date)
+}
+
+export const shortDate = (iso) => {
+  const date = fromISODate(iso)
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`
+}
+
+export const longDate = (iso) => `${WEEKDAYS[fromISODate(iso).getDay()]} ${shortDate(iso)}`
+
+/** "26 Nov" for a moment sent by the server. */
+export const dayOf = (moment) => shortDate(toISODate(new Date(moment)))
+
+/** "26 Nov, 8:10 AM" */
+export const momentOf = (moment) => {
+  const date = new Date(moment)
+  const time = `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}`
+  return `${dayOf(moment)}, ${time} ${date.getHours() < 12 ? 'AM' : 'PM'}`
+}
+
+export const initials = (name) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('')
+
+/** The basket priced from the catalogue. Items no longer sold are left out. */
+export function priceCart(cart, services) {
+  const lines = services
+    .filter((service) => cart[service.id] > 0)
+    .map((service) => ({
+      id: service.id,
+      name: service.name,
+      qty: cart[service.id],
+      amount: service.price * cart[service.id],
+    }))
+  return {
+    lines,
+    count: lines.reduce((sum, line) => sum + line.qty, 0),
+    subtotal: lines.reduce((sum, line) => sum + line.amount, 0),
+  }
+}
+
+export function orderStatus(order) {
+  if (order.status === 'cancelled') return { label: 'Cancelled', tone: 'red' }
+  if (order.status === 'delivered') return { label: 'Delivered', tone: 'green' }
+  const label = order.stage === 3 ? 'Processing' : STAGES[order.stage]
+  return { label, tone: order.stage === 3 ? 'amber' : 'blue' }
+}
+
+/** Resolves the pickup day and time, skipping slots that have already started. */
+export function getSchedule(booking, openSlots, now = new Date()) {
+  const today = toISODate(now)
+  const pad = (n) => String(n).padStart(2, '0')
+  const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`
+  const isOpen = (date, slot) => date !== today || clock < slot.start
+
+  const days = [0, 1, 2, 3].map((offset) => {
+    const date = addDays(today, offset)
+    return {
+      date,
+      label: offset === 0 ? 'Today' : WEEKDAYS[fromISODate(date).getDay()],
+      day: fromISODate(date).getDate(),
+      disabled: !openSlots.some((slot) => isOpen(date, slot)),
+    }
+  })
+
+  const day = days.find((d) => d.date === booking.date && !d.disabled) ?? days.find((d) => !d.disabled)
+  const slots = openSlots.map((slot) => ({ ...slot, disabled: !day || !isOpen(day.date, slot) }))
+  const slot =
+    slots.find((s) => s.id === booking.slot && !s.disabled) ?? slots.find((s) => !s.disabled)
+
+  return {
+    days,
+    slots,
+    date: day?.date,
+    slot,
+    deliveryDate: day && addDays(day.date, DELIVERY_DAYS),
+  }
+}
+
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function shareInvite(code, showToast) {
+  const url = `${window.location.origin}/laundry?ref=${code}`
+  const text = `Join Realtime with my code ${code}`
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Realtime', text, url })
+      return
+    } catch (err) {
+      if (err.name === 'AbortError') return
+    }
+  }
+  const copied = await copyText(`${text}: ${url}`)
+  showToast(copied ? 'Invite link copied' : 'Could not copy the invite link')
+}

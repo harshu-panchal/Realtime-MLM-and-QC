@@ -2,8 +2,8 @@
  * Passes laundry admin requests on to the laundry service (../laundry-backend),
  * which runs as its own process with its own database.
  *
- * The admin logs in once, here. This API checks that login and then proves who
- * it is to the laundry service with LAUNDRY_GATEWAY_KEY.
+ * Admins and customers log in once, here. This API checks that login and then
+ * proves who they are to the laundry service with LAUNDRY_GATEWAY_KEY.
  *
  * Mount these before the body parsers: request bodies are streamed through.
  */
@@ -12,6 +12,7 @@ import https from "node:https";
 import express from "express";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import Admin from "../models/admin.js";
+import Customer from "../models/customer.js";
 import logger from "../services/logger.js";
 
 const DEFAULT_SERVICE_URL = "http://localhost:5001";
@@ -52,21 +53,34 @@ function forward(req, res, url, extraHeaders = {}) {
   req.pipe(upstream);
 }
 
+/**
+ * The laundry service address for a request under one of its APIs, or null if
+ * the path climbs out of that API or asks for the service's own login.
+ */
+function insideApi(api, path) {
+  const root = serviceUrl(`/api/${api}/`).pathname;
+  const url = serviceUrl(`/api/${api}${path}`);
+  const allowed = url.pathname.startsWith(root) && !url.pathname.startsWith(`${root}auth/`);
+  return allowed ? url : null;
+}
+
+/** Answers with an error and returns null if the shared key is not configured. */
+function gatewayKey(res) {
+  const key = process.env.LAUNDRY_GATEWAY_KEY || "";
+  if (key.length >= MIN_KEY_LENGTH) return key;
+  fail(res, 503, "Laundry is not set up: LAUNDRY_GATEWAY_KEY is missing on the server.");
+  return null;
+}
+
 /** /api/laundry-admin/* → the laundry service's /api/admin/* (admins only). */
 export const laundryAdminGateway = express.Router();
 
 laundryAdminGateway.use(verifyToken, allowRoles("admin"));
 laundryAdminGateway.use(async (req, res) => {
-  const key = process.env.LAUNDRY_GATEWAY_KEY || "";
-  if (key.length < MIN_KEY_LENGTH) {
-    return fail(res, 503, "Laundry is not set up: LAUNDRY_GATEWAY_KEY is missing on the server.");
-  }
-
-  const url = serviceUrl(`/api/admin${req.url}`);
-  // Refuses paths that climb out of the admin API, and the service's own login.
-  if (!url.pathname.includes("/api/admin/") || url.pathname.includes("/api/admin/auth/")) {
-    return fail(res, 404, "Not found");
-  }
+  const key = gatewayKey(res);
+  if (!key) return undefined;
+  const url = insideApi("admin", req.url);
+  if (!url) return fail(res, 404, "Not found");
 
   // Recorded by the laundry service against the changes this admin makes.
   const admin = await Admin.findById(req.user.id)
@@ -76,12 +90,51 @@ laundryAdminGateway.use(async (req, res) => {
 
   return forward(req, res, url, {
     "x-gateway-key": key,
+    "x-gateway-role": "admin",
     "x-admin-email": admin?.email || `admin:${req.user.id}`,
+  });
+});
+
+/** /api/laundry-app/* → the laundry service's /api/customer/* (customers only). */
+export const laundryCustomerGateway = express.Router();
+
+laundryCustomerGateway.use(verifyToken, allowRoles("customer", "user"));
+laundryCustomerGateway.use(async (req, res) => {
+  const key = gatewayKey(res);
+  if (!key) return undefined;
+  const url = insideApi("customer", req.url);
+  if (!url) return fail(res, 404, "Not found");
+
+  let customer;
+  try {
+    customer = await Customer.findById(req.user.id).select("name isActive +verifiedPhone").lean();
+  } catch (error) {
+    logger.warn("Laundry customer lookup failed", { message: error.message });
+    return fail(res, 500, "Could not open your account. Try again.");
+  }
+  if (!customer || customer.isActive === false) return fail(res, 403, "This account is not active.");
+  // Laundry accounts belong to a phone number, so only one that passed OTP will
+  // do. The profile's number can be edited without an OTP.
+  if (!customer.verifiedPhone) {
+    return fail(res, 403, "Log out and log in again to use laundry.");
+  }
+
+  return forward(req, res, url, {
+    "x-gateway-key": key,
+    "x-gateway-role": "customer",
+    "x-customer-phone": customer.verifiedPhone,
+    // Names can use any script, which headers cannot carry as they are.
+    "x-customer-name": encodeURIComponent(customer.name || ""),
+    ...(req.headers["x-referral-code"] && { "x-referral-code": req.headers["x-referral-code"] }),
   });
 });
 
 /** Banner and offer pictures. Public, because <img> tags cannot send a login. */
 export const laundryMediaGateway = express.Router();
+
+// What the laundry service shows to anyone: the banner list and the policies.
+laundryMediaGateway.get("/banners", (req, res) => forward(req, res, serviceUrl("/api/banners")));
+laundryMediaGateway.get("/content/user", (req, res) => forward(req, res, serviceUrl("/api/content/user")));
 
 laundryMediaGateway.get("/:kind/:id/image", (req, res) => {
   const { kind, id } = req.params;

@@ -49,6 +49,13 @@ const userSchema = new mongoose.Schema(
             trim: true,
         },
 
+        // The number that last passed an OTP login. `phone` can be edited without one.
+        verifiedPhone: {
+            type: String,
+            select: false,
+            index: true,
+        },
+
         aadharNumber: {
             type: String,
             unique: true,

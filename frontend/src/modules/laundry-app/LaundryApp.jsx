@@ -1,0 +1,84 @@
+import { useAuth } from '@core/context/AuthContext'
+import { Redirect, useRouter } from './routes/router.jsx'
+import { StoreProvider, useStore } from './context/store.jsx'
+import { ToastProvider } from './components/Toast.jsx'
+import TabBar, { TABS } from './components/TabBar.jsx'
+import LoadState from './components/LoadState.jsx'
+import Home from './pages/Home.jsx'
+import Items from './pages/Items.jsx'
+import Schedule from './pages/Schedule.jsx'
+import Review from './pages/Review.jsx'
+import Orders from './pages/Orders.jsx'
+import OrderDetail from './pages/OrderDetail.jsx'
+import Invoice from './pages/Invoice.jsx'
+import Refer from './pages/Refer.jsx'
+import Wallet from './pages/Wallet.jsx'
+import Account from './pages/Account.jsx'
+import Offers from './pages/Offers.jsx'
+import Support from './pages/Support.jsx'
+import './styles/laundry.css'
+
+const ROUTES = {
+  '/home': Home,
+  '/items': Items,
+  '/schedule': Schedule,
+  '/review': Review,
+  '/orders': Orders,
+  '/refer': Refer,
+  '/wallet': Wallet,
+  '/account': Account,
+  '/offers': Offers,
+  '/support': Support,
+}
+
+function Screens() {
+  const { pathname, exit } = useRouter()
+  const { customer, catalog, error, reload } = useStore()
+  const { logout } = useAuth()
+
+  const [, orderId, invoice] = pathname.match(/^\/orders\/([\w-]+)(\/invoice)?$/) ?? []
+  const detail = orderId ? (invoice ? Invoice : OrderDetail) : null
+  const Page = detail ?? ROUTES[pathname]
+  if (!Page) return <Redirect to="/home" />
+
+  // Screens wait for the profile and price list.
+  if (!(customer && catalog)) {
+    return (
+      <div className="app">
+        <main className="screen">
+          <LoadState error={error} onRetry={reload} />
+          {error?.status === 403 && /log in again/i.test(error.message) && (
+            <button type="button" className="primary-button" onClick={logout}>
+              Log in again
+            </button>
+          )}
+          {error && (
+            <button type="button" className="logout" onClick={exit}>
+              Back to shop
+            </button>
+          )}
+        </main>
+      </div>
+    )
+  }
+
+  return (
+    <div className="app">
+      <Page key={pathname} orderId={orderId} />
+      {TABS.some((tab) => tab.path === pathname) && <TabBar />}
+    </div>
+  )
+}
+
+/** The laundry customer app, shown under /laundry. */
+export default function LaundryApp() {
+  return (
+    <div className="laundry-app">
+      <StoreProvider>
+        <ToastProvider>
+          <Screens />
+        </ToastProvider>
+      </StoreProvider>
+    </div>
+  )
+}

@@ -9,7 +9,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Server } from "socket.io";
 import setupRoutes from "./app/routes/index.js";
-import { laundryAdminGateway, laundryMediaGateway } from "./app/routes/laundryGatewayRoutes.js";
+import { startLaundryService } from "./app/services/laundryServiceRunner.js";
+import { laundryAdminGateway, laundryCustomerGateway, laundryMediaGateway } from "./app/routes/laundryGatewayRoutes.js";
 import { initSocket, getIO } from "./app/socket/socketManager.js";
 import { registerOrderSocketGetter } from "./app/services/orderSocketEmitter.js";
 import { registerTicketSocketGetter } from "./app/services/ticketSocketEmitter.js";
@@ -154,6 +155,7 @@ function createApp() {
       "X-Correlation-Id",
       "X-Request-Id",
       "X-Admin-Bootstrap-Secret",
+      "X-Referral-Code",
     ],
   };
 
@@ -178,6 +180,7 @@ function createApp() {
 
   // Laundry requests are streamed to the laundry service, so they come before the body parsers.
   app.use("/api/laundry-admin", laundryAdminGateway);
+  app.use("/api/laundry-app", laundryCustomerGateway);
   app.use("/api/laundry-media", laundryMediaGateway);
 
   // Static uploads directory for server-side local media storage
@@ -290,6 +293,7 @@ async function startHttpServer() {
         environment: NODE_ENV,
         role: getProcessRole()
       });
+      startLaundryService();
       resolve(server);
     });
   });

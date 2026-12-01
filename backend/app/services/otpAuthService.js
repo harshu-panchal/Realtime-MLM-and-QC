@@ -309,6 +309,7 @@ export async function verifyCustomerOtpCode({
   }
 
   customer.isVerified = true;
+  customer.verifiedPhone = phone;
   customer.otpHash = undefined;
   customer.otpExpiresAt = undefined;
   customer.otpFailedAttempts = 0;
@@ -319,6 +320,11 @@ export async function verifyCustomerOtpCode({
   customer.lastLogin = now;
 
   await customer.save();
+  // A number belongs to whoever proved it last.
+  await Customer.updateMany(
+    { verifiedPhone: phone, _id: { $ne: customer._id } },
+    { $unset: { verifiedPhone: 1 } },
+  );
 
   otpAuditLog("customer_otp_verify_success", {
     phone: maskPhone(phone),

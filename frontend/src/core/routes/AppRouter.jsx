@@ -23,6 +23,7 @@ import ApplicationPending from '../../modules/seller/pages/ApplicationPending';
 import AdminAuth from '../../modules/admin/pages/AdminAuth';
 import DeliveryAuth from '../../modules/delivery/pages/DeliveryAuth';
 import CustomerAuth from '../../modules/customer/pages/CustomerAuth';
+import LaundryRoute from '../../modules/laundry-app/LaundryRoute';
 
 // Customer Pages (lazy-loaded)
 const Home = lazy(() => import('../../modules/customer/pages/Home'));
@@ -175,6 +176,10 @@ const AppRouter = () => {
                             </RoleGuard>
                         </ProtectedRoute>
                     ),
+                },
+                {
+                    path: 'laundry/*',
+                    element: <LaundryRoute />,
                 },
                 {
                     path: 'unauthorized',

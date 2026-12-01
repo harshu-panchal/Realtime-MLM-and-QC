@@ -48,6 +48,7 @@ import OfferSections from "../components/home/OfferSections";
 import BestsellersSection from "../components/home/BestsellersSection";
 import CategoryShowcase from "../components/home/CategoryShowcase";
 import FestivalDealsSection from "../components/home/FestivalDealsSection";
+import LaundryBasket from "@modules/laundry-app/components/Basket";
 
 const DEFAULT_CATEGORY_THEME = {
   gradient: "linear-gradient(to bottom, var(--primary), var(--brand-400))",
@@ -612,6 +613,14 @@ const Home = () => {
             <QuickHeaderCategorySections
               headers={displayCategories}
               categoryMap={displayCategoryMap}
+              extraCards={[
+                {
+                  key: "laundry",
+                  name: "Laundry",
+                  icon: <LaundryBasket className="h-full w-full" />,
+                  onClick: () => navigate("/laundry/home"),
+                },
+              ]}
               onSelect={(header, cat) =>
                 navigate(`/category/${header._id || header.id}/sellers`, { state: { categoryName: cat ? cat.name : header.name } })
               }

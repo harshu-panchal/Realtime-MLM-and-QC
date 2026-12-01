@@ -1,0 +1,543 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Redirect, useRouter } from '../routes/router.jsx'
+import { useArea, useStore } from '../context/store.jsx'
+import { useResource } from '../hooks/useResource.js'
+import { PAYMENT_METHODS } from '../data/data.js'
+import { formatRupees, getSchedule, longDate, priceCart } from '../utils/utils.js'
+import Bill from '../components/Bill.jsx'
+import AreaNote from '../components/AreaNote.jsx'
+import FlowHeader from '../components/FlowHeader.jsx'
+import Icon from '../components/Icon.jsx'
+import LoadState from '../components/LoadState.jsx'
+import OfferCard from '../components/OfferCard.jsx'
+import Sheet from '../components/Sheet.jsx'
+import { useToast } from '../components/Toast.jsx'
+
+export default function Review() {
+  const { navigate } = useRouter()
+  const { booking, catalog, customer, request, actions } = useStore()
+  const showToast = useToast()
+  const wallet = useResource('/wallet')
+
+  // The server works out the bill, so offers, fees, GST and wallet split are always current.
+  const [quote, setQuote] = useState({ data: null, error: null })
+  const [offersState, setOffersState] = useState({ applicable: [], nonApplicable: [], loaded: false })
+  const [offersSheet, setOffersSheet] = useState(false)
+  const [couponInput, setCouponInput] = useState(booking.couponCode || '')
+  const [couponError, setCouponError] = useState('')
+  const [validatingCoupon, setValidatingCoupon] = useState(false)
+  const [placing, setPlacing] = useState(false)
+  const [error, setError] = useState('')
+  const [gatewaySession, setGatewaySession] = useState(null)
+
+  // Kept as it was on arrival: placing the order empties the basket.
+  const [cart] = useState(() => priceCart(booking.cart, catalog.services))
+
+  const address = customer.addresses.find((a) => a.id === booking.addressId)
+  const area = useArea(address)
+
+  const balance = wallet.data?.wallet.balance ?? 0
+  const allowedMethods = {
+    online: true,
+    cod: catalog.rules.codEnabled,
+    wallet: balance > 0,
+  }
+  const selectedMethod = allowedMethods[booking.payment]
+    ? booking.payment
+    : allowedMethods.online
+      ? 'online'
+      : 'cod'
+
+  const loadQuote = useCallback(async () => {
+    setQuote((q) => ({ ...q, error: null }))
+    try {
+      const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
+      const body = {
+        items,
+        addressId: booking.addressId,
+        couponCode: booking.couponCode || '',
+        removeOffer: Boolean(booking.removeOffer),
+        useWallet: Boolean(booking.useWallet) || selectedMethod === 'wallet',
+        payment: selectedMethod,
+      }
+      const data = await request('/quote', { method: 'POST', body })
+      setQuote({ data, error: null })
+      if (data.couponError) {
+        setCouponError(data.couponError)
+        actions.setBooking({ couponCode: '' })
+      }
+    } catch (err) {
+      setQuote({ data: null, error: err })
+    }
+  }, [
+    cart,
+    booking.addressId,
+    booking.couponCode,
+    booking.removeOffer,
+    booking.useWallet,
+    selectedMethod,
+    request,
+    actions,
+  ])
+
+  const loadOffers = useCallback(async () => {
+    if (!cart.count) return
+    try {
+      const params = new URLSearchParams({
+        items: JSON.stringify(cart.lines.map(({ id, qty }) => ({ id, qty }))),
+        ...(booking.addressId ? { addressId: booking.addressId } : {}),
+      })
+      const res = await request(`/offers/available?${params}`)
+      setOffersState({
+        applicable: res.applicable ?? [],
+        nonApplicable: res.nonApplicable ?? [],
+        loaded: true,
+      })
+    } catch {
+      // Non-blocking for checkout
+    }
+  }, [cart, booking.addressId, request])
+
+  useEffect(() => {
+    if (cart.count) {
+      loadQuote()
+      loadOffers()
+    }
+  }, [cart, loadQuote, loadOffers])
+
+  if (!cart.count) return <Redirect to="/home" />
+
+  const { date, slot, deliveryDate } = getSchedule(booking, area.slots)
+  if (!address || !slot) return <Redirect to="/schedule" />
+
+  const bill = quote.data?.bill
+  const appliedOffer = quote.data?.offer
+  const walletShort = !bill || balance < bill.total
+  const effectivePayment =
+    selectedMethod === 'wallet' && walletShort
+      ? allowedMethods.online
+        ? 'online'
+        : 'cod'
+      : selectedMethod
+
+  const applyCoupon = async (rawCode) => {
+    const code = rawCode.trim().toUpperCase()
+    if (!code) {
+      setCouponError('Enter a coupon code')
+      return
+    }
+    setValidatingCoupon(true)
+    setCouponError('')
+    try {
+      const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
+      await request('/offers/validate', {
+        method: 'POST',
+        body: {
+          couponCode: code,
+          items,
+          addressId: address.id,
+          useWallet: Boolean(booking.useWallet),
+          payment: effectivePayment,
+        },
+      })
+      setCouponInput(code)
+      actions.setBooking({ couponCode: code, removeOffer: false })
+      setOffersSheet(false)
+      showToast(`Applied ${code}`)
+    } catch (err) {
+      setCouponError(err.message)
+    } finally {
+      setValidatingCoupon(false)
+    }
+  }
+
+  const removeAppliedOffer = () => {
+    setCouponInput('')
+    setCouponError('')
+    actions.setBooking({ couponCode: '', removeOffer: true })
+  }
+
+  const placeOrder = async () => {
+    setPlacing(true)
+    setError('')
+    const payload = {
+      items: cart.lines.map(({ id, qty }) => ({ id, qty })),
+      addressId: address.id,
+      pickupDay: date,
+      slot: slot.id,
+      instructions: booking.instructions,
+      payment: effectivePayment,
+      couponCode: appliedOffer?.code || booking.couponCode || '',
+      removeOffer: Boolean(booking.removeOffer),
+      useWallet: Boolean(booking.useWallet) || effectivePayment === 'wallet',
+      expectedTotal: bill.finalPayable ?? bill.total,
+    }
+
+    try {
+      if (effectivePayment === 'online') {
+        const res = await request('/payments/initiate', { method: 'POST', body: payload })
+        if (res.completedImmediately && res.order) {
+          navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+          return
+        }
+        setGatewaySession(res.paymentSession)
+        setPlacing(false)
+        return
+      }
+
+      const { order } = await request('/orders', { method: 'POST', body: payload })
+      navigate(`/orders/${order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+    } catch (err) {
+      setError(err.message)
+      setPlacing(false)
+      loadQuote()
+      loadOffers()
+      wallet.reload()
+    }
+  }
+
+  const completeOnlinePayment = async () => {
+    if (!gatewaySession) return
+    setPlacing(true)
+    setError('')
+    try {
+      const res = await request('/payments/verify', {
+        method: 'POST',
+        body: {
+          paymentSessionId: gatewaySession.id,
+          gatewayOrderId: gatewaySession.gatewayOrderId,
+          gatewayPaymentId: gatewaySession.demoPaymentId,
+          signature: gatewaySession.demoSignature,
+        },
+      })
+      setGatewaySession(null)
+      navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+    } catch (err) {
+      setError(err.message)
+      setPlacing(false)
+      loadQuote()
+      loadOffers()
+      wallet.reload()
+    }
+  }
+
+  const failOnlinePayment = async (reason) => {
+    if (!gatewaySession) return
+    setPlacing(true)
+    try {
+      await request('/payments/fail', {
+        method: 'POST',
+        body: {
+          paymentSessionId: gatewaySession.id,
+          gatewayOrderId: gatewaySession.gatewayOrderId,
+          reason,
+        },
+      })
+      setGatewaySession(null)
+      setError('Payment failed or was cancelled. Any coupon hold and wallet balance have been released.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPlacing(false)
+      loadQuote()
+      loadOffers()
+      wallet.reload()
+    }
+  }
+
+  const payAmount = bill ? (bill.finalPayable ?? bill.total) : 0
+  const notes = {
+    online: 'UPI, card or netbanking · Secure verification',
+    cod: allowedMethods.cod ? 'Pay the driver when clothes arrive' : 'Not available right now',
+    wallet: `Balance ${formatRupees(balance)}${bill && walletShort ? ' · Not enough for full total' : ''}`,
+  }
+
+  return (
+    <main className="screen">
+      <FlowHeader title="Review & pay" step={3} fallback="/schedule" />
+
+      <div className="screen__scroll">
+        <section className="card summary">
+          <h2>
+            Pickup: {longDate(date)}, {slot.label}
+          </h2>
+          <p>
+            Delivery: {longDate(deliveryDate)} · {address.label}, {address.area}
+          </p>
+        </section>
+
+        <AreaNote area={area} />
+
+        {/* Offers & Coupons Checkout Block */}
+        <section className="card checkout-offer" aria-label="Offers and coupons">
+          <div className="checkout-offer__head">
+            <span className="checkout-offer__title">
+              <Icon name="tag" size={17} /> Offers &amp; coupons
+            </span>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                loadOffers()
+                setOffersSheet(true)
+              }}
+            >
+              View all ({offersState.applicable.length}) ›
+            </button>
+          </div>
+
+          {appliedOffer ? (
+            <div className="checkout-offer__applied">
+              <div>
+                <strong>
+                  {appliedOffer.code || appliedOffer.name}
+                  {appliedOffer.autoApplied ? ' (Auto-applied)' : ''}
+                </strong>
+                <p>
+                  You save {formatRupees(appliedOffer.discount)} on eligible services (
+                  {formatRupees(appliedOffer.eligibleAmount)})
+                </p>
+              </div>
+              <button type="button" className="text-button" onClick={removeAppliedOffer} disabled={placing}>
+                Remove
+              </button>
+            </div>
+          ) : (
+            <form
+              className="coupon-bar coupon-bar--compact"
+              onSubmit={(e) => {
+                e.preventDefault()
+                applyCoupon(couponInput)
+              }}
+            >
+              <input
+                type="text"
+                maxLength={24}
+                placeholder="Enter coupon code"
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value.toUpperCase())
+                  setCouponError('')
+                }}
+              />
+              <button type="submit" disabled={validatingCoupon || !couponInput.trim()}>
+                {validatingCoupon ? 'Checking…' : 'Apply'}
+              </button>
+            </form>
+          )}
+          {couponError && (
+            <p className="form__error" role="alert" style={{ marginTop: 6 }}>
+              {couponError}
+            </p>
+          )}
+        </section>
+
+        {!bill ? (
+          <LoadState error={quote.error} onRetry={loadQuote} />
+        ) : (
+          <>
+            <Bill items={quote.data.items} bill={bill} />
+            {bill.deliveryFee > 0 && bill.freeDeliveryAbove > bill.subtotal && (
+              <p className="note">
+                Add items worth {formatRupees(bill.freeDeliveryAbove - bill.subtotal)} more for free
+                delivery.
+              </p>
+            )}
+          </>
+        )}
+
+        {/* Wallet Deduction Option for COD / Online */}
+        {balance > 0 && effectivePayment !== 'wallet' && (
+          <label className="card wallet-toggle">
+            <input
+              type="checkbox"
+              checked={Boolean(booking.useWallet)}
+              disabled={placing}
+              onChange={(e) => actions.setBooking({ useWallet: e.target.checked })}
+            />
+            <div>
+              <strong>Use wallet balance ({formatRupees(balance)} available)</strong>
+              <small>
+                {bill?.walletDeduction > 0
+                  ? `${formatRupees(bill.walletDeduction)} will be deducted from your wallet`
+                  : 'Apply wallet credit toward this booking'}
+              </small>
+            </div>
+          </label>
+        )}
+
+        <fieldset className="payments" disabled={placing}>
+          <legend className="section-title">Payment method</legend>
+          {['online', 'cod', 'wallet'].map((id) => {
+            const disabled =
+              id === 'wallet' ? walletShort : !allowedMethods[id]
+            return (
+              <label key={id} className="payment">
+                <input
+                  type="radio"
+                  name="payment"
+                  value={id}
+                  checked={effectivePayment === id}
+                  disabled={disabled}
+                  onChange={() => actions.setBooking({ payment: id })}
+                />
+                <span>
+                  <strong>{PAYMENT_METHODS[id].label}</strong>
+                  <small>{notes[id]}</small>
+                </span>
+              </label>
+            )
+          })}
+        </fieldset>
+        {error && (
+          <p className="form__error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <footer className="screen__footer">
+        <button
+          type="button"
+          className="primary-button"
+          disabled={placing || !bill || !effectivePayment}
+          onClick={placeOrder}
+        >
+          {placing ? (
+            <>
+              <span className="spinner" aria-hidden="true" /> Processing…
+            </>
+          ) : !bill ? (
+            'Calculating…'
+          ) : effectivePayment === 'online' ? (
+            `Proceed to pay · ${formatRupees(payAmount)}`
+          ) : (
+            `Place order · ${formatRupees(payAmount)}`
+          )}
+        </button>
+      </footer>
+
+      {/* Offer Picker Sheet */}
+      <Sheet open={offersSheet} title="Available offers & coupons" onClose={() => setOffersSheet(false)}>
+        <div className="form">
+          <form
+            className="coupon-bar coupon-bar--compact"
+            onSubmit={(e) => {
+              e.preventDefault()
+              applyCoupon(couponInput)
+            }}
+          >
+            <input
+              type="text"
+              maxLength={24}
+              placeholder="Enter coupon code"
+              value={couponInput}
+              onChange={(e) => {
+                setCouponInput(e.target.value.toUpperCase())
+                setCouponError('')
+              }}
+            />
+            <button type="submit" disabled={validatingCoupon || !couponInput.trim()}>
+              {validatingCoupon ? 'Checking…' : 'Apply'}
+            </button>
+          </form>
+          {couponError && (
+            <p className="form__error" role="alert">
+              {couponError}
+            </p>
+          )}
+
+          {offersState.applicable.length > 0 && (
+            <>
+              <h3 className="section-title" style={{ marginTop: 4 }}>
+                Applicable for this basket
+              </h3>
+              <div className="offers-list">
+                {offersState.applicable.map((offer) => (
+                  <OfferCard
+                    key={offer.id}
+                    offer={offer}
+                    hasCart
+                    isApplied={
+                      appliedOffer?.id === offer.id ||
+                      (Boolean(appliedOffer?.code) && appliedOffer.code === offer.code)
+                    }
+                    busy={validatingCoupon}
+                    onApply={(chosen) =>
+                      chosen.code
+                        ? applyCoupon(chosen.code)
+                        : (actions.setBooking({ couponCode: '', removeOffer: false }), setOffersSheet(false))
+                    }
+                    onRemove={() => {
+                      removeAppliedOffer()
+                      setOffersSheet(false)
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
+          {offersState.nonApplicable.length > 0 && (
+            <>
+              <h3 className="section-title">Not applicable yet</h3>
+              <div className="offers-list">
+                {offersState.nonApplicable.map((offer) => (
+                  <OfferCard key={offer.id} offer={offer} hasCart />
+                ))}
+              </div>
+            </>
+          )}
+
+          {offersState.loaded &&
+            offersState.applicable.length === 0 &&
+            offersState.nonApplicable.length === 0 && (
+              <p className="muted">No active offers are available right now.</p>
+            )}
+        </div>
+      </Sheet>
+
+      {/* Online Payment Verification Sheet */}
+      <Sheet
+        open={Boolean(gatewaySession)}
+        title="Complete online payment"
+        onClose={() => !placing && failOnlinePayment('Payment modal closed')}
+      >
+        {gatewaySession && (
+          <div className="gateway-sheet">
+            <div className="card gateway-sheet__summary">
+              <p className="muted">Gateway Reference: {gatewaySession.gatewayOrderId}</p>
+              <strong>{formatRupees(gatewaySession.amount)}</strong>
+              {gatewaySession.walletDeduction > 0 && (
+                <p className="muted">
+                  Includes {formatRupees(gatewaySession.walletDeduction)} wallet hold
+                </p>
+              )}
+              {appliedOffer && (
+                <p className="bill__offer">
+                  Offer {appliedOffer.code || appliedOffer.name} reserved until payment completes
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={placing}
+              onClick={completeOnlinePayment}
+            >
+              {placing ? 'Verifying payment…' : `Pay ${formatRupees(gatewaySession.amount)} now`}
+            </button>
+            <button
+              type="button"
+              className="outline-button"
+              disabled={placing}
+              onClick={() => failOnlinePayment('Customer simulated payment failure')}
+            >
+              Simulate failed / cancel payment
+            </button>
+          </div>
+        )}
+      </Sheet>
+    </main>
+  )
+}

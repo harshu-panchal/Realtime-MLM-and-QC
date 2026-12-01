@@ -1,0 +1,2674 @@
+/* Generated from the RealtimeLaundary- customer app styles, limited to .laundry-app. */
+/* Undo Tailwind's block images so icons sit inline, as these screens expect. */
+:where(.laundry-app) :where(img, svg) {
+  display: inline;
+  vertical-align: baseline;
+}
+
+.laundry-app {
+  --blue: #0a55f0;
+  --blue-soft: #e8f0ff;
+  --ink: #101012;
+  --muted: #7c7f87;
+  --subtle: #62656d;
+  --fill: #f4f4f6;
+  --fill-strong: #ececee;
+  --border: #e3e3e7;
+  --card-border: #ececef;
+  --surface: #fff;
+  --green: #0b6b52;
+  --success-bg: #def5ec;
+  --success-ink: #0b5a47;
+  --error: #c62828;
+  --error-bg: #fde8e8;
+  --radius: 18px;
+  --hero: linear-gradient(150deg, #0433c2 0%, #0a55f0 60%, #2f7bff 100%);
+  --hero-fade: linear-gradient(180deg, #0433c2 0%, #0b55ee 32%, #5b9bff 58%, #cfe2ff 82%, #fff 100%);
+  
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.laundry-app * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.laundry-app {
+  background: #e6e8ee;
+}
+
+.laundry-app button,
+.laundry-app input,
+.laundry-app textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.laundry-app button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.laundry-app button:disabled {
+  cursor: not-allowed;
+}
+
+.laundry-app a {
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.laundry-app ul,
+.laundry-app ol {
+  list-style: none;
+}
+
+.laundry-app :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* ---------- App shell ---------- */
+.laundry-app .app {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 40px rgb(16 16 18 / 8%);
+}
+
+.laundry-app .screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  view-transition-name: screen;
+}
+
+.laundry-app .screen__form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.laundry-app .screen__scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.laundry-app .screen__scroll > * {
+  flex-shrink: 0;
+}
+
+.laundry-app .screen__footer {
+  padding: 14px 20px calc(18px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--card-border);
+}
+
+/* ---------- Page transitions ---------- */
+
+@keyframes laundry-push-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes laundry-push-away {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+@keyframes laundry-pop-in {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+@keyframes laundry-pop-away {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes laundry-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes laundry-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---------- Shared components ---------- */
+.laundry-app .card {
+  background: var(--fill);
+  border-radius: 22px;
+}
+
+.laundry-app .muted {
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.laundry-app .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+
+.laundry-app .page-title {
+  margin-bottom: 16px;
+  font-size: 26px;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+
+.laundry-app .section-title {
+  display: block;
+  margin: 18px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.laundry-app .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 10px;
+}
+
+.laundry-app .section-head h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.laundry-app .primary-button,
+.laundry-app .soft-button,
+.laundry-app .outline-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition:
+    transform 120ms ease,
+    filter 120ms ease;
+}
+
+.laundry-app .primary-button {
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 55px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 15px;
+}
+
+.laundry-app .primary-button--danger {
+  background: var(--error);
+}
+
+.laundry-app .primary-button:disabled {
+  opacity: 0.55;
+}
+
+.laundry-app .soft-button {
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--fill-strong);
+}
+
+/* Grey on grey would disappear, so these turn white inside cards. */
+.laundry-app .card .soft-button {
+  background: #fff;
+}
+
+.laundry-app .outline-button {
+  min-height: 44px;
+  padding: 0 16px;
+  background: #fff;
+  border-color: var(--border);
+}
+
+.laundry-app .outline-button:disabled {
+  color: var(--muted);
+}
+
+.laundry-app .text-button {
+  background: none;
+  border: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.laundry-app .text-button--start {
+  align-self: flex-start;
+  margin-top: 16px;
+}
+
+.laundry-app button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.laundry-app .avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--blue-soft);
+  border-radius: 50%;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .avatar--small {
+  width: 38px;
+  height: 38px;
+  font-size: 12px;
+}
+
+.laundry-app .avatar--large {
+  width: 60px;
+  height: 60px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 20px;
+}
+
+/* Lists of rows separated by dividers, inside a card */
+.laundry-app .rows {
+  padding: 4px 14px;
+}
+
+.laundry-app .rows li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 0;
+  font-size: 13px;
+}
+
+.laundry-app .rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.laundry-app .rows li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .rows li > button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+
+.laundry-app .rows h3 {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .rows p {
+  margin-top: 1px;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Tab bar ---------- */
+/* A white bar level with the page. The selected tab's icon lifts into a circle
+   that sits in a notch, and both slide along when the tab changes. */
+.laundry-app .tabbar {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0 10px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  view-transition-name: tabbar;
+}
+
+/* Room under the page so the raised circle never hides the last item. */
+.laundry-app .app:has(> .tabbar) .screen__scroll {
+  padding-bottom: 34px;
+}
+
+.laundry-app .tabbar__bar {
+  /* Keeps the notch of the first and last tab clear of the rounded corners. */
+  --inset: 26px;
+  --slide: 420ms cubic-bezier(0.34, 1.25, 0.5, 1);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  height: 62px;
+  padding: 0 var(--inset);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 6px 18px rgb(16 16 18 / 10%);
+}
+
+/* As wide as one tab, so moving it by 100% moves it exactly one tab. */
+.laundry-app .tabbar__cursor {
+  position: absolute;
+  top: 0;
+  left: var(--inset);
+  width: calc((100% - 2 * var(--inset)) / var(--tabs));
+  height: 0;
+  transform: translateX(calc(var(--active) * 100%));
+  transition: transform var(--slide);
+}
+
+/* The first path hides the straight top line, the second draws the curve. */
+.laundry-app .tabbar__notch {
+  position: absolute;
+  top: -1px;
+  left: calc(50% - 39px);
+}
+
+.laundry-app .tabbar__notch path:first-child {
+  fill: #fff;
+}
+
+.laundry-app .tabbar__notch path:last-child {
+  fill: none;
+  stroke: var(--border);
+}
+
+.laundry-app .tabbar__bubble {
+  position: absolute;
+  top: -21px;
+  left: calc(50% - 21px);
+  width: 42px;
+  height: 42px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(10 85 240 / 18%);
+}
+
+.laundry-app .tabbar a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 11px;
+  border-radius: 14px;
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.laundry-app .tabbar__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transition:
+    transform var(--slide),
+    color 200ms ease;
+}
+
+.laundry-app .tabbar__icon svg {
+  fill: transparent;
+  transition: fill 200ms ease;
+}
+
+.laundry-app .tabbar a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 11px padding + half the icon: this puts the icon in the middle of the circle. */
+.laundry-app .tabbar a[aria-current='page'] .tabbar__icon {
+  color: var(--blue);
+  transform: translateY(-23px);
+}
+
+.laundry-app .tabbar a[aria-current='page'] svg {
+  fill: #c9dbff;
+}
+
+/* The old picture of the bar would show a second circle while the new one
+   slides, so it is only kept when the bar is leaving the screen. */
+
+/* ---------- Bottom sheet and forms ---------- */
+.laundry-app .sheet {
+  width: 100%;
+  max-width: 420px;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: var(--ink);
+}
+
+.laundry-app .sheet[open] {
+  animation: laundry-sheet-up 280ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.laundry-app .sheet::backdrop {
+  background: rgb(15 27 51 / 45%);
+}
+
+@keyframes laundry-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.laundry-app .sheet__body {
+  padding: 20px 20px calc(22px + env(safe-area-inset-bottom));
+}
+
+.laundry-app .sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.laundry-app .sheet__head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.laundry-app .form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.laundry-app .form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.laundry-app .form input,
+.laundry-app .form textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  resize: vertical;
+}
+
+.laundry-app .form__hint {
+  color: var(--subtle);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.laundry-app .form__error {
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.laundry-app .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.laundry-app .choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  text-align: left;
+  font-size: 14px;
+}
+
+.laundry-app .choice small {
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+.laundry-app .choice[aria-pressed='true'] {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+}
+
+.laundry-app .policies h3 {
+  margin-top: 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .policies p {
+  margin-top: 4px;
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ---------- Toast and spinner ---------- */
+.laundry-app .toast-region {
+  position: fixed;
+  right: 0;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 20px;
+  pointer-events: none;
+}
+
+.laundry-app .toast {
+  padding: 12px 18px;
+  background: var(--ink);
+  border-radius: 14px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(15 27 51 / 25%);
+  animation: laundry-rise-in 220ms ease;
+}
+
+.laundry-app .spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgb(255 255 255 / 35%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: laundry-spin 700ms linear infinite;
+}
+
+@keyframes laundry-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .laundry-app *,
+  .laundry-app *::before,
+  .laundry-app *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+
+  .laundry-app .spinner {
+    animation-duration: 700ms !important;
+  }
+}
+
+/* ---------- Home ---------- */
+.laundry-app .home__hero {
+  margin: -20px -20px 0;
+  padding: calc(22px + env(safe-area-inset-top)) 20px 20px;
+  background: var(--hero);
+  border-radius: 0 0 32px 32px;
+  color: #fff;
+}
+
+.laundry-app .home__hero .home__bell:focus-visible,
+.laundry-app .home__hero .order-banner:focus-visible {
+  outline-color: #fff;
+}
+
+.laundry-app .home__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.laundry-app .home__header h1 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.laundry-app .home__header p {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.laundry-app .home__bell {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  background: rgb(255 255 255 / 18%);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.laundry-app .home__dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  background: var(--error);
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+}
+
+.laundry-app .order-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 16px 18px;
+  background: #fff;
+  border-radius: 24px;
+  color: var(--ink);
+  box-shadow: 0 14px 30px rgb(2 24 100 / 22%);
+}
+
+.laundry-app .order-banner__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .order-banner__art {
+  flex-shrink: 0;
+  width: 88px;
+  height: 82px;
+  margin-right: -8px;
+}
+
+.laundry-app .order-banner__top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.laundry-app .order-banner strong {
+  display: block;
+  text-wrap: balance;
+  margin-top: 6px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.laundry-app .order-banner__progress {
+  display: flex;
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.laundry-app .order-banner__progress span {
+  flex: 1;
+  height: 5px;
+  background: var(--fill-strong);
+  border-radius: 3px;
+}
+
+.laundry-app .order-banner__progress span.is-done {
+  background: var(--blue);
+}
+
+.laundry-app .home .section-head {
+  margin: 15px 0 11px;
+}
+
+.laundry-app .services {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.laundry-app .services button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 82px;
+  background: var(--fill);
+  border: 0;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.laundry-app .services svg {
+  color: var(--blue);
+}
+
+.laundry-app .banners {
+  margin-top: 15px;
+}
+
+.laundry-app .banners__track {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  border-radius: 22px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.laundry-app .banners__track::-webkit-scrollbar {
+  display: none;
+}
+
+.laundry-app .promo {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 112px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 22px;
+  color: #fff;
+  text-align: left;
+  scroll-snap-align: start;
+}
+
+.laundry-app .promo--blue {
+  background: var(--hero);
+}
+
+.laundry-app .promo--green {
+  background: linear-gradient(150deg, #074a39 0%, #0b6b52 60%, #17916f 100%);
+}
+
+.laundry-app .promo--navy {
+  background: linear-gradient(150deg, #101012 0%, #25304d 60%, #3b4c7c 100%);
+}
+
+.laundry-app .promo--image {
+  position: relative;
+  overflow: hidden;
+}
+
+.laundry-app .promo--image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.laundry-app .promo--image .promo__text {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Keeps the words readable on top of a picture. */
+.laundry-app .promo--image img + .promo__text::before {
+  content: '';
+  position: absolute;
+  inset: -40px -60px -40px -18px;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(0 0 0 / 60%) 55%, transparent);
+}
+
+/* The track clips anything outside it, so the focus ring goes inside. */
+.laundry-app .promo:focus-visible {
+  outline-color: #fff;
+  outline-offset: -5px;
+}
+
+.laundry-app .promo__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.laundry-app .promo__tag {
+  padding: 3px 9px;
+  background: rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.laundry-app .promo strong {
+  margin-top: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.laundry-app .promo__note {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.laundry-app .promo__art {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  background: rgb(255 255 255 / 14%);
+  border-radius: 50%;
+}
+
+.laundry-app .banners__dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* A larger button around each small dot, so it is easy to tap. */
+.laundry-app .banners__dots button {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 3px;
+  background: none;
+  border: 0;
+}
+
+.laundry-app .banners__dots button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  transition:
+    width 200ms ease,
+    background 200ms ease;
+}
+
+.laundry-app .banners__dots button[aria-current='true']::before {
+  width: 18px;
+  background: var(--blue);
+}
+
+.laundry-app .home__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.laundry-app .home__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 13px 14px;
+}
+
+.laundry-app .home__stat p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .home__stat strong {
+  margin: 3px 0 2px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.laundry-app .home__stat--earned strong {
+  color: var(--green);
+}
+
+.laundry-app .home__stat a,
+.laundry-app .home__stat .text-button {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.laundry-app .invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 15px 0 16px;
+  padding: 15px 16px;
+  background: var(--blue-soft);
+  border-radius: 22px;
+}
+
+.laundry-app .invite h2 {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.laundry-app .invite p {
+  margin-top: 1px;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .invite p strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.laundry-app .invite button {
+  flex-shrink: 0;
+  width: 76px;
+  height: 44px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 15px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .home__cta {
+  margin-top: auto;
+}
+
+/* ---------- Flow header ---------- */
+.laundry-app .flow-header {
+  flex-shrink: 0;
+  padding: 18px 20px 14px;
+  background: #fff;
+}
+
+.laundry-app .flow-header__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.laundry-app .flow-header__back {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 4px;
+  background: var(--fill);
+  border: 0;
+  border-radius: 50%;
+}
+
+.laundry-app .flow-header__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .flow-header h1 {
+  font-size: 18.5px;
+  font-weight: 700;
+}
+
+.laundry-app .flow-header__title p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .flow-header__step {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.laundry-app .flow-header__progress {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.laundry-app .flow-header__progress span {
+  flex: 1;
+  height: 5px;
+  background: var(--fill-strong);
+  border-radius: 3px;
+}
+
+.laundry-app .flow-header__progress span.is-done {
+  background: var(--blue);
+}
+
+/* ---------- Verify ---------- */
+.laundry-app .muted strong {
+  color: var(--ink);
+}
+
+.laundry-app .otp-input {
+  width: 100%;
+  height: 66px;
+  margin: 18px 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--fill);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 14px;
+  text-align: center;
+}
+
+.laundry-app .otp-input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.laundry-app .note {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--success-bg);
+  border-radius: 12px;
+  color: var(--success-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ---------- Chips ---------- */
+.laundry-app .chips {
+  display: flex;
+  flex-shrink: 0;
+  gap: 9px;
+  padding: 0 20px 12px;
+  overflow-x: auto;
+  background: #fff;
+  border-bottom: 1px solid var(--card-border);
+  scrollbar-width: thin;
+}
+
+.laundry-app .chips button {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 17px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.laundry-app .chips button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.laundry-app .chips--plain {
+  margin: 12px 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+/* ---------- Choose items ---------- */
+.laundry-app .items__note {
+  margin-bottom: 11px;
+}
+
+.laundry-app .items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: laundry-rise-in 240ms ease;
+}
+
+.laundry-app .item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.laundry-app .item h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.laundry-app .item p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .item p.item__price {
+  margin-top: 4px;
+}
+
+.laundry-app .item__price strong {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .stepper {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 112px;
+  height: 44px;
+  background: #fff;
+  border-radius: 16px;
+}
+
+.laundry-app .stepper button {
+  flex: 1;
+  height: 100%;
+  background: none;
+  border: 0;
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.laundry-app .stepper output {
+  min-width: 28px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.laundry-app .item__add {
+  flex-shrink: 0;
+  width: 112px;
+  height: 44px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.laundry-app .cart-bar:not(:disabled) {
+  justify-content: space-between;
+  padding: 0 20px;
+  text-align: left;
+}
+
+.laundry-app .cart-bar small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---------- Pickup and delivery ---------- */
+.laundry-app .address {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.laundry-app .address > svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+
+.laundry-app .address > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .address h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .address p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 120ms ease;
+}
+
+.laundry-app .option[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.laundry-app .option:disabled {
+  background: transparent;
+  color: #b0b2ba;
+}
+
+.laundry-app .days {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.laundry-app .days small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.laundry-app .days strong {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.laundry-app .days .option {
+  min-height: 57px;
+}
+
+.laundry-app .slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.laundry-app .delivery-note {
+  margin-top: 14px;
+  padding: 13px 14px;
+  background: var(--blue-soft);
+  border-radius: var(--radius);
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.laundry-app .delivery-note strong {
+  color: var(--ink);
+}
+
+.laundry-app .instructions {
+  width: 100%;
+  min-height: 78px;
+  padding: 13px 14px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  font-weight: 500;
+  resize: none;
+}
+
+/* ---------- Review and pay ---------- */
+.laundry-app .summary {
+  padding: 14px;
+}
+
+.laundry-app .summary h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .summary p {
+  margin-top: 3px;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .bill {
+  margin-top: 11px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.laundry-app .bill div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.laundry-app .bill .bill__subtotal {
+  margin-top: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--subtle);
+}
+
+.laundry-app .bill__muted {
+  color: var(--subtle);
+}
+
+.laundry-app .bill__offer {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.laundry-app .bill__total {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.laundry-app .payments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 0;
+}
+
+.laundry-app .payments legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.laundry-app .payment {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.laundry-app .payment:has(input:checked) {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+}
+
+.laundry-app .payment:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.laundry-app .payment input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue);
+}
+
+.laundry-app .payment strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.laundry-app .payment small {
+  display: block;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Order tracking ---------- */
+.laundry-app .otp-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 16px;
+  background: var(--hero);
+  border-radius: 24px;
+  color: #fff;
+}
+
+.laundry-app .otp-card h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.laundry-app .otp-card p {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.laundry-app .otp-card strong {
+  padding: 4px 6px 4px 13px;
+  background: #fff;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 7px;
+}
+
+.laundry-app .banner {
+  margin-bottom: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.laundry-app .banner--red {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.laundry-app .partner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 13px 14px;
+}
+
+.laundry-app .partner div {
+  flex: 1;
+}
+
+.laundry-app .partner h2 {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .partner p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .partner__call {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--green);
+  border: 0;
+  border-radius: 13px;
+  color: #fff;
+}
+
+.laundry-app .timeline {
+  margin-bottom: 12px;
+  padding: 10px 15px;
+}
+
+.laundry-app .timeline li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  color: var(--subtle);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* Connector between a dot and the next one */
+.laundry-app .timeline li:not(:last-child)::after {
+  position: absolute;
+  top: calc(50% + 11px);
+  left: 10px;
+  width: 2px;
+  height: calc(100% - 22px);
+  background: var(--border);
+  content: '';
+}
+
+.laundry-app .timeline li.is-done::after {
+  background: var(--green);
+}
+
+.laundry-app .timeline li.is-done {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.laundry-app .timeline li.is-current {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.laundry-app .timeline__dot {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+}
+
+.laundry-app .is-done .timeline__dot {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+.laundry-app .is-current .timeline__dot {
+  border: 7px solid var(--blue);
+}
+
+.laundry-app .timeline time {
+  margin-left: auto;
+  color: var(--subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.laundry-app .order-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.laundry-app .order-actions button {
+  flex: 1;
+  min-height: 48px;
+}
+
+/* ---------- My orders ---------- */
+.laundry-app .segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--fill);
+  border-radius: var(--radius);
+}
+
+.laundry-app .segmented button {
+  height: 42px;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  color: var(--subtle);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background-color 180ms ease;
+}
+
+.laundry-app .segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.laundry-app .order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 15px;
+  animation: laundry-rise-in 240ms ease;
+}
+
+.laundry-app .order-card {
+  padding: 15px 16px;
+}
+
+.laundry-app .order-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.laundry-app .order-card h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.laundry-app .order-card p {
+  margin: 5px 0 9px;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .order-card strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.laundry-app .badge {
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.laundry-app .badge--blue {
+  background: var(--blue-soft);
+  color: #12408f;
+}
+
+.laundry-app .badge--amber {
+  background: #fdf0d3;
+  color: #7a4d05;
+}
+
+.laundry-app .badge--green {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.laundry-app .badge--red {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.laundry-app .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 40px 0;
+  color: var(--subtle);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- Refer and earn ---------- */
+.laundry-app .refer-card {
+  padding: 17px 18px 18px;
+  background: var(--hero);
+  border-radius: 28px;
+  color: #fff;
+}
+
+.laundry-app .refer-card h2 {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .refer-card__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 13px;
+  padding: 6px 6px 6px 16px;
+  border: 1.5px dashed #fff;
+  border-radius: 16px;
+}
+
+.laundry-app .refer-card__code strong {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  overflow-wrap: anywhere;
+}
+
+.laundry-app .refer-card__code button {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 17px;
+  background: #fff;
+  border: 0;
+  border-radius: 12px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .refer-card .primary-button {
+  min-height: 48px;
+  font-size: 14px;
+}
+
+.laundry-app .eligibility {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--success-bg);
+  border-radius: 14px;
+  color: var(--success-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.laundry-app .eligibility strong {
+  color: var(--ink);
+}
+
+.laundry-app .team-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.laundry-app .team-stats div {
+  padding: 10px 13px;
+}
+
+.laundry-app .team-stats dd {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.laundry-app .team-stats .is-earned dd {
+  color: var(--green);
+}
+
+.laundry-app .team-stats dt {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.laundry-app .levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.laundry-app .levels .option {
+  min-height: 44px;
+  font-size: 12.5px;
+}
+
+.laundry-app .members {
+  animation: laundry-rise-in 240ms ease;
+}
+
+.laundry-app .members strong {
+  color: var(--green);
+  font-weight: 700;
+}
+
+/* ---------- Wallet ---------- */
+.laundry-app .balance-card {
+  padding: 18px;
+  background: var(--hero);
+  border-radius: 28px;
+  color: #fff;
+}
+
+.laundry-app .balance-card h2 {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .balance-card strong {
+  display: block;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.laundry-app .balance-card p {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.laundry-app .balance-card button {
+  width: 100%;
+  height: 50px;
+  margin-top: 15px;
+  background: #fff;
+  border: 0;
+  border-radius: 15px;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.laundry-app .transactions {
+  animation: laundry-rise-in 240ms ease;
+}
+
+.laundry-app .transactions strong {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.laundry-app .transactions .is-credit {
+  color: var(--green);
+}
+
+/* ---------- Account ---------- */
+.laundry-app .profile {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.laundry-app .profile div {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .profile h1 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.laundry-app .profile p {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .account .section-head {
+  margin-top: 15px;
+}
+
+.laundry-app .menu {
+  margin-top: 12px;
+}
+
+.laundry-app .menu li {
+  min-height: 50px;
+}
+
+.laundry-app .logout {
+  min-height: 48px;
+  margin-top: 12px;
+  background: var(--error-bg);
+  border: 0;
+  border-radius: 15px;
+  color: #a11d1d;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* ---------- Loading, bills and invoices ---------- */
+.laundry-app .load-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 140px;
+  padding: 20px;
+  color: var(--subtle);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.laundry-app .spinner--dark {
+  width: 28px;
+  height: 28px;
+  border-color: rgb(10 85 240 / 20%);
+  border-top-color: var(--blue);
+}
+
+.laundry-app .bill div {
+  gap: 14px;
+}
+
+.laundry-app .bill dd {
+  white-space: nowrap;
+}
+
+.laundry-app .payments {
+  margin-bottom: 8px;
+}
+
+.laundry-app .banner--green {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.laundry-app .invoice-link {
+  margin-top: 12px;
+}
+
+.laundry-app .invoice header h2 {
+  font-size: 17px;
+}
+
+.laundry-app .invoice header p {
+  color: var(--subtle);
+  font-size: 12.5px;
+}
+
+.laundry-app .invoice__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 14px 0;
+  font-size: 12.5px;
+}
+
+.laundry-app .invoice__facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.laundry-app .invoice__facts dt {
+  flex-shrink: 0;
+  color: var(--subtle);
+}
+
+.laundry-app .invoice__facts dd {
+  font-weight: 700;
+  text-align: right;
+}
+
+.laundry-app .invoice table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.laundry-app .invoice th,
+.laundry-app .invoice td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.laundry-app .invoice th:first-child,
+.laundry-app .invoice td:first-child {
+  text-align: left;
+}
+
+/* An invoice lists its items in a table, so the bill starts at the item total. */
+.laundry-app .invoice .bill .bill__subtotal {
+  margin-top: 0;
+  padding-top: 3px;
+  border-top: 0;
+}
+
+.laundry-app .invoice__note {
+  margin-top: 10px;
+}
+
+/* Printing shows only the invoice, at full length. */
+@media print {
+  .laundry-app .app {
+    height: auto;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .laundry-app .flow-header,
+  .laundry-app .screen__footer {
+    display: none;
+  }
+
+  .laundry-app .screen__scroll {
+    overflow: visible;
+  }
+}
+
+/* ---------- Zones and live tracking ---------- */
+.laundry-app .note--warn {
+  background: #fff4e0;
+  color: #8a5300;
+}
+
+.laundry-app .current-location {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 10px 0;
+}
+
+.laundry-app .tracking {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px;
+}
+
+.laundry-app .tracking h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---------- Offers, Coupons & Checkout Integration ---------- */
+.laundry-app .offers-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 13px 15px;
+  background: linear-gradient(135deg, #eef4ff 0%, #def5ec 100%);
+  border: 1px solid #d5e4ff;
+  border-radius: 20px;
+  color: var(--ink);
+}
+
+.laundry-app .offers-entry__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: var(--blue);
+  border-radius: 13px;
+  color: #fff;
+}
+
+.laundry-app .offers-entry div {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .offers-entry strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .offers-entry p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.laundry-app .offers-entry__cta {
+  flex-shrink: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.laundry-app .service-offers {
+  margin-bottom: 14px;
+  padding: 11px 12px;
+  background: var(--blue-soft);
+  border-radius: 18px;
+}
+
+.laundry-app .service-offers__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.laundry-app .service-offers__head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.laundry-app .service-offers__track {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.laundry-app .service-offers__track::-webkit-scrollbar {
+  display: none;
+}
+
+.laundry-app .service-offer-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
+  gap: 2px;
+  min-width: 165px;
+  padding: 9px 12px;
+  background: #fff;
+  border: 1px solid #d2e0fc;
+  border-radius: 14px;
+  text-align: left;
+}
+
+.laundry-app .service-offer-pill.is-selected {
+  border-color: var(--green);
+  background: var(--success-bg);
+}
+
+.laundry-app .service-offer-pill strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.laundry-app .service-offer-pill span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.laundry-app .service-offer-pill small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.laundry-app .service-offer-pill.is-selected small {
+  color: var(--green);
+}
+
+.laundry-app .coupon-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.laundry-app .coupon-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  background: var(--fill);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+.laundry-app .coupon-bar button {
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 18px;
+  background: var(--ink);
+  border: 0;
+  border-radius: 15px;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .coupon-bar button:disabled {
+  opacity: 0.5;
+}
+
+.laundry-app .coupon-bar--compact input,
+.laundry-app .coupon-bar--compact button {
+  height: 42px;
+  border-radius: 12px;
+}
+
+.laundry-app .offers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.laundry-app .offer-card {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--border);
+}
+
+.laundry-app .offer-card.is-applied {
+  border-color: var(--green);
+  box-shadow: 0 4px 16px rgb(11 107 82 / 12%);
+}
+
+.laundry-app .offer-card.is-ineligible {
+  opacity: 0.82;
+}
+
+.laundry-app .offer-card__banner {
+  position: relative;
+  padding: 14px 15px;
+  color: #fff;
+  overflow: hidden;
+}
+
+.laundry-app .offer-card__banner--blue {
+  background: var(--hero);
+}
+
+.laundry-app .offer-card__banner--green {
+  background: linear-gradient(150deg, #074a39 0%, #0b6b52 60%, #17916f 100%);
+}
+
+.laundry-app .offer-card__banner--navy {
+  background: linear-gradient(150deg, #101012 0%, #25304d 60%, #3b4c7c 100%);
+}
+
+.laundry-app .offer-card__banner--amber {
+  background: linear-gradient(150deg, #8a4b00 0%, #b4690e 60%, #d9821b 100%);
+}
+
+.laundry-app .offer-card__banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.laundry-app .offer-card__banner-body {
+  position: relative;
+  z-index: 1;
+}
+
+.laundry-app .offer-card__banner img + .offer-card__banner-body {
+  padding: 4px 8px;
+  background: rgb(0 0 0 / 50%);
+  border-radius: 12px;
+}
+
+.laundry-app .offer-card__type {
+  display: inline-block;
+  padding: 2px 8px;
+  background: rgb(255 255 255 / 22%);
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.laundry-app .offer-card__banner strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.laundry-app .offer-card__banner h3 {
+  font-size: 13.5px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.laundry-app .offer-card__content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+}
+
+.laundry-app .offer-card__desc {
+  font-size: 12.5px;
+  color: var(--subtle);
+  font-weight: 500;
+}
+
+.laundry-app .offer-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.laundry-app .offer-chip {
+  padding: 3px 9px;
+  background: var(--fill);
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.laundry-app .offer-card__meta {
+  font-size: 12px;
+  color: var(--subtle);
+  font-weight: 500;
+}
+
+.laundry-app .offer-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.laundry-app .offer-code-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  background: var(--fill);
+  border: 1.5px dashed var(--blue);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.laundry-app .offer-code-pill span {
+  color: var(--blue);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.laundry-app .offer-code-pill--auto {
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 700;
+}
+
+.laundry-app .offer-card__apply {
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.laundry-app .offer-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.laundry-app .offer-card__reason {
+  font-size: 12px;
+  color: #8a5300;
+  font-weight: 600;
+}
+
+.laundry-app .checkout-offer {
+  margin-top: 11px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.laundry-app .checkout-offer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.laundry-app .checkout-offer__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .checkout-offer__applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--success-bg);
+  border-radius: 12px;
+}
+
+.laundry-app .checkout-offer__applied strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--success-ink);
+}
+
+.laundry-app .checkout-offer__applied p {
+  font-size: 12px;
+  color: var(--success-ink);
+  font-weight: 500;
+}
+
+.laundry-app .wallet-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 11px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.laundry-app .wallet-toggle input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue);
+}
+
+.laundry-app .wallet-toggle strong {
+  display: block;
+  font-size: 13.5px;
+}
+
+.laundry-app .wallet-toggle small {
+  display: block;
+  font-size: 12px;
+  color: var(--subtle);
+}
+
+.laundry-app .bill__eligible-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  background: var(--success-bg);
+  color: var(--success-ink);
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.laundry-app .gateway-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.laundry-app .gateway-sheet__summary {
+  padding: 16px;
+  text-align: center;
+}
+
+.laundry-app .gateway-sheet__summary strong {
+  display: block;
+  margin: 6px 0;
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.laundry-app .current-loc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 14px 16px;
+}
+
+.laundry-app .current-loc-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.laundry-app .current-loc-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.laundry-app .current-loc-card__line {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* ---------- Support, Helpline & Terms ---------- */
+.laundry-app .policies__support {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: var(--blue-soft);
+  border-radius: 16px;
+}
+
+.laundry-app .policies__support h3 {
+  margin-top: 0;
+  color: var(--ink);
+}
+
+.laundry-app .policies__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.laundry-app .support-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.laundry-app .support-hero {
+  padding: 18px;
+  background: var(--hero);
+  border-radius: 24px;
+  color: #fff;
+}
+
+.laundry-app .support-hero h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.laundry-app .support-hero p {
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0.92;
+}
+
+.laundry-app .support-hero__note {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgb(255 255 255 / 16%);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.laundry-app .support-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.laundry-app .support-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--ink);
+}
+
+.laundry-app .support-action svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+
+.laundry-app .support-action div {
+  flex: 1;
+  min-width: 0;
+}
+
+.laundry-app .support-action strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.laundry-app .support-action small {
+  display: block;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.laundry-app .support-faqs li {
+  align-items: flex-start;
+}
+
+.laundry-app .support-terms {
+  margin-top: 14px;
+  padding: 16px;
+}
+
+.laundry-app .support-terms h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.laundry-app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: 'Inter Variable', 'Inter', system-ui, sans-serif;
+}
+
+/* Back to the shop, beside the greeting. */
+.laundry-app .home__header .home__back {
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+
+.laundry-app .home__header .home__back + div {
+  flex: 1;
+  min-width: 0;
+}
