@@ -48,6 +48,7 @@ import OfferSections from "../components/home/OfferSections";
 import BestsellersSection from "../components/home/BestsellersSection";
 import CategoryShowcase from "../components/home/CategoryShowcase";
 import FestivalDealsSection from "../components/home/FestivalDealsSection";
+import LaundryHome from "../components/laundry/LaundryHome";
 
 const DEFAULT_CATEGORY_THEME = {
   gradient: "linear-gradient(to bottom, var(--primary), var(--brand-400))",
@@ -352,6 +353,11 @@ const Home = () => {
   };
 
   const fetchData = async ({ forceRefresh = false } = {}) => {
+    // Laundry mode has no product catalogue to load.
+    if (mode === COMMERCE_MODES.LAUNDRY) {
+      setIsLoading(false);
+      return;
+    }
     const cacheKey = getHomePageDataCacheKey(currentLocation, mode);
     if (!forceRefresh) {
       const cached = homePageDataCache.get(cacheKey);
@@ -567,9 +573,10 @@ const Home = () => {
   };
 
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
+  const isLaundryMode = mode === COMMERCE_MODES.LAUNDRY;
 
   return (
-    <div className={cn("min-h-screen bg-white", isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
+    <div className={cn("min-h-screen bg-white", isLaundryMode ? "pt-[64px] md:pt-[110px]" : isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
       <MainLocationHeader
         categories={displayCategories}
         activeCategory={activeCategory}
@@ -582,7 +589,7 @@ const Home = () => {
           const isAllCategory = !activeCategory || activeCategory._id === "all" || activeCategory.id === "all";
           const hasVideo = settings?.homeVideoBanner?.isVisible && settings.homeVideoBanner.videoUrl && isAllCategory;
           const hasBanners = heroConfig.banners?.items?.length > 0;
-          if (!hasVideo && !hasBanners) return null;
+          if (isLaundryMode || (!hasVideo && !hasBanners)) return null;
 
           const combinedItems = [];
           if (hasVideo) {
@@ -604,7 +611,9 @@ const Home = () => {
           );
         })()}
 
-        {mode === COMMERCE_MODES.QUICK ? (
+        {isLaundryMode ? (
+          <LaundryHome />
+        ) : mode === COMMERCE_MODES.QUICK ? (
           /* QUICK MODE: category grid (shown just below the hero banner), NO seller list, extra categories slider, or admin sections */
           <div className="pb-12 pt-2">
             {/* Shop by Category grid — Quick mode only; tapping a tile navigates to that category's sellers page */}
