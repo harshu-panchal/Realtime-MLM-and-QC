@@ -42,15 +42,6 @@ const DEFAULTS = {
             <h3>3. Earnings & Payouts</h3>
             <p>Payouts are calculated per completed order, distance travelled, and surge incentives. COD cash collected must be deposited according to platform guidelines.</p>`,
         },
-        driver: {
-            title: 'Driver Terms & Conditions',
-            content: `<h3>1. Laundry Pickup & Drop Partner Terms</h3>
-            <p>As a verified Driver, you handle scheduled laundry pickups from customers, safe transit to processing hubs, and timely doorstep delivery.</p>
-            <h3>2. Verification & Compliance</h3>
-            <p>All drivers must complete identity and vehicle verification (Aadhaar, PAN, Driving License, Vehicle RC, and selfie) and receive Admin approval before going online or accepting jobs.</p>
-            <h3>3. Trip Fees, COD & Conduct</h3>
-            <p>Drivers earn fixed per-trip fees settled by dispatch. Any Cash on Delivery (COD) collected must be deposited promptly according to platform guidelines.</p>`,
-        },
     },
     privacy: {
         customer: {
@@ -121,13 +112,6 @@ const DEFAULTS = {
 
             <h3>5. Your Rights & Safety</h3>
             <p>You have the right to view your payout history, update your vehicle info, and request data deletion upon termination of your delivery partnership through Rider Support.</p>`,
-        },
-        driver: {
-            title: 'Driver Privacy Policy',
-            content: `<h3>1. Information We Collect</h3>
-            <p>We collect your name, mobile number, residential address, vehicle details, Driving License, Aadhaar, PAN, selfie, and GPS coordinates during active duty for verification and pickup/drop coordination.</p>
-            <h3>2. Location & Safety</h3>
-            <p>Location updates are shared with dispatch only while you are online or completing assigned laundry pickups and deliveries.</p>`,
         },
     },
 };

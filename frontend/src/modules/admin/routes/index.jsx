@@ -60,13 +60,6 @@ const PendingDeliveryBoys = React.lazy(
   () => import("../pages/PendingDeliveryBoys"),
 );
 const DeliveryFunds = React.lazy(() => import("../pages/DeliveryFunds"));
-const DriverVerificationQueue = React.lazy(
-  () => import("../pages/DriverVerificationQueue"),
-);
-const ActiveDrivers = React.lazy(() => import("../pages/ActiveDrivers"));
-const LaundryBookingsAdmin = React.lazy(
-  () => import("../pages/LaundryBookingsAdmin"),
-);
 const AdminWallet = React.lazy(() => import("../pages/AdminWallet"));
 const WithdrawalRequests = React.lazy(
   () => import("../pages/WithdrawalRequests"),
@@ -181,16 +174,6 @@ const navItems = [
       { label: "Track Drivers", path: "/admin/tracking" },
       { label: "Send Money", path: "/admin/delivery-funds" },
       { label: "SOS Alerts", path: "/admin/sos-alerts" },
-    ],
-  },
-  {
-    label: "Laundry Drivers",
-    icon: UserCheck,
-    color: "indigo",
-    children: [
-      { label: "Driver Verification", path: "/admin/drivers/verification" },
-      { label: "Active Drivers", path: "/admin/drivers/active" },
-      { label: "Pickups & Drops", path: "/admin/drivers/bookings" },
     ],
   },
   { label: "Wallet", path: "/admin/wallet", icon: Wallet, color: "violet" },
@@ -317,12 +300,6 @@ const AdminRoutes = () => {
         <Route path="/tracking" element={<FleetTracking />} />
         <Route path="/delivery-funds" element={<DeliveryFunds />} />
         <Route path="/sos-alerts" element={<SOSAlerts />} />
-
-        {/* Laundry Drivers Routes */}
-        <Route path="/drivers" element={<Navigate to="/admin/drivers/verification" replace />} />
-        <Route path="/drivers/verification" element={<DriverVerificationQueue />} />
-        <Route path="/drivers/active" element={<ActiveDrivers />} />
-        <Route path="/drivers/bookings" element={<LaundryBookingsAdmin />} />
         <Route path="/wallet" element={<AdminWallet />} />
         <Route path="/mlm-pool" element={<MlmPoolManagement />} />
         <Route path="/pos-reports" element={<PosReports />} />

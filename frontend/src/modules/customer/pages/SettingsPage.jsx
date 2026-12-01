@@ -5,7 +5,7 @@ const SettingsPage = () => {
     return (
         <div className="min-h-screen bg-white pb-24 font-sans">
             {/* Header */}
-            <div className="bg-gradient-to-br from-primary to-[var(--mode-accent,#149d29)] px-5 pt-10 pb-20 relative z-10 rounded-b-[2.5rem] shadow-lg overflow-hidden">
+            <div className="bg-gradient-to-br from-primary to-[#149d29] px-5 pt-10 pb-20 relative z-10 rounded-b-[2.5rem] shadow-lg overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-16 -mt-32 pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-32 h-32 bg-black/5 rounded-full blur-2xl -ml-10 -mb-10 pointer-events-none" />
                 <h1 className="text-3xl font-black text-white tracking-tight relative z-10">Settings</h1>

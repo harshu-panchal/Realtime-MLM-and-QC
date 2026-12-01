@@ -1,10 +1,8 @@
 import customerRoute from "./customerAuth.js";
 import deliveryRoute from "./deliveryAuth.js";
-import driverRoute from "./driverRoutes.js";
 import adminRoute from "./adminAuth.js";
 import sellerRoute from "./sellerAuth.js";
 import categoryRoute from "./categoryRoutes.js";
-import laundryCategoryRoute from "./laundryCategoryRoutes.js";
 import productRoute from "./productRoutes.js";
 import cartRoute from "./cartRoutes.js";
 import wishlistRoute from "./wishlistRoutes.js";
@@ -45,18 +43,15 @@ const setupRoutes = (app) => {
 
     router.use("/customer", customerRoute);
     router.use("/delivery", deliveryRoute);
-    router.use("/driver", driverRoute);
     // categoryRoute is mounted twice on purpose:
     //   /admin/categories → admin category management (auth enforced inside the router)
     //   /categories       → public category browsing (read-only handlers)
     // Same router, two URL surfaces. Do not deduplicate without coordinated frontend changes.
     router.use("/admin/categories", categoryRoute);
-    router.use("/admin/laundry-categories", laundryCategoryRoute);
     router.use("/admin", adminRoute);
     router.use("/seller", sellerRoute);
     router.use("/settings", settingsRoute);
     router.use("/categories", categoryRoute);
-    router.use("/laundry-categories", laundryCategoryRoute);
     router.use("/products", productRoute);
     router.use("/cart", cartRoute);
     router.use("/wishlist", wishlistRoute);

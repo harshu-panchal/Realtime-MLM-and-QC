@@ -287,14 +287,14 @@ const WalletPage = () => {
                         
                         <button 
                             onClick={() => showToast("Add Money feature coming soon!", "info")}
-                            className="mt-5 h-9 px-5 rounded-full bg-gradient-to-r from-[var(--mode-accent,#2e7d32)] to-[var(--mode-accent-dark,#1b5e20)] hover:from-[var(--mode-accent,#2e7d32)]/95 hover:to-[var(--mode-accent-dark,#1b5e20)]/95 text-white font-black text-[11px] flex items-center gap-1.5 shadow-2xs hover:scale-105 active:scale-95 transition-all select-none"
+                            className="mt-5 h-9 px-5 rounded-full bg-gradient-to-r from-[#2e7d32] to-[#1b5e20] hover:from-[#2e7d32]/95 hover:to-[#1b5e20]/95 text-white font-black text-[11px] flex items-center gap-1.5 shadow-2xs hover:scale-105 active:scale-95 transition-all select-none"
                         >
                             <span>Add Money</span>
                             <ArrowRight size={13} strokeWidth={3} />
                         </button>
                         <button
                             onClick={() => setIsWithdrawOpen(true)}
-                            className="mt-2 h-9 px-5 rounded-full border-2 border-[var(--mode-accent,#2e7d32)] bg-white text-[var(--mode-accent,#2e7d32)] font-black text-[11px] flex items-center gap-1.5 hover:bg-emerald-50 active:scale-95 transition-all select-none"
+                            className="mt-2 h-9 px-5 rounded-full border-2 border-[#2e7d32] bg-white text-[#2e7d32] font-black text-[11px] flex items-center gap-1.5 hover:bg-emerald-50 active:scale-95 transition-all select-none"
                         >
                             <span>Withdraw</span>
                             <ArrowUpRight size={13} strokeWidth={3} />
@@ -593,7 +593,7 @@ const WalletPage = () => {
                         </div>
                         <div className="flex gap-2 pt-1">
                             <button type="button" onClick={() => setIsWithdrawOpen(false)} disabled={isSubmittingWd} className="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-black uppercase">Cancel</button>
-                            <button type="submit" disabled={isSubmittingWd} className="flex-1 py-3 rounded-2xl bg-[var(--mode-accent,#2e7d32)] text-white text-xs font-black uppercase disabled:opacity-60">{isSubmittingWd ? 'Please wait...' : 'Submit Request'}</button>
+                            <button type="submit" disabled={isSubmittingWd} className="flex-1 py-3 rounded-2xl bg-[#2e7d32] text-white text-xs font-black uppercase disabled:opacity-60">{isSubmittingWd ? 'Please wait...' : 'Submit Request'}</button>
                         </div>
                         <p className="text-[10px] text-slate-400 text-center">The amount is held from your wallet. If admin rejects the request, it comes back to your wallet.</p>
                     </form>

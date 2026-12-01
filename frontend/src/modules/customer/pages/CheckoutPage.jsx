@@ -1331,7 +1331,7 @@ const CheckoutPage = () => {
               </Button>
               <Button
                 onClick={handleSaveEditedAddress}
-                className="bg-primary hover:bg-[var(--mode-accent-dark,#0b721b)] text-white font-bold">
+                className="bg-primary hover:bg-[#0b721b] text-white font-bold">
                 Save changes
               </Button>
             </DialogFooter>

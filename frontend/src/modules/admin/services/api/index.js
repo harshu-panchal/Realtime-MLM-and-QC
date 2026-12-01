@@ -22,7 +22,6 @@ import { adminSupportApi } from './supportApi';
 import { adminDeliveryApi } from './deliveryApi';
 import { adminContentApi } from './contentApi';
 import { adminSOSApi } from './sosApi';
-import { adminDriverApi } from './driverApi';
 
 export {
     adminAuthApi,
@@ -35,7 +34,6 @@ export {
     adminDeliveryApi,
     adminContentApi,
     adminSOSApi,
-    adminDriverApi,
 };
 
 /**
@@ -53,7 +51,6 @@ export const adminApi = {
     ...adminDeliveryApi,
     ...adminContentApi,
     ...adminSOSApi,
-    ...adminDriverApi,
 };
 
 export default adminApi;

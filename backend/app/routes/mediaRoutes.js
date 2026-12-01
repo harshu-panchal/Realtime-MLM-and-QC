@@ -44,8 +44,6 @@ function resolveUploadedByModel(role) {
       return "Admin";
     case "delivery":
       return "Delivery";
-    case "driver":
-      return "Driver";
     default:
       return null;
   }

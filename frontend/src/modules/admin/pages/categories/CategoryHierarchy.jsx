@@ -19,7 +19,6 @@ import { toast } from "sonner";
 import {
   STOREFRONT_TYPE_OPTIONS,
   getStorefrontMeta,
-  formatLaundryPrice,
 } from "../../utils/categoryBusinessType";
 
 const CategoryHierarchy = () => {
@@ -170,11 +169,6 @@ const CategoryHierarchy = () => {
                     </span>
                   );
                 })()
-              )}
-              {item.businessType === "laundry" && formatLaundryPrice(item.price, item.pricingUnit) && (
-                <span className="text-[9px] px-1 py-0.5 rounded font-semibold bg-blue-50 text-blue-700">
-                  {formatLaundryPrice(item.price, item.pricingUnit)}
-                </span>
               )}
             </div>
           </div>

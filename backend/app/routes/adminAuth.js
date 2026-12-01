@@ -58,20 +58,6 @@ import {
     acknowledgeSOSAlert,
     resolveSOSAlert,
 } from "../controller/sosController.js";
-import {
-    getAdminDrivers,
-    getAdminDriverDetail,
-    approveAdminDriver,
-    rejectAdminDriver,
-    suspendAdminDriver,
-    reactivateAdminDriver,
-    deleteAdminDriver,
-    getAdminLaundryBookings,
-    createAdminLaundryBooking,
-    assignAdminLaundryBooking,
-    updateAdminLaundryBookingStatus,
-    settleAdminLaundryBooking,
-} from "../controller/admin/driverController.js";
 
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import {
@@ -259,26 +245,6 @@ router.delete(
 router.get("/active-fleet", verifyToken, allowRoles("admin"), getActiveFleet);
 // Delivery boys added by sellers (read-only, with seller details)
 router.get("/seller-delivery-boys", verifyToken, allowRoles("admin"), getSellerDeliveryBoysAdmin);
-
-// =======================
-// LAUNDRY DRIVERS & VERIFICATION
-// =======================
-router.get("/drivers", verifyToken, allowRoles("admin"), getAdminDrivers);
-router.get("/drivers/:id", verifyToken, allowRoles("admin"), getAdminDriverDetail);
-router.patch("/drivers/:id/approve", verifyToken, allowRoles("admin"), approveAdminDriver);
-router.patch("/drivers/:id/reject", verifyToken, allowRoles("admin"), rejectAdminDriver);
-router.patch("/drivers/:id/suspend", verifyToken, allowRoles("admin"), suspendAdminDriver);
-router.patch("/drivers/:id/reactivate", verifyToken, allowRoles("admin"), reactivateAdminDriver);
-router.delete("/drivers/:id", verifyToken, allowRoles("admin"), deleteAdminDriver);
-
-// =======================
-// LAUNDRY PICKUP & DROP BOOKINGS
-// =======================
-router.get("/laundry-bookings", verifyToken, allowRoles("admin"), getAdminLaundryBookings);
-router.post("/laundry-bookings", verifyToken, allowRoles("admin"), createAdminLaundryBooking);
-router.patch("/laundry-bookings/:id/assign", verifyToken, allowRoles("admin"), assignAdminLaundryBooking);
-router.patch("/laundry-bookings/:id/status", verifyToken, allowRoles("admin"), updateAdminLaundryBookingStatus);
-router.patch("/laundry-bookings/:id/settle", verifyToken, allowRoles("admin"), settleAdminLaundryBooking);
 router.get("/wallet-data", verifyToken, allowRoles("admin"), getAdminWalletData);
 
 // Delivery Payouts / Funds

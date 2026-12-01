@@ -22,9 +22,7 @@ import { CATEGORY_ICON_EMOJIS, getIconSvg } from "@shared/constants/categoryIcon
 import {
   STOREFRONT_TYPE_OPTIONS,
   getStorefrontMeta,
-  formatLaundryPrice,
 } from "../../utils/categoryBusinessType";
-import LaundryCategoryFields from "../../components/categories/LaundryCategoryFields";
 
 // Emojis for Header Categories
 
@@ -66,9 +64,6 @@ const HeaderCategories = () => {
     headerFontColor: "#111111",
     headerIconColor: "#111111",
     businessType: "quick_commerce",
-    price: "",
-    pricingUnit: "per_piece",
-    turnaroundTime: "",
   });
 
   const [imageFile, setImageFile] = useState(null);
@@ -152,9 +147,6 @@ const HeaderCategories = () => {
       data.append("type", "header");
       Object.keys(formData).forEach((key) => {
         if (key === "type") return;
-        if (["price", "pricingUnit", "turnaroundTime"].includes(key) && formData.businessType !== "laundry") {
-          return;
-        }
         if (key === "handlingFees") {
           data.append(key, formData[key] === "" ? "0" : String(formData[key]));
           return;
@@ -216,13 +208,10 @@ const HeaderCategories = () => {
       iconId: "",
       handlingFees: "",
       sortOrder: 0,
-      headerColor: defaultBusinessType === "laundry" ? "#0b4fe8" : "#FF1E1E",
+      headerColor: "#FF1E1E",
       headerFontColor: "#111111",
       headerIconColor: "#111111",
       businessType: defaultBusinessType,
-      price: "",
-      pricingUnit: "per_piece",
-      turnaroundTime: "",
     });
     setImageFile(null);
     setPreviewUrl(null);
@@ -245,9 +234,6 @@ const HeaderCategories = () => {
       headerFontColor: item.headerFontColor || "#FFFFFF",
       headerIconColor: item.headerIconColor || "#111111",
       businessType: item.businessType || "quick_commerce",
-      price: item.price ?? "",
-      pricingUnit: item.pricingUnit || "per_piece",
-      turnaroundTime: item.turnaroundTime || "",
     });
     setPreviewUrl(item.image || null);
     setIsAddModalOpen(true);
@@ -398,13 +384,7 @@ const HeaderCategories = () => {
                       </div>
                     </td>
                     <td className="py-3 px-4 font-medium text-gray-900">
-                      <div>{cat.name}</div>
-                      {cat.businessType === "laundry" && formatLaundryPrice(cat.price, cat.pricingUnit) && (
-                        <div className="text-xs font-semibold text-blue-600 mt-0.5">
-                          {formatLaundryPrice(cat.price, cat.pricingUnit)}
-                          {cat.turnaroundTime ? ` · ${cat.turnaroundTime}` : ""}
-                        </div>
-                      )}
+                      {cat.name}
                     </td>
                     <td className="py-3 px-4 text-gray-500">{cat.slug}</td>
                     <td className="py-3 px-4 text-gray-500 font-medium">
@@ -730,8 +710,6 @@ const HeaderCategories = () => {
                     ))}
                   </select>
                 </div>
-
-                <LaundryCategoryFields formData={formData} setFormData={setFormData} />
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">

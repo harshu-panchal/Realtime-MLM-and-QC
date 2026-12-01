@@ -3,6 +3,5 @@ export const UserRole = {
     SELLER: 'seller',
     ADMIN: 'admin',
     DELIVERY: 'delivery',
-    DRIVER: 'driver',
 };
 

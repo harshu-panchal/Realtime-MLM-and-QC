@@ -69,7 +69,7 @@ const OrdersPage = () => {
                         <p className="text-slate-500 text-sm mb-6 max-w-[260px]">
                             When you place an order, it will appear here so you can track it easily.
                         </p>
-                        <Link to="/" className="bg-primary hover:bg-[var(--mode-accent-dark,#0a6d19)] text-white px-7 py-2.5 rounded-full font-semibold text-sm shadow-sm transition-colors">
+                        <Link to="/" className="bg-primary hover:bg-[#0a6d19] text-white px-7 py-2.5 rounded-full font-semibold text-sm shadow-sm transition-colors">
                             Start Shopping
                         </Link>
                     </div>
@@ -113,7 +113,7 @@ const OrdersPage = () => {
                                     <div className="flex flex-col items-end gap-1 shrink-0 text-right">
                                         <span
                                             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${legacy === 'cancelled'
-                                                ? 'bg-[var(--mode-accent,#FF8200)]/10 text-[var(--mode-accent,#FF8200)] border-[var(--mode-accent,#FF8200)]/20'
+                                                ? 'bg-[#FF8200]/10 text-[#FF8200] border-[#FF8200]/20'
                                                 : 'bg-brand-50 text-brand-700 border-brand-100'
                                                 }`}
                                         >
@@ -121,7 +121,7 @@ const OrdersPage = () => {
                                                 <CheckCircle
                                                     size={9}
                                                     className={`${legacy === 'cancelled'
-                                                        ? 'text-[var(--mode-accent,#FF8200)]'
+                                                        ? 'text-[#FF8200]'
                                                         : 'text-brand-500'
                                                         }`}
                                                 />

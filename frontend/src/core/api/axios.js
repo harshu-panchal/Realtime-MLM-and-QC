@@ -9,7 +9,6 @@ const ROLE_STORAGE_KEYS = [
     STORAGE_KEYS.AUTH_SELLER,
     STORAGE_KEYS.AUTH_ADMIN,
     STORAGE_KEYS.AUTH_DELIVERY,
-    STORAGE_KEYS.AUTH_DRIVER,
     STORAGE_KEYS.AUTH_CUSTOMER,
 ];
 
@@ -17,7 +16,6 @@ const ROLE_TO_STORAGE_KEY = {
     [ROLES.SELLER]: STORAGE_KEYS.AUTH_SELLER,
     [ROLES.ADMIN]: STORAGE_KEYS.AUTH_ADMIN,
     [ROLES.DELIVERY]: STORAGE_KEYS.AUTH_DELIVERY,
-    [ROLES.DRIVER]: STORAGE_KEYS.AUTH_DRIVER,
     [ROLES.CUSTOMER]: STORAGE_KEYS.AUTH_CUSTOMER,
 };
 
@@ -29,7 +27,6 @@ function tokenForRequestUrl(url) {
     if (url.startsWith('/seller')) return getStoredAuthToken(STORAGE_KEYS.AUTH_SELLER);
     if (url.startsWith('/admin')) return getStoredAuthToken(STORAGE_KEYS.AUTH_ADMIN);
     if (url.startsWith('/delivery')) return getStoredAuthToken(STORAGE_KEYS.AUTH_DELIVERY);
-    if (url.startsWith('/driver')) return getStoredAuthToken(STORAGE_KEYS.AUTH_DRIVER);
     if (
         url.startsWith('/customer') ||
         url.startsWith('/cart') ||
@@ -77,8 +74,7 @@ axiosInstance.interceptors.request.use(
             !token &&
             activeRole !== ROLES.ADMIN &&
             activeRole !== ROLES.SELLER &&
-            activeRole !== ROLES.DELIVERY &&
-            activeRole !== ROLES.DRIVER
+            activeRole !== ROLES.DELIVERY
         ) {
             token = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
         }

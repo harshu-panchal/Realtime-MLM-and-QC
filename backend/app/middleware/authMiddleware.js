@@ -1,7 +1,6 @@
 import jwt from "jsonwebtoken";
 import handleResponse from "../utils/helper.js";
 import Seller from "../models/seller.js";
-import Driver from "../models/driver.js";
 
 function extractJwtFromHeaders(req) {
   const authHeader = String(req.headers.authorization || "").trim();
@@ -127,53 +126,5 @@ export const requireApprovedSeller = async (req, res, next) => {
     next();
   } catch (error) {
     return handleResponse(res, 500, "Unable to validate seller approval status");
-  }
-};
-
-/* ===============================
-   Ensure driver is verified & active before accessing job operations
-================================ */
-export const requireVerifiedDriver = async (req, res, next) => {
-  try {
-    if (req.user?.role !== "driver") {
-      return handleResponse(res, 403, "Driver access required");
-    }
-
-    const driver = await Driver.findById(req.user.id)
-      .select("verificationStatus isVerified isActive rejectionReason rejectedFields suspensionReason")
-      .lean();
-
-    if (!driver) {
-      return handleResponse(res, 401, "Driver account not found");
-    }
-
-    const verificationStatus = driver.verificationStatus || (driver.isVerified ? "approved" : "incomplete");
-    const isApproved =
-      verificationStatus === "approved" &&
-      driver.isVerified === true &&
-      driver.isActive === true;
-
-    if (!isApproved) {
-      let message = "Complete identity verification to accept pickup and drop jobs.";
-      if (verificationStatus === "pending") {
-        message = "Your driver verification is under admin review.";
-      } else if (verificationStatus === "rejected") {
-        message = `Verification rejected: ${driver.rejectionReason || "Please re-upload the flagged documents."}`;
-      } else if (verificationStatus === "suspended") {
-        message = `Driver account suspended: ${driver.suspensionReason || "Contact dispatch support."}`;
-      }
-
-      return handleResponse(res, 403, message, {
-        verificationStatus,
-        isVerified: driver.isVerified === true,
-        isActive: driver.isActive === true,
-        rejectionReason: driver.rejectionReason || "",
-        rejectedFields: driver.rejectedFields || [],
-      });
-    }
-
-    next();
-  } catch (error) {
-    return handleResponse(res, 500, "Unable to validate driver verification status");
   }
 };

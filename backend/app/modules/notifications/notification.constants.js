@@ -31,7 +31,6 @@ export const NOTIFICATION_ROLES = Object.freeze({
   CUSTOMER: "customer",
   SELLER: "seller",
   DELIVERY: "delivery",
-  DRIVER: "driver",
   ADMIN: "admin",
 });
 
@@ -39,7 +38,6 @@ export const ROLE_TO_USER_MODEL = Object.freeze({
   [NOTIFICATION_ROLES.CUSTOMER]: "User",
   [NOTIFICATION_ROLES.SELLER]: "Seller",
   [NOTIFICATION_ROLES.DELIVERY]: "Delivery",
-  [NOTIFICATION_ROLES.DRIVER]: "Driver",
   [NOTIFICATION_ROLES.ADMIN]: "Admin",
 });
 
@@ -47,7 +45,6 @@ export const ROLE_TO_RECIPIENT_MODEL = Object.freeze({
   [NOTIFICATION_ROLES.CUSTOMER]: "Customer",
   [NOTIFICATION_ROLES.SELLER]: "Seller",
   [NOTIFICATION_ROLES.DELIVERY]: "Delivery",
-  [NOTIFICATION_ROLES.DRIVER]: "Driver",
   [NOTIFICATION_ROLES.ADMIN]: "Admin",
 });
 
@@ -80,7 +77,6 @@ export function normalizeNotificationRole(role) {
   if (value === "customer") return NOTIFICATION_ROLES.CUSTOMER;
   if (value === "seller") return NOTIFICATION_ROLES.SELLER;
   if (value === "delivery") return NOTIFICATION_ROLES.DELIVERY;
-  if (value === "driver") return NOTIFICATION_ROLES.DRIVER;
   if (value === "admin") return NOTIFICATION_ROLES.ADMIN;
   return null;
 }
@@ -90,7 +86,6 @@ export function roleFromRecipientModel(recipientModel) {
   if (model === "user" || model === "customer") return NOTIFICATION_ROLES.CUSTOMER;
   if (model === "seller") return NOTIFICATION_ROLES.SELLER;
   if (model === "delivery") return NOTIFICATION_ROLES.DELIVERY;
-  if (model === "driver") return NOTIFICATION_ROLES.DRIVER;
   if (model === "admin") return NOTIFICATION_ROLES.ADMIN;
   return null;
 }

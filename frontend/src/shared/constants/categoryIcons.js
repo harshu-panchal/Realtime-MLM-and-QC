@@ -141,31 +141,6 @@ export const categoryIcons = [
     id: 'festival',
     name: 'Seasonal & Festival',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/></svg>`
-  },
-  {
-    id: 'laundry',
-    name: 'Laundry & Wash',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="2"/><line x1="3" y1="7" x2="21" y2="7"/><circle cx="12" cy="14" r="4"/><path d="M9.5 14a2.5 2.5 0 0 1 5 0"/></svg>`
-  },
-  {
-    id: 'dry-clean',
-    name: 'Dry Clean',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6a2 2 0 1 0-2-2c0 1.5 2 2 2 3.5V9"/><path d="M3 16l9-7 9 7a1 1 0 0 1-.6 1.8H3.6A1 1 0 0 1 3 16z"/></svg>`
-  },
-  {
-    id: 'ironing',
-    name: 'Steam Ironing',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18l-2-7H9a6 6 0 0 0-6 6v1z"/><path d="M8 10V7a2 2 0 0 1 2-2h6"/><path d="M7 20h10"/></svg>`
-  },
-  {
-    id: 'laundry-premium',
-    name: 'Premium Garment Care',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.8-4.2 4.1 1 5.8L12 16.2 6.7 19l1-5.8-4.2-4.1 5.9-.8z"/></svg>`
-  },
-  {
-    id: 'bedding',
-    name: 'Home Linen & Curtains',
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v11"/><path d="M21 7v11"/><path d="M3 13h18"/><path d="M5 9h6v4H5z"/></svg>`
   }
 ];
 
@@ -198,11 +173,6 @@ export const CATEGORY_ICON_EMOJIS = {
   cleaning: "🧹",
   stationery: "✏️",
   festival: "🎉",
-  laundry: "🧺",
-  "dry-clean": "🧥",
-  ironing: "♨️",
-  "laundry-premium": "✨",
-  bedding: "🛏️",
 };
 
 export const getIconById = (id) => {

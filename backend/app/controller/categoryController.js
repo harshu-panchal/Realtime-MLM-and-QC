@@ -7,24 +7,9 @@ import { uploadToCloudinary } from "../services/mediaService.js";
 import mongoose from "mongoose";
 import { invalidateCategoryName } from "../services/entityNameCache.js";
 import { buildSearchRegex } from "../utils/regex.js";
-import {
-  attachLaundryFields,
-  deleteLaundryCategoriesByCategoryIds,
-  parseLaundryFields,
-  syncLaundryCategoryForCategory,
-} from "../services/laundryCategoryService.js";
 
-const VALID_BUSINESS_TYPES = ["quick_commerce", "ecommerce", "laundry", "both"];
-
-function buildBusinessTypeFilter(businessType) {
-  if (businessType === "quick_commerce" || businessType === "ecommerce") {
-    return { $in: [businessType, "both"] };
-  }
-  if (businessType === "laundry") {
-    return "laundry";
-  }
-  return null;
-}
+// Records left over from the removed laundry feature are never listed.
+const HIDE_LAUNDRY = Object.freeze({ businessType: { $ne: "laundry" } });
 
 function normalizeUrl(value) {
   if (!value || typeof value !== "string") return "";
@@ -76,12 +61,11 @@ async function validateParentForType(type, parentId) {
 export const getCategories = async (req, res) => {
   try {
     const { flat, tree, type, businessType } = req.query;
-    const btFilter = buildBusinessTypeFilter(businessType);
 
     if (tree === "true") {
-      const headerQuery = { type: "header" };
-      if (btFilter) {
-        headerQuery.businessType = btFilter;
+      const headerQuery = { type: "header", ...HIDE_LAUNDRY };
+      if (businessType === "quick_commerce" || businessType === "ecommerce") {
+        headerQuery.businessType = { $in: [businessType, "both"] };
       }
 
       const cacheKey = categoryCacheKey({
@@ -94,7 +78,9 @@ export const getCategories = async (req, res) => {
         cacheKey,
         async () => {
           const selectFields = "name slug description status image iconId type parentId headerColor headerFontColor headerIconColor sortOrder businessType";
-          const childMatch = btFilter ? { businessType: btFilter } : {};
+          const childMatch = (businessType === "quick_commerce" || businessType === "ecommerce")
+            ? { businessType: { $in: [businessType, "both"] } }
+            : { ...HIDE_LAUNDRY };
 
           const rawCategories = await Category.find(headerQuery)
             .select(selectFields)
@@ -133,7 +119,6 @@ export const getCategories = async (req, res) => {
           };
 
           rawCategories.forEach(processCategory);
-          await attachLaundryFields(rawCategories);
           return rawCategories;
         },
         getTTL("categories"),
@@ -148,12 +133,12 @@ export const getCategories = async (req, res) => {
         defaultLimit: 25,
         maxLimit: 100,
       });
-      const query = {};
+      const query = { ...HIDE_LAUNDRY };
       if (type === "header" || type === "category" || type === "subcategory") {
         query.type = type;
       }
-      if (btFilter) {
-        query.businessType = btFilter;
+      if (businessType === "quick_commerce" || businessType === "ecommerce") {
+        query.businessType = { $in: [businessType, "both"] };
       }
       const search = (req.query.search || "").trim();
       const parentId = req.query.parentId || req.query.parentId; // Support both naming variants
@@ -190,7 +175,6 @@ export const getCategories = async (req, res) => {
         const idStr = String(cat._id || cat.id);
         cat.productCount = countMap[idStr] || 0;
       });
-      await attachLaundryFields(items);
 
       return handleResponse(res, 200, "Categories fetched successfully", {
         items,
@@ -201,12 +185,12 @@ export const getCategories = async (req, res) => {
       });
     }
 
-    const query = {};
+    const query = { ...HIDE_LAUNDRY };
     if (type === "header" || type === "category" || type === "subcategory") {
       query.type = type;
     }
-    if (btFilter) {
-      query.businessType = btFilter;
+    if (businessType === "quick_commerce" || businessType === "ecommerce") {
+      query.businessType = { $in: [businessType, "both"] };
     }
     const cacheKey = categoryCacheKey({
       tree: false,
@@ -231,7 +215,6 @@ export const getCategories = async (req, res) => {
           const idStr = String(cat._id || cat.id);
           cat.productCount = countMap[idStr] || 0;
         });
-        await attachLaundryFields(rawCategories);
 
         return rawCategories;
       },
@@ -305,30 +288,23 @@ export const createCategory = async (req, res) => {
     }
 
     if (categoryData.businessType) {
-      if (!VALID_BUSINESS_TYPES.includes(categoryData.businessType)) {
+      if (!["quick_commerce", "ecommerce", "both"].includes(categoryData.businessType)) {
         categoryData.businessType = "both";
       }
     }
 
     // Same name is allowed for a different business type (e.g. "Grocery" in Quick Commerce
     // and in E-commerce). Only a real duplicate is blocked: same name + same level + same
-    // parent + overlapping business type ("both" overlaps with quick_commerce & ecommerce,
-    // while "laundry" is strictly isolated).
-    const bt = categoryData.businessType || Category.schema?.path("businessType")?.defaultValue || "both";
+    // parent + overlapping business type ("both" overlaps with each).
+    const bt = categoryData.businessType || Category.schema.path("businessType")?.defaultValue || "both";
     const nameText = String(categoryData.name || "").trim();
     if (nameText) {
       const escaped = nameText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const btDuplicateFilter =
-        bt === "both"
-          ? { businessType: { $in: ["quick_commerce", "ecommerce", "both"] } }
-          : bt === "laundry"
-            ? { businessType: "laundry" }
-            : { businessType: { $in: [bt, "both"] } };
       const duplicate = await Category.findOne({
         type,
         parentId: categoryData.parentId || null,
         name: new RegExp(`^${escaped}$`, "i"),
-        ...btDuplicateFilter,
+        ...(bt === "both" ? {} : { businessType: { $in: [bt, "both"] } }),
       }).lean();
       if (duplicate) {
         return handleResponse(res, 400, `"${nameText}" already exists for this business type`);
@@ -338,13 +314,7 @@ export const createCategory = async (req, res) => {
     // URL slug must stay unique: if taken (by the same name in another business type),
     // add the business type to it, e.g. "grocery-ecommerce", then -2, -3 if needed.
     if (categoryData.slug && (await Category.exists({ slug: categoryData.slug }))) {
-      const suffixMap = {
-        ecommerce: "ecommerce",
-        quick_commerce: "quick-commerce",
-        laundry: "laundry",
-        both: "all",
-      };
-      const suffix = suffixMap[bt] || "all";
+      const suffix = bt === "ecommerce" ? "ecommerce" : bt === "quick_commerce" ? "quick-commerce" : "all";
       const base = `${categoryData.slug}-${suffix}`;
       let candidate = base;
       for (let i = 2; await Category.exists({ slug: candidate }); i += 1) {
@@ -354,27 +324,12 @@ export const createCategory = async (req, res) => {
     }
 
     const category = await Category.create(categoryData);
-    let responsePayload = category;
-    if (category?.businessType === "laundry") {
-      const laundryDoc = await syncLaundryCategoryForCategory(
-        category,
-        parseLaundryFields(req.body),
-      );
-      if (laundryDoc) {
-        const plain = typeof category.toObject === "function" ? category.toObject() : { ...category };
-        plain.price = laundryDoc.price ?? 0;
-        plain.pricingUnit = laundryDoc.pricingUnit || "per_piece";
-        plain.turnaroundTime = laundryDoc.turnaroundTime || "";
-        plain.laundryCategoryId = laundryDoc._id;
-        responsePayload = plain;
-      }
-    }
-
+    
     invalidate("cache:catalog:categories:*").catch(err => {
       console.warn("[Category] Cache invalidation failed:", err.message);
     });
 
-    return handleResponse(res, 201, "Category created successfully", responsePayload);
+    return handleResponse(res, 201, "Category created successfully", category);
   } catch (error) {
     if (error.code === 11000) return handleResponse(res, 400, "Duplicate record found; Slug must be unique");
     if (error?.name === "ValidationError" || error?.name === "CastError") return handleResponse(res, 400, error.message);
@@ -424,7 +379,7 @@ export const updateCategory = async (req, res) => {
         if (req.body.image && typeof req.body.image === 'object') delete categoryData.image;
     }
 
-    const existing = await Category.findById(id).select("type parentId businessType").lean();
+    const existing = await Category.findById(id).select("type parentId").lean();
     if (!existing) return handleResponse(res, 404, "Category not found");
 
     const hasParentId = Object.prototype.hasOwnProperty.call(categoryData, "parentId");
@@ -444,7 +399,7 @@ export const updateCategory = async (req, res) => {
     }
 
     if (Object.prototype.hasOwnProperty.call(categoryData, "businessType")) {
-      if (!VALID_BUSINESS_TYPES.includes(categoryData.businessType)) {
+      if (!["quick_commerce", "ecommerce", "both"].includes(categoryData.businessType)) {
         delete categoryData.businessType;
       }
     }
@@ -464,22 +419,6 @@ export const updateCategory = async (req, res) => {
 
     if (!updatedCategory) return handleResponse(res, 404, "Category not found");
 
-    let responsePayload = updatedCategory;
-    if (updatedCategory.businessType === "laundry" || existing.businessType === "laundry") {
-      const laundryDoc = await syncLaundryCategoryForCategory(
-        updatedCategory,
-        parseLaundryFields(req.body),
-      );
-      if (laundryDoc) {
-        const plain = typeof updatedCategory.toObject === "function" ? updatedCategory.toObject() : { ...updatedCategory };
-        plain.price = laundryDoc.price ?? 0;
-        plain.pricingUnit = laundryDoc.pricingUnit || "per_piece";
-        plain.turnaroundTime = laundryDoc.turnaroundTime || "";
-        plain.laundryCategoryId = laundryDoc._id;
-        responsePayload = plain;
-      }
-    }
-
     invalidate("cache:catalog:categories:*").catch(err => {
       console.warn("[Category] Cache invalidation failed:", err.message);
     });
@@ -487,7 +426,7 @@ export const updateCategory = async (req, res) => {
       console.warn("[Category] Name cache invalidation failed:", err.message);
     });
 
-    return handleResponse(res, 200, "Category updated successfully", responsePayload);
+    return handleResponse(res, 200, "Category updated successfully", updatedCategory);
   } catch (error) {
     if (error.code === 11000) return handleResponse(res, 400, "Slug already exists");
     if (error?.name === "ValidationError" || error?.name === "CastError") return handleResponse(res, 400, error.message);
@@ -501,26 +440,17 @@ export const updateCategory = async (req, res) => {
 export const deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
-    const deletedIds = [];
-    let hasLaundryCategory = false;
 
     const deleteWithChildren = async (parentId) => {
       const children = await Category.find({ parentId });
       for (const child of children) {
-        if (child?.businessType === "laundry") hasLaundryCategory = true;
         await deleteWithChildren(child._id);
       }
-      const deleted = await Category.findByIdAndDelete(parentId);
-      if (deleted?.businessType === "laundry") hasLaundryCategory = true;
-      deletedIds.push(parentId);
+      await Category.findByIdAndDelete(parentId);
     };
 
     await deleteWithChildren(id);
-
-    if (hasLaundryCategory && deletedIds.length > 0) {
-      await deleteLaundryCategoriesByCategoryIds(deletedIds);
-    }
-
+    
     invalidate("cache:catalog:categories:*").catch(err => {
       console.warn("[Category] Cache invalidation failed:", err.message);
     });

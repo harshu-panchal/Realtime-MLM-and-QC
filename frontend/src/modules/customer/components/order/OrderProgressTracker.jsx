@@ -54,7 +54,7 @@ const OrderProgressTracker = ({
               {index < steps.length - 1 && (
                 <div
                   className={`absolute left-[11px] top-6 bottom-[-24px] w-[2px] ${
-                    isLineActive ? "bg-[var(--mode-accent,#1e7145)]" : "bg-slate-200"
+                    isLineActive ? "bg-[#1e7145]" : "bg-slate-200"
                   }`}
                 />
               )}
@@ -62,7 +62,7 @@ const OrderProgressTracker = ({
               {/* Status Indicator */}
               <div className="relative z-10 flex h-[24px] w-[24px] shrink-0 items-center justify-center bg-white">
                 {isCompleted || isActive ? (
-                  <div className="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[var(--mode-accent,#1e7145)] text-white shadow-sm ring-2 ring-[var(--mode-accent,#1e7145)]/20">
+                  <div className="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#1e7145] text-white shadow-sm ring-2 ring-[#1e7145]/20">
                     <Check size={12} strokeWidth={4} />
                   </div>
                 ) : (
@@ -76,7 +76,7 @@ const OrderProgressTracker = ({
                 <span
                   className={`text-[14px] font-bold leading-none ${
                     isActive
-                      ? "text-[var(--mode-accent,#1e7145)]"
+                      ? "text-[#1e7145]"
                       : isCompleted
                       ? "text-slate-800"
                       : "text-slate-400"

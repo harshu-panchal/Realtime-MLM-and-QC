@@ -295,9 +295,6 @@ export function clearOnLogout({
         rawRemove(STORAGE_KEYS.DELIVERY_LAST_LOCATION, { storage: 'local' });
         rawRemove(STORAGE_KEYS.DELIVERY_HANDLED_INCOMING, { storage: 'session' });
     }
-    if (normalizedRole === 'driver' || clearLastLocation) {
-        rawRemove(STORAGE_KEYS.DRIVER_LAST_LOCATION, { storage: 'local' });
-    }
 
     if (clearLastLocation) {
         rawRemove(STORAGE_KEYS.LOCATION, { storage: 'local' });

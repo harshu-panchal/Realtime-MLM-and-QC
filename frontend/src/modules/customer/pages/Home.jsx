@@ -65,19 +65,6 @@ const CATEGORY_METADATA = {
       floatingElements: "sparkles",
     },
   },
-  Laundry: {
-    icon: "🧺",
-    theme: {
-      gradient: "linear-gradient(to bottom, #0b4fe8, #60a5fa)",
-      shadow: "shadow-blue-500/20",
-      accent: "text-blue-950",
-    },
-    banner: {
-      title: "LAUNDRY",
-      subtitle: "FRESH & CLEAN",
-      floatingElements: "sparkles",
-    },
-  },
   Grocery: {
     icon: "🛒",
     theme: {

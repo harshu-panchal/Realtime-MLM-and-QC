@@ -20,9 +20,7 @@ import { toast } from "sonner";
 import {
   STOREFRONT_TYPE_OPTIONS,
   getStorefrontMeta,
-  formatLaundryPrice,
 } from "../../utils/categoryBusinessType";
-import LaundryCategoryFields from "../../components/categories/LaundryCategoryFields";
 
 const makeSlug = (value) =>
   String(value || "")
@@ -58,9 +56,6 @@ const SubCategories = () => {
     type: "subcategory",
     parentId: "",
     businessType: "quick_commerce",
-    price: "",
-    pricingUnit: "per_piece",
-    turnaroundTime: "",
   });
 
   const [imageFile, setImageFile] = useState(null);
@@ -201,15 +196,6 @@ const SubCategories = () => {
       data.append("type", "subcategory");
       Object.keys(formData).forEach((key) => {
         if (key === "type") return;
-        if (["price", "pricingUnit", "turnaroundTime"].includes(key)) {
-          if (formData.businessType !== "laundry") return;
-          data.append(key, key === "price" && formData[key] === "" ? "0" : String(formData[key] ?? ""));
-          return;
-        }
-        if (key === "description" && formData.businessType === "laundry") {
-          data.append(key, String(formData[key] ?? ""));
-          return;
-        }
         const val = formData[key];
         if (val !== undefined && val !== null && val !== "") {
           data.append(key, val);
@@ -269,9 +255,6 @@ const SubCategories = () => {
       type: "subcategory",
       parentId: "",
       businessType: defaultBusinessType,
-      price: "",
-      pricingUnit: "per_piece",
-      turnaroundTime: "",
     });
     setImageFile(null);
     setPreviewUrl(null);
@@ -288,9 +271,6 @@ const SubCategories = () => {
       type: "subcategory",
       parentId: item.parentId?._id || item.parentId || "",
       businessType: item.businessType || "quick_commerce",
-      price: item.price ?? "",
-      pricingUnit: item.pricingUnit || "per_piece",
-      turnaroundTime: item.turnaroundTime || "",
     });
     const currentImage = item.image && typeof item.image === 'object' ? (item.image.url || item.image.secure_url) : (item.image || null);
     setPreviewUrl(currentImage);
@@ -506,13 +486,7 @@ const SubCategories = () => {
                         </div>
                       </td>
                       <td className="py-3 px-4 font-medium text-gray-900">
-                        <div>{cat.name}</div>
-                        {cat.businessType === "laundry" && formatLaundryPrice(cat.price, cat.pricingUnit) && (
-                          <div className="text-xs font-semibold text-blue-600 mt-0.5">
-                            {formatLaundryPrice(cat.price, cat.pricingUnit)}
-                            {cat.turnaroundTime ? ` · ${cat.turnaroundTime}` : ""}
-                          </div>
-                        )}
+                        {cat.name}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1">
@@ -713,8 +687,6 @@ const SubCategories = () => {
                     ))}
                   </select>
                 </div>
-
-                <LaundryCategoryFields formData={formData} setFormData={setFormData} />
               </div>
 
               <div className="p-4 sm:p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50 shrink-0">

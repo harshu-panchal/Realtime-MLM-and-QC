@@ -1222,7 +1222,7 @@ const ProductDetailSheet = () => {
                                 >
                                     <ShoppingCart size={22} className="text-slate-800" />
                                     {cartCount > 0 && (
-                                        <div className="absolute -top-1.5 -right-1.5 bg-[var(--mode-accent,#FF8200)] text-white text-[11px] font-black w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center shadow-md animate-in zoom-in duration-200">
+                                        <div className="absolute -top-1.5 -right-1.5 bg-[#FF8200] text-white text-[11px] font-black w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center shadow-md animate-in zoom-in duration-200">
                                             {cartCount}
                                         </div>
                                     )}
@@ -1230,7 +1230,7 @@ const ProductDetailSheet = () => {
 
                                 {/* Right Side: Add to Cart / Quantity Pill Button */}
                                 {quantity > 0 ? (
-                                    <div className="flex-1 bg-[var(--mode-accent,#FF8200)] text-white h-14 rounded-[20px] flex items-center justify-between px-2 shadow-xl shadow-brand-100 border border-white/20">
+                                    <div className="flex-1 bg-[#FF8200] text-white h-14 rounded-[20px] flex items-center justify-between px-2 shadow-xl shadow-brand-100 border border-white/20">
                                         <motion.button
                                             whileTap={{ scale: 0.8 }}
                                             onClick={handleDecrement}
@@ -1265,7 +1265,7 @@ const ProductDetailSheet = () => {
                                         whileHover={{ scale: 1.01 }}
                                         whileTap={{ scale: 0.97 }}
                                         onClick={handleAddToCart}
-                                        className="flex-1 bg-[var(--mode-accent,#FF8200)] text-white h-14 rounded-[20px] font-bold text-sm flex items-center justify-between px-6 shadow-xl shadow-brand-100 transition-all border border-white/20"
+                                        className="flex-1 bg-[#FF8200] text-white h-14 rounded-[20px] font-bold text-sm flex items-center justify-between px-6 shadow-xl shadow-brand-100 transition-all border border-white/20"
                                     >
                                         <span className="uppercase tracking-wider font-extrabold text-[13px]">Add to Cart</span>
                                         <span className="text-sm font-black">₹{selectedVariant?.salePrice || selectedVariant?.price || selectedProduct.price}</span>

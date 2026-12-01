@@ -24,9 +24,6 @@ const ProtectedRoute = ({ children }) => {
         if (location.pathname.startsWith('/delivery')) {
             return <Navigate to="/delivery/auth" state={{ from: location }} replace />;
         }
-        if (location.pathname.startsWith('/driver')) {
-            return <Navigate to="/driver/auth" state={{ from: location }} replace />;
-        }
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
