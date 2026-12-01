@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import Header from './Header';
 import Footer from './Footer';
 import BottomNav from './BottomNav';
-import LaundryBottomNav from '../laundry/LaundryBottomNav';
 import { useCommerceMode } from '../../context/CommerceModeContext';
 import MiniCart from '../shared/MiniCart';
 import ProductDetailSheet from '../shared/ProductDetailSheet';
@@ -22,7 +21,6 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
     const { isOpen: isProductDetailOpen } = useProductDetail();
     const { user, token } = useAuth();
     const { isLaundry } = useCommerceMode();
-    const NavBar = isLaundry ? LaundryBottomNav : BottomNav;
 
     // Listen for Return OTPs (Real-time Alert for Customer)
     useEffect(() => {
@@ -144,18 +142,18 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
             {finalShowBottomNavMobile && (
                 <div 
                     className="md:hidden w-full shrink-0" 
-                    style={{ height: `calc(${isLaundry ? "5.5rem" : "3.25rem"} + var(--app-safe-bottom, 0px))` }}
+                    style={{ height: "calc(3.25rem + var(--app-safe-bottom, 0px))" }}
                     aria-hidden="true" 
                 />
             )}
 
             {/* Bottom Nav logic */}
             <div className="md:hidden">
-                {finalShowBottomNavMobile && <NavBar />}
+                {finalShowBottomNavMobile && <BottomNav />}
             </div>
             {/* Desktop Bottom Nav doesn't exist usually, but just in case of future changes */}
             <div className="hidden md:block">
-                {showBottomNav && <NavBar />}
+                {showBottomNav && <BottomNav />}
             </div>
         </div>
     );
