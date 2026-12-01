@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { categoryIcons } from '../constants/categoryIcons';
+import { categoryIcons, CATEGORY_ICON_EMOJIS } from '../constants/categoryIcons';
 import { Search, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -30,37 +30,7 @@ import LuggageIcon from '@mui/icons-material/Luggage';
 const IconSelector = ({ selectedIcon, onSelect, onClose }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Map our internal icon ids to MUI icon components
-  const iconComponents = {
-    electronics: "📱",
-    fashion: "👕",
-    home: "🏠",
-    food: "🍔",
-    sports: "⚽",
-    books: "📚",
-    beauty: "💄",
-    toys: "🧸",
-    automotive: "🚗",
-    pets: "🐾",
-    health: "💊",
-    garden: "🌱",
-    office: "💼",
-    music: "🎵",
-    jewelry: "💎",
-    baby: "🍼",
-    tools: "🔧",
-    luggage: "🧳",
-    art: "🎨",
-    grocery: "🛒",
-    beverages: "🥤",
-    dairy: "🥛",
-    bakery: "🥐",
-    snacks: "🍿",
-    meat: "🥩",
-    cleaning: "🧹",
-    stationery: "✏️",
-    festival: "🎉",
-  };
+  const iconComponents = CATEGORY_ICON_EMOJIS;
 
   const filteredIcons = categoryIcons.filter(icon =>
     icon.name.toLowerCase().includes(searchTerm.toLowerCase())

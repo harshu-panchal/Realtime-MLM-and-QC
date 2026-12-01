@@ -94,12 +94,12 @@ const categorySchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    // Which storefront(s) this node appears under: the Quick tab, the
-    // ShopAll tab, or both. Applies to header/category/subcategory nodes
-    // alike, independent of the `type` tier field above.
+    // Which storefront(s) this node appears under: Quick tab, ShopAll tab,
+    // both (Quick + ShopAll), or Laundry services. Applies to header/category/
+    // subcategory nodes alike, independent of the `type` tier field above.
     businessType: {
       type: String,
-      enum: ["quick_commerce", "ecommerce", "both"],
+      enum: ["quick_commerce", "ecommerce", "laundry", "both"],
       default: "both",
     },
   },

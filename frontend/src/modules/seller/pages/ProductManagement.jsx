@@ -112,7 +112,7 @@ const ProductManagement = () => {
   const sellerHeaderId = authUser?.headerCategory?._id || authUser?.headerCategory || null;
   const categories = sellerHeaderId
     ? dbCategories.filter((h) => String(h._id || h.id) === String(sellerHeaderId))
-    : dbCategories;
+    : dbCategories.filter((h) => h.businessType !== "laundry");
 
   const [searchTerm, setSearchTerm] = useState(qFromUrl);
 

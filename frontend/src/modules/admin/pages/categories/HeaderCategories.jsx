@@ -18,7 +18,13 @@ import { adminApi } from "../../services/adminApi";
 import { toast } from "sonner";
 import IconSelector from "@shared/components/IconSelector";
 import Pagination from "@shared/components/ui/Pagination";
-import { getIconSvg } from "@shared/constants/categoryIcons";
+import { CATEGORY_ICON_EMOJIS, getIconSvg } from "@shared/constants/categoryIcons";
+import {
+  STOREFRONT_TYPE_OPTIONS,
+  getStorefrontMeta,
+  formatLaundryPrice,
+} from "../../utils/categoryBusinessType";
+import LaundryCategoryFields from "../../components/categories/LaundryCategoryFields";
 
 // Emojis for Header Categories
 
@@ -37,6 +43,7 @@ const HeaderCategories = () => {
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [filterBusinessType, setFilterBusinessType] = useState("all");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isIconSelectorOpen, setIsIconSelectorOpen] = useState(false);
@@ -59,53 +66,28 @@ const HeaderCategories = () => {
     headerFontColor: "#111111",
     headerIconColor: "#111111",
     businessType: "quick_commerce",
+    price: "",
+    pricingUnit: "per_piece",
+    turnaroundTime: "",
   });
 
   const [imageFile, setImageFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const fileInputRef = useRef(null);
 
-  const iconComponents = {
-    electronics: "📱",
-    fashion: "👕",
-    home: "🏠",
-    food: "🍔",
-    sports: "⚽",
-    books: "📚",
-    beauty: "💄",
-    toys: "🧸",
-    automotive: "🚗",
-    pets: "🐾",
-    health: "💊",
-    garden: "🌱",
-    office: "💼",
-    music: "🎵",
-    jewelry: "💎",
-    baby: "🍼",
-    tools: "🔧",
-    luggage: "🧳",
-    art: "🎨",
-    grocery: "🛒",
-    beverages: "🥤",
-    dairy: "🥛",
-    bakery: "🥐",
-    snacks: "🍿",
-    meat: "🥩",
-    cleaning: "🧹",
-    stationery: "✏️",
-    festival: "🎉",
-  };
+  const iconComponents = CATEGORY_ICON_EMOJIS;
 
   useEffect(() => {
     const timer = setTimeout(() => fetchCategories(1), 400);
     return () => clearTimeout(timer);
-  }, [searchTerm, pageSize]);
+  }, [searchTerm, filterBusinessType, pageSize]);
 
   const fetchCategories = async (requestedPage = 1) => {
     setIsLoading(true);
     try {
       const params = { type: "header", page: requestedPage, limit: pageSize };
       if (searchTerm) params.search = searchTerm;
+      if (filterBusinessType !== "all") params.businessType = filterBusinessType;
       const res = await adminApi.getCategories(params);
       if (res.data.success) {
         const payload = res.data.result || {};
@@ -170,11 +152,16 @@ const HeaderCategories = () => {
       data.append("type", "header");
       Object.keys(formData).forEach((key) => {
         if (key === "type") return;
+        if (["price", "pricingUnit", "turnaroundTime"].includes(key) && formData.businessType !== "laundry") {
+          return;
+        }
         if (key === "handlingFees") {
           data.append(key, formData[key] === "" ? "0" : String(formData[key]));
           return;
         }
-        data.append(key, formData[key]);
+        if (formData[key] !== null && formData[key] !== undefined) {
+          data.append(key, formData[key]);
+        }
       });
 
       if (imageFile) {
@@ -217,6 +204,8 @@ const HeaderCategories = () => {
 
   const openAddModal = () => {
     setEditingItem(null);
+    const defaultBusinessType =
+      filterBusinessType !== "all" ? filterBusinessType : "quick_commerce";
     setFormData({
       name: "",
       slug: "",
@@ -227,10 +216,13 @@ const HeaderCategories = () => {
       iconId: "",
       handlingFees: "",
       sortOrder: 0,
-      headerColor: "#FF1E1E",
+      headerColor: defaultBusinessType === "laundry" ? "#0b4fe8" : "#FF1E1E",
       headerFontColor: "#111111",
       headerIconColor: "#111111",
-      businessType: "quick_commerce",
+      businessType: defaultBusinessType,
+      price: "",
+      pricingUnit: "per_piece",
+      turnaroundTime: "",
     });
     setImageFile(null);
     setPreviewUrl(null);
@@ -253,6 +245,9 @@ const HeaderCategories = () => {
       headerFontColor: item.headerFontColor || "#FFFFFF",
       headerIconColor: item.headerIconColor || "#111111",
       businessType: item.businessType || "quick_commerce",
+      price: item.price ?? "",
+      pricingUnit: item.pricingUnit || "per_piece",
+      turnaroundTime: item.turnaroundTime || "",
     });
     setPreviewUrl(item.image || null);
     setIsAddModalOpen(true);
@@ -276,7 +271,7 @@ const HeaderCategories = () => {
       </div>
 
       <Card className="border-none shadow-sm">
-        <div className="p-4 border-b border-gray-100 flex gap-4 items-center">
+        <div className="p-4 border-b border-gray-100 flex gap-4 items-center flex-wrap">
           {selectedItems.length > 0 && (
             <button
               onClick={handleBulkDelete}
@@ -285,7 +280,7 @@ const HeaderCategories = () => {
               Delete ({selectedItems.length})
             </button>
           )}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
             <input
               type="text"
@@ -294,6 +289,19 @@ const HeaderCategories = () => {
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
             />
+          </div>
+          <div className="min-w-[180px]">
+            <select
+              value={filterBusinessType}
+              onChange={(e) => setFilterBusinessType(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
+              <option value="all">All Storefronts</option>
+              {STOREFRONT_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -390,7 +398,13 @@ const HeaderCategories = () => {
                       </div>
                     </td>
                     <td className="py-3 px-4 font-medium text-gray-900">
-                      {cat.name}
+                      <div>{cat.name}</div>
+                      {cat.businessType === "laundry" && formatLaundryPrice(cat.price, cat.pricingUnit) && (
+                        <div className="text-xs font-semibold text-blue-600 mt-0.5">
+                          {formatLaundryPrice(cat.price, cat.pricingUnit)}
+                          {cat.turnaroundTime ? ` · ${cat.turnaroundTime}` : ""}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-gray-500">{cat.slug}</td>
                     <td className="py-3 px-4 text-gray-500 font-medium">
@@ -400,20 +414,14 @@ const HeaderCategories = () => {
                       {cat.sortOrder || 0}
                     </td>
                     <td className="py-3 px-4">
-                      <span className={cn(
-                        "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize",
-                        cat.businessType === "ecommerce"
-                          ? "bg-purple-50 text-purple-700 border border-purple-200"
-                          : cat.businessType === "quick_commerce"
-                          ? "bg-amber-50 text-amber-700 border border-amber-200"
-                          : "bg-blue-50 text-blue-700 border border-blue-200"
-                      )}>
-                        {cat.businessType === "ecommerce"
-                          ? "E-Commerce"
-                          : cat.businessType === "quick_commerce"
-                          ? "Quick Commerce"
-                          : "Both"}
-                      </span>
+                      {(() => {
+                        const btMeta = getStorefrontMeta(cat.businessType);
+                        return (
+                          <span className={cn("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize", btMeta.badgeClass)}>
+                            {btMeta.label}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="py-3 px-4">
                       <Badge
@@ -715,10 +723,15 @@ const HeaderCategories = () => {
                       setFormData({ ...formData, businessType: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
-                    <option value="quick_commerce">Quick Commerce</option>
-                    <option value="ecommerce">E-commerce</option>
+                    {STOREFRONT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
+
+                <LaundryCategoryFields formData={formData} setFormData={setFormData} />
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-gray-700">

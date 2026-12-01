@@ -145,7 +145,7 @@ const AddProduct = () => {
   const sellerHeaderId = authUser?.headerCategory?._id || authUser?.headerCategory || null;
   const categories = sellerHeaderId
     ? dbCategories.filter((h) => String(h._id || h.id) === String(sellerHeaderId))
-    : dbCategories;
+    : dbCategories.filter((h) => h.businessType !== "laundry");
 
   const handleSave = async () => {
     // Validate required fields

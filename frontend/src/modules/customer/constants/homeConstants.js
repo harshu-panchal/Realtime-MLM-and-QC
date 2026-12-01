@@ -19,42 +19,15 @@ import LuggageIcon from "@mui/icons-material/Luggage";
 import ColorLensIcon from "@mui/icons-material/ColorLens";
 import LocalGroceryStoreIcon from "@mui/icons-material/LocalGroceryStore";
 
+import { CATEGORY_ICON_EMOJIS } from "@shared/constants/categoryIcons";
+
 export const MARQUEE_MESSAGES = [
   "24/7 Delivery",
   "Minimum Order ₹99",
   "Save Big on Essentials!",
 ];
 
-export const ICON_COMPONENTS = {
-  electronics: "📱",
-  fashion: "👕",
-  home: "🏠",
-  food: "🍔",
-  sports: "⚽",
-  books: "📚",
-  beauty: "💄",
-  toys: "🧸",
-  automotive: "🚗",
-  pets: "🐾",
-  health: "💊",
-  garden: "🌱",
-  office: "💼",
-  music: "🎵",
-  jewelry: "💎",
-  baby: "🍼",
-  tools: "🔧",
-  luggage: "🧳",
-  art: "🎨",
-  grocery: "🛒",
-  beverages: "🥤",
-  dairy: "🥛",
-  bakery: "🥐",
-  snacks: "🍿",
-  meat: "🥩",
-  cleaning: "🧹",
-  stationery: "✏️",
-  festival: "🎉",
-};
+export const ICON_COMPONENTS = CATEGORY_ICON_EMOJIS;
 
 export const QUICK_CATEGORY_PALETTES = [
   {

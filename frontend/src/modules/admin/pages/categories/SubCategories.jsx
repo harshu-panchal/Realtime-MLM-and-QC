@@ -17,6 +17,12 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { adminApi } from "../../services/adminApi";
 import { toast } from "sonner";
+import {
+  STOREFRONT_TYPE_OPTIONS,
+  getStorefrontMeta,
+  formatLaundryPrice,
+} from "../../utils/categoryBusinessType";
+import LaundryCategoryFields from "../../components/categories/LaundryCategoryFields";
 
 const makeSlug = (value) =>
   String(value || "")
@@ -52,6 +58,9 @@ const SubCategories = () => {
     type: "subcategory",
     parentId: "",
     businessType: "quick_commerce",
+    price: "",
+    pricingUnit: "per_piece",
+    turnaroundTime: "",
   });
 
   const [imageFile, setImageFile] = useState(null);
@@ -162,10 +171,11 @@ const SubCategories = () => {
           (h) => (h._id || h.id) === headerId,
         );
         const headerName = header ? header.name : "Unknown";
+        const btLabel = getStorefrontMeta(c.businessType || header?.businessType).shortLabel;
 
         return {
           id: c._id || c.id,
-          label: `${headerName} > ${c.name}`,
+          label: `${headerName} > ${c.name} (${btLabel})`,
         };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
@@ -190,8 +200,18 @@ const SubCategories = () => {
       const data = new FormData();
       data.append("type", "subcategory");
       Object.keys(formData).forEach((key) => {
+        if (key === "type") return;
+        if (["price", "pricingUnit", "turnaroundTime"].includes(key)) {
+          if (formData.businessType !== "laundry") return;
+          data.append(key, key === "price" && formData[key] === "" ? "0" : String(formData[key] ?? ""));
+          return;
+        }
+        if (key === "description" && formData.businessType === "laundry") {
+          data.append(key, String(formData[key] ?? ""));
+          return;
+        }
         const val = formData[key];
-        if (key !== "type" && val !== undefined && val !== null && val !== "") {
+        if (val !== undefined && val !== null && val !== "") {
           data.append(key, val);
         }
       });
@@ -239,6 +259,8 @@ const SubCategories = () => {
 
   const openAddModal = () => {
     setEditingItem(null);
+    const defaultBusinessType =
+      filterBusinessType !== "all" ? filterBusinessType : "quick_commerce";
     setFormData({
       name: "",
       slug: "",
@@ -246,7 +268,10 @@ const SubCategories = () => {
       status: "active",
       type: "subcategory",
       parentId: "",
-      businessType: "quick_commerce",
+      businessType: defaultBusinessType,
+      price: "",
+      pricingUnit: "per_piece",
+      turnaroundTime: "",
     });
     setImageFile(null);
     setPreviewUrl(null);
@@ -263,6 +288,9 @@ const SubCategories = () => {
       type: "subcategory",
       parentId: item.parentId?._id || item.parentId || "",
       businessType: item.businessType || "quick_commerce",
+      price: item.price ?? "",
+      pricingUnit: item.pricingUnit || "per_piece",
+      turnaroundTime: item.turnaroundTime || "",
     });
     const currentImage = item.image && typeof item.image === 'object' ? (item.image.url || item.image.secure_url) : (item.image || null);
     setPreviewUrl(currentImage);
@@ -375,8 +403,11 @@ const SubCategories = () => {
               onChange={(e) => setFilterBusinessType(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
               <option value="all">All Storefronts</option>
-              <option value="quick_commerce">Quick Commerce</option>
-              <option value="ecommerce">E-commerce</option>
+              {STOREFRONT_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
           <div className="flex items-center gap-2 min-w-[180px]">
@@ -475,7 +506,13 @@ const SubCategories = () => {
                         </div>
                       </td>
                       <td className="py-3 px-4 font-medium text-gray-900">
-                        {cat.name}
+                        <div>{cat.name}</div>
+                        {cat.businessType === "laundry" && formatLaundryPrice(cat.price, cat.pricingUnit) && (
+                          <div className="text-xs font-semibold text-blue-600 mt-0.5">
+                            {formatLaundryPrice(cat.price, cat.pricingUnit)}
+                            {cat.turnaroundTime ? ` · ${cat.turnaroundTime}` : ""}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1">
@@ -490,20 +527,14 @@ const SubCategories = () => {
                       </td>
                       <td className="py-3 px-4 text-gray-500">{cat.slug}</td>
                       <td className="py-3 px-4">
-                        <span className={cn(
-                          "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize",
-                          cat.businessType === "ecommerce"
-                            ? "bg-purple-50 text-purple-700 border border-purple-200"
-                            : cat.businessType === "quick_commerce"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : "bg-blue-50 text-blue-700 border border-blue-200"
-                        )}>
-                          {cat.businessType === "ecommerce"
-                            ? "E-Commerce"
-                            : cat.businessType === "quick_commerce"
-                              ? "Quick Commerce"
-                              : "Both"}
-                        </span>
+                        {(() => {
+                          const btMeta = getStorefrontMeta(cat.businessType);
+                          return (
+                            <span className={cn("inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize", btMeta.badgeClass)}>
+                              {btMeta.label}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4">
                         <Badge
@@ -675,10 +706,15 @@ const SubCategories = () => {
                       setFormData({ ...formData, businessType: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500">
-                    <option value="quick_commerce">Quick Commerce</option>
-                    <option value="ecommerce">E-commerce</option>
+                    {STOREFRONT_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
+
+                <LaundryCategoryFields formData={formData} setFormData={setFormData} />
               </div>
 
               <div className="p-4 sm:p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50 shrink-0">

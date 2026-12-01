@@ -16,11 +16,17 @@ import { adminApi } from "../../services/adminApi";
 import Card from "@shared/components/ui/Card";
 import Badge from "@shared/components/ui/Badge";
 import { toast } from "sonner";
+import {
+  STOREFRONT_TYPE_OPTIONS,
+  getStorefrontMeta,
+  formatLaundryPrice,
+} from "../../utils/categoryBusinessType";
 
 const CategoryHierarchy = () => {
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [filterBusinessType, setFilterBusinessType] = useState("all");
 
   // Selection State for Miller Columns
   const [selectedHeader, setSelectedHeader] = useState(null);
@@ -64,17 +70,19 @@ const CategoryHierarchy = () => {
 
   // Filter Logic
   const filteredHeaders = useMemo(() => {
-    if (!searchTerm) return categories.filter((c) => c.type === "header");
-
-    // If searching, we want to show path to matches
-    // But for Miller columns, simple filtering of top level might be confusing
-    // So we'll just filter the current list being viewed
-    return categories.filter(
-      (c) =>
-        c.type === "header" &&
-        c.name.toLowerCase().includes(searchTerm.toLowerCase()),
-    );
-  }, [categories, searchTerm]);
+    return categories.filter((c) => {
+      if (c.type !== "header") return false;
+      const matchesSearch =
+        !searchTerm ||
+        c.name.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesBusinessType =
+        filterBusinessType === "all" ||
+        c.businessType === filterBusinessType ||
+        ((filterBusinessType === "quick_commerce" || filterBusinessType === "ecommerce") &&
+          c.businessType === "both");
+      return matchesSearch && matchesBusinessType;
+    });
+  }, [categories, searchTerm, filterBusinessType]);
 
   const activeLevel2 = useMemo(() => {
     if (!selectedHeader) return [];
@@ -149,19 +157,23 @@ const CategoryHierarchy = () => {
           </div>
           <div className="flex flex-col overflow-hidden">
             <span className="font-semibold text-sm truncate">{item.name}</span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[10px] uppercase tracking-wider opacity-60 truncate">
                 {item.slug}
               </span>
               {item.businessType && (
-                <span className={`text-[9px] px-1 py-0.5 rounded font-medium ${
-                  item.businessType === "ecommerce"
-                    ? "bg-purple-100 text-purple-700"
-                    : item.businessType === "quick_commerce"
-                    ? "bg-amber-100 text-amber-700"
-                    : "bg-blue-100 text-blue-700"
-                }`}>
-                  {item.businessType === "ecommerce" ? "E-Com" : item.businessType === "quick_commerce" ? "Quick" : "Both"}
+                (() => {
+                  const btMeta = getStorefrontMeta(item.businessType);
+                  return (
+                    <span className={`text-[9px] px-1 py-0.5 rounded font-medium ${btMeta.pillClass}`}>
+                      {btMeta.shortLabel}
+                    </span>
+                  );
+                })()
+              )}
+              {item.businessType === "laundry" && formatLaundryPrice(item.price, item.pricingUnit) && (
+                <span className="text-[9px] px-1 py-0.5 rounded font-semibold bg-blue-50 text-blue-700">
+                  {formatLaundryPrice(item.price, item.pricingUnit)}
                 </span>
               )}
             </div>
@@ -191,7 +203,23 @@ const CategoryHierarchy = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 flex-wrap">
+          <select
+            value={filterBusinessType}
+            onChange={(e) => {
+              setFilterBusinessType(e.target.value);
+              setSelectedHeader(null);
+              setSelectedLevel2(null);
+            }}
+            className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+          >
+            <option value="all">All Storefronts</option>
+            {STOREFRONT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
           <div className="flex items-center gap-4 text-sm text-gray-500 bg-gray-50 px-4 py-2 rounded-xl">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-brand-500"></span>

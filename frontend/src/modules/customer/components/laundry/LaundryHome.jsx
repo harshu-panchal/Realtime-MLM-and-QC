@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Tag, ChevronRight } from "lucide-react";
 import LocalLaundryServiceOutlinedIcon from "@mui/icons-material/LocalLaundryServiceOutlined";
@@ -9,12 +9,14 @@ import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { cn } from "@/lib/utils";
+import { customerApi } from "../../services/customerApi";
+import { formatLaundryPrice } from "@shared/constants/laundryPricing";
 import LaundryBasket from "./LaundryBasket";
+import LaundryPriceSheet, { LaundryCategoryIcon } from "./LaundryPriceSheet";
 import { shareApp } from "./shareApp";
 
-// The laundry backend (services, pricing, orders, coupons) does not exist yet,
-// so the content below is static. Replace it with API data when it is built.
-const SERVICES = [
+// Fallback services used only until admin adds Laundry categories.
+const FALLBACK_SERVICES = [
   { id: "wash", name: "Wash", Icon: LocalLaundryServiceOutlinedIcon },
   { id: "dry-clean", name: "Dry clean", Icon: DryCleaningOutlinedIcon },
   { id: "ironing", name: "Ironing", Icon: IronOutlinedIcon },
@@ -104,13 +106,64 @@ const PromoCarousel = () => {
 
 const LaundryHome = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, refreshUser } = useAuth();
   const { settings } = useSettings();
+  const [laundryCategories, setLaundryCategories] = useState([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const preselectedCategoryId = location.state?.selectedLaundryCategoryId;
+  const [isPriceSheetOpen, setIsPriceSheetOpen] = useState(() =>
+    Boolean(preselectedCategoryId),
+  );
+  const [selectedCategoryId, setSelectedCategoryId] = useState(() =>
+    preselectedCategoryId ? String(preselectedCategoryId) : "all",
+  );
 
   // Keep wallet balance and earnings current.
   useEffect(() => {
     refreshUser();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    customerApi
+      .getLaundryCategories({ tree: true })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data?.results || res.data?.result || [];
+        setLaundryCategories(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setLaundryCategories([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingCategories(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const hasDynamicCategories = laundryCategories.length > 0;
+  const displayedServices = hasDynamicCategories ? laundryCategories : FALLBACK_SERVICES;
+
+  const handleOpenCategory = (service) => {
+    if (!hasDynamicCategories) {
+      showComingSoon(`${service.name} booking`);
+      return;
+    }
+    setSelectedCategoryId(String(service._id || service.id));
+    setIsPriceSheetOpen(true);
+  };
+
+  const handleOpenPriceList = () => {
+    if (!hasDynamicCategories) {
+      showComingSoon("Price list");
+      return;
+    }
+    setSelectedCategoryId("all");
+    setIsPriceSheetOpen(true);
+  };
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || "there";
 
@@ -140,23 +193,44 @@ const LaundryHome = () => {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[15px] font-extrabold text-slate-900">Book a service</h2>
-            <button type="button" onClick={() => showComingSoon("Price list")} className="text-[13px] font-bold text-[#0b4fe8]">
+            <button type="button" onClick={handleOpenPriceList} className="text-[13px] font-bold text-[#0b4fe8]">
               Price list
             </button>
           </div>
-          <div className="grid grid-cols-4 gap-2.5">
-            {SERVICES.map(({ id, name, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => showComingSoon(`${name} booking`)}
-                className="flex flex-col items-center gap-2 rounded-2xl bg-slate-100 py-4 active:scale-95 transition-transform"
-              >
-                <Icon sx={{ fontSize: 28, color: "#0b4fe8" }} />
-                <span className="text-xs font-bold text-slate-800">{name}</span>
-              </button>
-            ))}
-          </div>
+          {isLoadingCategories && laundryCategories.length === 0 ? (
+            <div className="grid grid-cols-4 gap-2.5">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="h-[88px] rounded-2xl bg-slate-100 animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-2.5">
+              {displayedServices.map((service) => {
+                const sid = service._id || service.id;
+                const priceBadge = hasDynamicCategories
+                  ? formatLaundryPrice(service.price, service.pricingUnit)
+                  : "";
+                return (
+                  <button
+                    key={sid}
+                    type="button"
+                    onClick={() => handleOpenCategory(service)}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-2xl bg-slate-100 px-1.5 py-3.5 active:scale-95 transition-transform"
+                  >
+                    <LaundryCategoryIcon category={service} />
+                    <span className="text-xs font-bold text-slate-800 line-clamp-1">
+                      {service.name}
+                    </span>
+                    {priceBadge && (
+                      <span className="text-[10px] font-bold text-[#0b4fe8] line-clamp-1">
+                        {priceBadge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <PromoCarousel />
@@ -218,6 +292,14 @@ const LaundryHome = () => {
           </button>
         </div>
       </div>
+
+      <LaundryPriceSheet
+        isOpen={hasDynamicCategories && isPriceSheetOpen}
+        onClose={() => setIsPriceSheetOpen(false)}
+        categories={laundryCategories}
+        selectedCategoryId={selectedCategoryId}
+        onSelectCategoryId={setSelectedCategoryId}
+      />
     </div>
   );
 };

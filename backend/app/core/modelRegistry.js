@@ -31,6 +31,7 @@ import mongoose from "mongoose";
 import "../models/admin.js";
 import "../models/cart.js";
 import "../models/category.js";
+import "../models/laundryCategory.js";
 import "../models/checkoutGroup.js";
 import "../models/coupon.js";
 import "../models/customer.js"; // Registers as mongoose.model("User")
@@ -93,6 +94,7 @@ export const REQUIRED_MODELS = Object.freeze([
   // Catalog
   "Product",
   "Category",
+  "LaundryCategory",
   "Coupon",
   "Offer",
   "OfferSection",

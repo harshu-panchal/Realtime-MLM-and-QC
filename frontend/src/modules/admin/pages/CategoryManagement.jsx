@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 import { adminApi } from '../services/adminApi';
 import { toast } from 'sonner';
+import { getStorefrontMeta, formatLaundryPrice } from '../utils/categoryBusinessType';
+import LaundryCategoryFields from '../components/categories/LaundryCategoryFields';
 
 const CategoryManagement = () => {
     const [categories, setCategories] = useState([]);
@@ -44,8 +46,11 @@ const CategoryManagement = () => {
         type: 'header',
         parentId: '',
         // Which storefront tab(s) this node appears under: Quick tab
-        // (Quick Commerce sellers), ShopAll tab (E-commerce sellers), or both.
-        businessType: 'both'
+        // (Quick Commerce sellers), ShopAll tab (E-commerce sellers), Laundry, or both.
+        businessType: 'both',
+        price: '',
+        pricingUnit: 'per_piece',
+        turnaroundTime: ''
     });
 
     const [imageFile, setImageFile] = useState(null);
@@ -185,7 +190,14 @@ const CategoryManagement = () => {
         try {
             const data = new FormData();
             Object.keys(formData).forEach(key => {
-                data.append(key, formData[key]);
+                if (['price', 'pricingUnit', 'turnaroundTime'].includes(key)) {
+                    if (formData.businessType !== 'laundry') return;
+                    data.append(key, key === 'price' && formData[key] === '' ? '0' : String(formData[key] ?? ''));
+                    return;
+                }
+                if (formData[key] !== null && formData[key] !== undefined) {
+                    data.append(key, formData[key]);
+                }
             });
             if (imageFile) {
                 data.append('image', imageFile);
@@ -235,7 +247,10 @@ const CategoryManagement = () => {
                 status: item.status || 'active',
                 type: item.type,
                 parentId: item.parentId || '',
-                businessType: item.businessType || 'both'
+                businessType: item.businessType || 'both',
+                price: item.price ?? '',
+                pricingUnit: item.pricingUnit || 'per_piece',
+                turnaroundTime: item.turnaroundTime || ''
             });
             setEditingItem(item);
             setPreviewUrl(item.image || null);
@@ -248,7 +263,10 @@ const CategoryManagement = () => {
                 status: 'active',
                 type: type,
                 parentId: parentId || '',
-                businessType: 'both'
+                businessType: 'both',
+                price: '',
+                pricingUnit: 'per_piece',
+                turnaroundTime: ''
             });
             setEditingItem(null);
             setPreviewUrl(null);
@@ -322,7 +340,12 @@ const CategoryManagement = () => {
                                         )}
                                         {item.businessType && item.businessType !== 'both' && (
                                             <Badge variant="outline" className="text-[7px] h-3 px-1 font-bold uppercase tracking-tighter border-brand-200 text-brand-600">
-                                                {item.businessType === 'quick_commerce' ? 'Quick' : 'ShopAll'}
+                                                {getStorefrontMeta(item.businessType).shortLabel}
+                                            </Badge>
+                                        )}
+                                        {item.businessType === 'laundry' && formatLaundryPrice(item.price, item.pricingUnit) && (
+                                            <Badge variant="outline" className="text-[7px] h-3 px-1 font-bold tracking-tighter border-blue-200 text-blue-600">
+                                                {formatLaundryPrice(item.price, item.pricingUnit)}
                                             </Badge>
                                         )}
                                     </div>
@@ -778,16 +801,17 @@ const CategoryManagement = () => {
                                             <p className="text-xs font-bold text-slate-900">Storefront Visibility</p>
                                             <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">Which tab shows this</p>
                                         </div>
-                                        <div className="flex p-1 bg-slate-200/60 rounded-xl">
+                                        <div className="flex p-1 bg-slate-200/60 rounded-xl flex-wrap">
                                             {[
                                                 { value: 'quick_commerce', label: 'Quick' },
                                                 { value: 'ecommerce', label: 'ShopAll' },
+                                                { value: 'laundry', label: 'Laundry' },
                                                 { value: 'both', label: 'Both' },
                                             ].map((option) => (
                                                 <button
                                                     key={option.value}
                                                     onClick={() => setFormData({ ...formData, businessType: option.value })}
-                                                    className={cn("px-3.5 py-1.5 rounded-lg text-[10px] font-black transition-all tracking-widest",
+                                                    className={cn("px-3 py-1.5 rounded-lg text-[10px] font-black transition-all tracking-widest",
                                                         formData.businessType === option.value ? "bg-white text-brand-600 shadow-sm" : "text-slate-400")}
                                                 >
                                                     {option.label}
@@ -795,6 +819,8 @@ const CategoryManagement = () => {
                                             ))}
                                         </div>
                                     </div>
+
+                                    <LaundryCategoryFields formData={formData} setFormData={setFormData} compact />
 
                                     <div className="flex gap-3 pt-2">
                                         <button onClick={() => setIsAddModalOpen(false)} className="flex-1 py-3.5 rounded-xl text-xs font-black tracking-widest text-slate-400 hover:bg-slate-50 transition-colors uppercase">Discard</button>
