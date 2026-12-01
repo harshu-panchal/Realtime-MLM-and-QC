@@ -1,0 +1,96 @@
+import { useState } from 'react'
+import { useAction, useResource } from '../hooks/hooks.js'
+import { dateTime, formatRupees } from '../utils/utils.js'
+import { FormModal } from './Modal.jsx'
+import { LoadState, Stale, Table } from './ui.jsx'
+
+/** What drivers are owed, and the record of what they have been paid. */
+export default function DriverEarnings() {
+  const { data, error, reload } = useResource('/finance/driver-earnings', { interval: 15_000 })
+  const [run, busy] = useAction()
+  const [paying, setPaying] = useState(null)
+
+  if (!data) return <LoadState error={error} onRetry={reload} />
+
+  const pay = async ({ reference }) => {
+    const result = await run(`/finance/drivers/${paying.id}/payout`, {
+      body: { reference, expected: paying.amount },
+      message: 'Payout recorded',
+    })
+    if (result) setPaying(null)
+    reload()
+  }
+
+  return (
+    <>
+      <Stale error={error} />
+      <h2 className="section-title">To be paid</h2>
+      <Table
+        columns={['Driver', 'Trips', 'Trip fees', 'Commission', 'GST', 'Incentives', 'To pay', 'Cash held', '']}
+        empty="No driver is owed anything."
+      >
+        {data.owed.map((row) => (
+          <tr key={row.id}>
+            <td className="strong">{row.name}</td>
+            <td>{row.jobs}</td>
+            <td>{formatRupees(row.gross)}</td>
+            <td>− {formatRupees(row.commission)}</td>
+            <td>− {formatRupees(row.commissionGst)}</td>
+            <td>{formatRupees(row.incentives)}</td>
+            <td className="strong">{formatRupees(row.amount)}</td>
+            <td>{formatRupees(row.cashHeld)}</td>
+            <td>
+              <button
+                type="button"
+                className="button button--green button--small"
+                disabled={busy || row.amount <= 0}
+                // The amount is fixed when the dialog opens.
+                onClick={() => setPaying(row)}
+              >
+                Record payout
+              </button>
+            </td>
+          </tr>
+        ))}
+      </Table>
+
+      <h2 className="section-title">Payout history</h2>
+      <Table
+        columns={['Date', 'Driver', 'Trips', 'Commission + GST', 'Paid', 'Reference', 'Recorded by']}
+        empty="No driver payouts have been recorded."
+      >
+        {data.payouts.map((row) => (
+          <tr key={row.id}>
+            <td>{dateTime(row.at)}</td>
+            <td className="strong">{row.driverName}</td>
+            <td>{row.jobs}</td>
+            <td>{formatRupees(Math.round((row.commission + row.commissionGst) * 100) / 100)}</td>
+            <td className="strong">{formatRupees(row.amount)}</td>
+            <td>{row.reference}</td>
+            <td>{row.paidBy}</td>
+          </tr>
+        ))}
+      </Table>
+
+      {paying && (
+        <FormModal
+          title={`Pay ${formatRupees(paying.amount)} to ${paying.name}`}
+          submitLabel="Mark as paid"
+          busy={busy}
+          fields={[
+            {
+              name: 'reference',
+              label:
+                paying.cashHeld > 0
+                  ? `Payment reference (they still hold ${formatRupees(paying.cashHeld)} cash)`
+                  : 'Payment reference (UPI or bank transaction ID)',
+              maxLength: 60,
+            },
+          ]}
+          onSubmit={pay}
+          onClose={() => setPaying(null)}
+        />
+      )}
+    </>
+  )
+}

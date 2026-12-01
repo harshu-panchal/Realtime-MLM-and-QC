@@ -1,0 +1,160 @@
+const mongoose = require('mongoose');
+
+// An order's `stage` is an index into this list.
+const STAGES = [
+  'Booking confirmed',
+  'Pickup assigned',
+  'Picked up',
+  'Processing / washing',
+  'Ready for delivery',
+  'Out for delivery',
+  'Delivered',
+];
+
+const STAGE = {
+  BOOKED: 0,
+  PICKUP_ASSIGNED: 1,
+  PICKED_UP: 2,
+  PROCESSING: 3,
+  READY: 4,
+  OUT_FOR_DELIVERY: 5,
+  DELIVERED: 6,
+};
+
+const itemSchema = new mongoose.Schema(
+  {
+    serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
+    name: String,
+    category: String,
+    unit: String,
+    qty: Number,
+    price: Number,
+    amount: Number,
+    isOfferEligible: { type: Boolean, default: false },
+    eligibleDiscount: { type: Number, default: 0 },
+  },
+  { _id: false },
+);
+
+const offerSnapshotSchema = new mongoose.Schema(
+  {
+    offerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Offer', default: null },
+    name: String,
+    code: String,
+    offerType: String,
+    discountType: String,
+    value: Number,
+    maxDiscount: Number,
+    eligibleAmount: Number,
+    discountAmount: Number,
+    deliveryDiscount: { type: Number, default: 0 },
+    pickupDiscount: { type: Number, default: 0 },
+    autoApplied: { type: Boolean, default: false },
+    eligibleItemIds: [{ type: mongoose.Schema.Types.ObjectId }],
+    redemptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'OfferRedemption', default: null },
+    appliedAt: Date,
+  },
+  { _id: false },
+);
+
+// The GST charged on this order, fixed at the moment it was placed.
+const gstSchema = new mongoose.Schema(
+  {
+    enabled: Boolean,
+    serviceRate: Number,
+    feeRate: Number,
+    sac: String,
+    serviceTaxable: Number,
+    feeTaxable: Number,
+    serviceCgst: Number,
+    serviceSgst: Number,
+    feeCgst: Number,
+    feeSgst: Number,
+    seller: {
+      legalName: String,
+      gstin: String,
+      address: String,
+      state: String,
+    },
+  },
+  { _id: false },
+);
+
+const orderSchema = new mongoose.Schema({
+  code: { type: String, required: true, unique: true },
+  customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
+  customerName: { type: String, required: true },
+  phone: { type: String, required: true },
+  address: { type: String, required: true },
+  area: { type: String, required: true },
+  // The map pin of the address, if the customer set one.
+  location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
+  // The service zone of the address when the order was placed.
+  zone: { type: new mongoose.Schema({ id: mongoose.Schema.Types.ObjectId, name: String }, { _id: false }) },
+  outsideZone: { type: Boolean, default: false },
+  // The customer's live position, shared with the driver during a trip.
+  liveLocation: {
+    type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),
+    default: undefined,
+  },
+  service: { type: String, required: true },
+  pieces: { type: Number, required: true },
+  items: [itemSchema],
+  subtotal: { type: Number, required: true },
+  eligibleAmount: { type: Number, default: 0 },
+  discount: { type: Number, default: 0 },
+  discountedServiceAmount: { type: Number },
+  offerCode: String,
+  offerSnapshot: { type: offerSnapshotSchema, default: null },
+  platformFee: { type: Number, default: 0 },
+  pickupFee: { type: Number, default: 0 },
+  pickupDiscount: { type: Number, default: 0 },
+  deliveryFee: { type: Number, default: 0 },
+  deliveryDiscount: { type: Number, default: 0 },
+  tax: { type: Number, default: 0 }, // all GST on the order
+  gst: gstSchema,
+  roundOff: { type: Number, default: 0 },
+  total: { type: Number, required: true },
+  walletDeduction: { type: Number, default: 0 },
+  finalPayable: { type: Number },
+  invoice: {
+    type: new mongoose.Schema({ number: String, issuedAt: Date }, { _id: false }),
+    default: null,
+  },
+  payment: {
+    method: { type: String, enum: ['online', 'cod', 'wallet'], required: true },
+    paid: { type: Boolean, default: false },
+    walletPaid: { type: Number, default: 0 },
+    gatewayPaid: { type: Number, default: 0 },
+    gatewayOrderId: { type: String, default: '' },
+    gatewayPaymentId: { type: String, default: '' },
+  },
+  instructions: { type: String, default: '' },
+  pickupSlot: { type: String, default: '14-16' }, // slot id from the settings
+  pickupOtp: { type: String, required: true },
+  deliveryOtp: { type: String, required: true },
+  stage: { type: Number, min: 0, max: 6, default: 0 },
+  cancelled: { type: Boolean, default: false },
+  driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', default: null },
+  driverName: { type: String, default: '' },
+  refunded: { type: Number, default: 0 },
+  refundRequest: {
+    type: new mongoose.Schema({ reason: String, requestedAt: Date }, { _id: false }),
+    default: null,
+  },
+  pickupDay: String, // "YYYY-MM-DD", chosen by the customer
+  deliveryDay: String,
+  stageTimes: [new mongoose.Schema({ stage: Number, at: Date }, { _id: false })],
+  placedAt: { type: Date, required: true, index: true },
+  deliveredAt: Date,
+  demo: Boolean,
+});
+
+// Records when each stage was reached, for the customer's timeline.
+orderSchema.pre('save', function recordStage() {
+  if (this.isNew || this.isModified('stage')) {
+    this.stageTimes.push({ stage: this.stage, at: new Date() });
+  }
+});
+
+module.exports = { Order: mongoose.model('Order', orderSchema), STAGES, STAGE };

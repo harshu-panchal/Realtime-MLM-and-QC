@@ -44,7 +44,7 @@ function isSellerAlertEligible(order) {
 const isEarningsRoute = (path) =>
     path.includes('earnings') || path.includes('withdrawals') || path.includes('transactions');
 
-const DashboardLayout = ({ children, navItems, title }) => {
+const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => {
     const [newOrderAlert, setNewOrderAlert] = useState(null);
     const [newReturnAlert, setNewReturnAlert] = useState(null);
     const [shownOrderIds, setShownOrderIds] = useState(() => new Set());
@@ -436,6 +436,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
 
             <Sidebar
                 items={navItems}
+                panels={panels}
                 title={title}
                 isOpen={isSidebarOpen}
                 onClose={() => setIsSidebarOpen(false)}
@@ -653,7 +654,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
                 )}
             </AnimatePresence>
 
-            {(role === "admin" || role === "seller") && <BottomNav navItems={navItems} />}
+            {(role === "admin" || role === "seller") && <BottomNav navItems={navItems} items={bottomItems} />}
         </div>
     );
 };

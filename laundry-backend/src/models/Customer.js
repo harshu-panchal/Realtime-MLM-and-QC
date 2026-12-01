@@ -1,0 +1,31 @@
+const mongoose = require('mongoose');
+
+const addressSchema = new mongoose.Schema({
+  label: { type: String, required: true },
+  line: { type: String, required: true },
+  area: { type: String, required: true },
+  location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
+});
+
+const customerSchema = new mongoose.Schema({
+  addresses: [addressSchema],
+  defaultAddress: { type: mongoose.Schema.Types.ObjectId, default: null },
+  name: { type: String, required: true, trim: true },
+  phone: { type: String, required: true, unique: true },
+  referralCode: { type: String, required: true, unique: true },
+  sponsor: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, index: true },
+  status: { type: String, enum: ['active', 'blocked'], default: 'active' },
+  walletBalance: { type: Number, default: 0 },
+  currentLocation: {
+    type: new mongoose.Schema(
+      { lat: Number, lng: Number, accuracy: Number, line: String, area: String, at: Date },
+      { _id: false },
+    ),
+    default: undefined,
+  },
+  joinedAt: { type: Date, required: true, index: true },
+  checkoutLockAt: { type: Date, default: null },
+  demo: Boolean,
+});
+
+module.exports = { Customer: mongoose.model('Customer', customerSchema) };

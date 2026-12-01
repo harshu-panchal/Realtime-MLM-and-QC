@@ -1,0 +1,686 @@
+/** Prices a customer's basket, handles offer reservations, wallet split, and creates orders. */
+const crypto = require('node:crypto');
+const mongoose = require('mongoose');
+const { Order } = require('../models/Order');
+const { Customer } = require('../models/Customer');
+const { Service, SERVICE_CATEGORIES } = require('../models/Catalog');
+const { Counter, nextNumber } = require('../models/Counter');
+const { PaymentSession } = require('../models/PaymentSession');
+const { getSettings } = require('../models/Settings');
+const { computeBill } = require('./billing');
+const { moveMoney } = require('./wallet');
+const {
+  validateAndResolveOffer,
+  reserveOfferRedemptions,
+  confirmOfferRedemptions,
+  releaseOfferRedemptions,
+  buildOrderOfferSnapshot,
+  expireStaleReservations,
+} = require('./offerService');
+const { activeZones, placeIn, rulesFor } = require('./zones');
+const { dayKey, atTime, addDays } = require('../utils/time');
+const { HttpError, text } = require('../utils/http');
+
+const MAX_LINES = 50;
+const MAX_QUANTITY = 99;
+const PICKUP_DAYS = 4; // today and the next three
+const DELIVERY_AFTER_DAYS = 2;
+const FIRST_ORDER_NUMBER = 1000;
+const PAYMENT_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'freshfold-gateway-dev-secret';
+
+/** Prices come from the catalogue; the app only says which items and how many. */
+async function readItems(input, { session } = {}) {
+  if (!Array.isArray(input) || !input.length || input.length > MAX_LINES) {
+    throw new HttpError(400, 'Add items to your order');
+  }
+  const quantities = new Map();
+  for (const line of input) {
+    const qty = Number(line?.qty);
+    if (!mongoose.isValidObjectId(line?.id) || !Number.isInteger(qty) || qty < 1 || qty > MAX_QUANTITY) {
+      throw new HttpError(400, 'Check the items in your order');
+    }
+    quantities.set(String(line.id), (quantities.get(String(line.id)) ?? 0) + qty);
+  }
+
+  const services = await Service.find({
+    _id: { $in: [...quantities.keys()] },
+    available: true,
+  }).session(session ?? null);
+
+  if (services.length !== quantities.size) {
+    throw new HttpError(409, 'An item is no longer available. Review your basket.');
+  }
+  return services.map((s) => ({
+    serviceId: s._id,
+    name: s.name,
+    category: s.category,
+    unit: s.pricingModel,
+    qty: quantities.get(s.id),
+    price: s.price,
+    amount: s.price * quantities.get(s.id),
+  }));
+}
+
+/**
+ * Charges, offers, wallet deduction, minimum order and pickup times follow
+ * the zone of `address` and server-verified prices.
+ */
+async function quote(
+  customer,
+  input,
+  address,
+  { couponCode = '', removeOffer = false, useWallet = false, paymentMethod = 'cod', strictCoupon = false } = {},
+) {
+  await expireStaleReservations();
+  const items = await readItems(input);
+  const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
+  const [freshCustomer, settings, zones] = await Promise.all([
+    Customer.findById(customer._id).select('walletBalance joinedAt'),
+    getSettings(),
+    activeZones(),
+  ]);
+  const { zone, outside } = address ? placeIn(zones, address.location) : { zone: null, outside: false };
+  const rules = rulesFor(settings, zone);
+
+  let resolvedOffer = null;
+  let couponError = '';
+  try {
+    resolvedOffer = await validateAndResolveOffer({
+      customer: freshCustomer ?? customer,
+      items,
+      couponCode,
+      removeOffer,
+      billing: rules.billing,
+      settings,
+    });
+  } catch (err) {
+    if (strictCoupon || !couponCode) throw err;
+    couponError = err.message;
+    // Fallback to automatic offer if not explicitly removed
+    if (!removeOffer) {
+      resolvedOffer = await validateAndResolveOffer({
+        customer: freshCustomer ?? customer,
+        items,
+        couponCode: '',
+        removeOffer: false,
+        billing: rules.billing,
+        settings,
+      });
+    }
+  }
+
+  const eligibleSet = new Set(resolvedOffer?.eligibleItemIds ?? []);
+  const annotatedItems = items.map((item) => ({
+    ...item,
+    isOfferEligible: resolvedOffer ? eligibleSet.has(String(item.serviceId)) : false,
+  }));
+
+  const bill = computeBill({
+    subtotal,
+    billing: rules.billing,
+    offer: resolvedOffer,
+    walletBalance: freshCustomer?.walletBalance ?? customer.walletBalance ?? 0,
+    useWallet: Boolean(useWallet),
+    paymentMethod,
+    offerSettings: settings.offerSettings ?? {},
+  });
+
+  return {
+    items: annotatedItems,
+    bill,
+    resolvedOffer,
+    couponError,
+    rules,
+    slots: rules.slots,
+    zone,
+    outside,
+    settings,
+  };
+}
+
+/** The customer's saved address with this id, or null. */
+const findAddress = (customer, id) =>
+  customer.addresses.id(mongoose.isValidObjectId(id) ? id : null);
+
+function readSchedule(body, slots) {
+  const today = dayKey();
+  const day = text(body?.pickupDay);
+  const days = Array.from({ length: PICKUP_DAYS }, (_, i) => addDays(today, i));
+  const slot = slots.find((s) => s.id === text(body?.slot) && s.open);
+  if (!days.includes(day) || !slot) throw new HttpError(400, 'Choose a pickup day and time');
+  if (atTime(day, slot.start) <= new Date()) {
+    throw new HttpError(409, 'That pickup time has passed. Choose another.');
+  }
+  return { pickupDay: day, pickupSlot: slot.id, deliveryDay: addDays(day, DELIVERY_AFTER_DAYS) };
+}
+
+/** "FF-1057". Starts after the highest number already in use. */
+async function nextOrderCode() {
+  if (!(await Counter.exists({ _id: 'order' }))) {
+    const codes = await Order.find().distinct('code');
+    const highest = codes.reduce((max, code) => Math.max(max, Number(code.slice(3)) || 0), FIRST_ORDER_NUMBER);
+    await Counter.updateOne({ _id: 'order' }, { $setOnInsert: { seq: highest } }, { upsert: true });
+  }
+  return `FF-${await nextNumber('order')}`;
+}
+
+function serviceName(items) {
+  const categories = [...new Set(items.map((item) => item.category))];
+  return categories.length > 1 ? 'Mixed services' : SERVICE_CATEGORIES[categories[0]];
+}
+
+const otp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
+
+function signPaymentPayload(gatewayOrderId, gatewayPaymentId) {
+  return crypto
+    .createHmac('sha256', PAYMENT_SECRET)
+    .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+    .digest('hex');
+}
+
+function verifyPaymentSignature(gatewayOrderId, gatewayPaymentId, signature) {
+  if (!signature) return false;
+  const expected = signPaymentPayload(gatewayOrderId, gatewayPaymentId);
+  const a = Buffer.from(String(signature), 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Shared transactional computation for checkout (COD, Wallet, or Online Initiation). */
+async function prepareTransactionalCheckout({ customer, body, method, session }) {
+  const address = findAddress(customer, body?.addressId);
+  if (!address) throw new HttpError(400, 'Choose an address');
+
+  const instructions = text(body?.instructions);
+  if (instructions.length > 200) throw new HttpError(400, 'Instructions can have up to 200 characters');
+
+  // Serialize concurrent checkouts by this customer via document write lock
+  const freshCustomer = await Customer.findOneAndUpdate(
+    { _id: customer._id },
+    { $set: { checkoutLockAt: new Date() } },
+    { session, returnDocument: 'after' },
+  );
+  if (!freshCustomer) throw new HttpError(404, 'Customer not found');
+
+  const items = await readItems(body?.items, { session });
+  const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
+  const [settings, zones] = await Promise.all([
+    getSettings(),
+    activeZones().session(session),
+  ]);
+  const { zone, outside } = placeIn(zones, address.location);
+  const rules = rulesFor(settings, zone);
+
+  if (subtotal < rules.minOrder) {
+    throw new HttpError(400, `The minimum order is ₹${rules.minOrder}`);
+  }
+  if (method === 'cod' && !rules.codEnabled) {
+    throw new HttpError(409, 'Cash on delivery is not available');
+  }
+
+  const schedule = readSchedule(body, rules.slots);
+  const couponCode = text(body?.couponCode);
+  const removeOffer = body?.removeOffer === true;
+  const useWallet = Boolean(body?.useWallet) || method === 'wallet';
+
+  const resolvedOffer = await validateAndResolveOffer({
+    customer: freshCustomer,
+    items,
+    couponCode,
+    removeOffer,
+    billing: rules.billing,
+    settings,
+    session,
+  });
+
+  if (
+    method === 'wallet' &&
+    resolvedOffer &&
+    settings.offerSettings?.walletCombinableWithOffers === false
+  ) {
+    throw new HttpError(409, 'Wallet payment cannot be combined with offers');
+  }
+
+  const bill = computeBill({
+    subtotal,
+    billing: rules.billing,
+    offer: resolvedOffer,
+    walletBalance: freshCustomer.walletBalance,
+    useWallet,
+    paymentMethod: method,
+    offerSettings: settings.offerSettings ?? {},
+  });
+
+  if (body?.expectedTotal !== undefined && body?.expectedTotal !== null) {
+    const expected = Number(body.expectedTotal);
+    if (expected !== bill.total && expected !== bill.finalPayable) {
+      throw new HttpError(409, 'Prices have changed. Check the new total.');
+    }
+  }
+
+  if (method === 'wallet' && bill.finalPayable > 0) {
+    throw new HttpError(409, 'The wallet balance is too low');
+  }
+
+  const eligibleSet = new Set(resolvedOffer?.eligibleItemIds ?? []);
+  const annotatedItems = items.map((item) => ({
+    ...item,
+    isOfferEligible: resolvedOffer ? eligibleSet.has(String(item.serviceId)) : false,
+  }));
+
+  const {
+    freeDeliveryAbove: _unused,
+    offerName: _oname,
+    offerId: _oid,
+    offerType: _otype,
+    autoApplied: _auto,
+    appliedOffers: _applied,
+    ...money
+  } = bill;
+
+  const draft = {
+    ...money,
+    ...schedule,
+    customer: freshCustomer._id,
+    customerName: freshCustomer.name,
+    phone: freshCustomer.phone,
+    address: address.line,
+    area: address.area,
+    location: address.location,
+    zone: zone ? { id: zone._id, name: zone.name } : undefined,
+    outsideZone: outside,
+    service: serviceName(annotatedItems),
+    pieces: annotatedItems.reduce((sum, item) => sum + item.qty, 0),
+    items: annotatedItems,
+    instructions,
+    pickupOtp: otp(),
+    deliveryOtp: otp(),
+    placedAt: new Date(),
+  };
+
+  return { freshCustomer, settings, resolvedOffer, bill, draft, items: annotatedItems };
+}
+
+/** Places a COD or Wallet order atomically (with offer reservation + immediate confirmation). */
+async function placeOrder(customer, body) {
+  await expireStaleReservations();
+  const method = text(body?.payment);
+  if (!['cod', 'wallet'].includes(method)) throw new HttpError(400, 'Choose a payment method');
+
+  const code = await nextOrderCode();
+  const session = await mongoose.startSession();
+  let createdOrder;
+
+  try {
+    await session.withTransaction(async () => {
+      const { freshCustomer, settings, resolvedOffer, bill, draft, items } =
+        await prepareTransactionalCheckout({ customer, body, method, session });
+
+      const redemptions = await reserveOfferRedemptions({
+        resolvedOffer,
+        customer: freshCustomer,
+        items,
+        orderCode: code,
+        paymentMethod: method,
+        bill,
+        settings,
+        session,
+      });
+
+      if (bill.walletDeduction > 0) {
+        await moveMoney(
+          freshCustomer._id,
+          {
+            type: 'spent',
+            title: 'Order payment',
+            detail: `#${code}`,
+            amount: -bill.walletDeduction,
+          },
+          { session },
+        );
+      }
+
+      const fullyWalletPaid = method === 'wallet' || bill.finalPayable === 0;
+      const orderDoc = new Order({
+        ...draft,
+        code,
+        offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, redemptions[0]),
+        payment: {
+          method: fullyWalletPaid && method !== 'cod' ? 'wallet' : method,
+          paid: fullyWalletPaid,
+          walletPaid: bill.walletDeduction,
+          gatewayPaid: 0,
+        },
+      });
+      await orderDoc.save({ session });
+
+      if (redemptions.length) {
+        await confirmOfferRedemptions({
+          redemptionIds: redemptions.map((r) => r._id),
+          orderId: orderDoc._id,
+          orderCode: code,
+          session,
+        });
+      }
+
+      createdOrder = orderDoc;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return createdOrder;
+}
+
+/**
+ * Initiates an online payment session:
+ * - Safely reserves coupon usage & optional wallet deduction
+ * - Does NOT confirm redemption or create a dispatchable Order until payment verification succeeds
+ */
+async function initiateOnlineOrder(customer, body) {
+  await expireStaleReservations();
+
+  const session = await mongoose.startSession();
+  let result;
+
+  try {
+    await session.withTransaction(async () => {
+      const { freshCustomer, settings, resolvedOffer, bill, draft, items } =
+        await prepareTransactionalCheckout({ customer, body, method: 'online', session });
+
+      // If wallet completely covered the bill, finalize immediately as wallet-paid order
+      if (bill.finalPayable === 0) {
+        const code = await nextOrderCode();
+        const redemptions = await reserveOfferRedemptions({
+          resolvedOffer,
+          customer: freshCustomer,
+          items,
+          orderCode: code,
+          paymentMethod: 'wallet',
+          bill,
+          settings,
+          session,
+        });
+        if (bill.walletDeduction > 0) {
+          await moveMoney(
+            freshCustomer._id,
+            { type: 'spent', title: 'Order payment', detail: `#${code}`, amount: -bill.walletDeduction },
+            { session },
+          );
+        }
+        const orderDoc = new Order({
+          ...draft,
+          code,
+          offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, redemptions[0]),
+          payment: {
+            method: 'wallet',
+            paid: true,
+            walletPaid: bill.walletDeduction,
+            gatewayPaid: 0,
+          },
+        });
+        await orderDoc.save({ session });
+        if (redemptions.length) {
+          await confirmOfferRedemptions({
+            redemptionIds: redemptions.map((r) => r._id),
+            orderId: orderDoc._id,
+            orderCode: code,
+            session,
+          });
+        }
+        result = { completedImmediately: true, order: orderDoc };
+        return;
+      }
+
+      const gatewayOrderId = `PAY_${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
+      const ttlMinutes = settings.offerSettings?.reservationTtlMinutes ?? 15;
+      const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+      const ps = new PaymentSession({
+        gatewayOrderId,
+        customer: freshCustomer._id,
+        status: 'pending',
+        amount: bill.finalPayable,
+        walletDeduction: bill.walletDeduction,
+        orderDraft: {
+          ...draft,
+          offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, null),
+        },
+        offerId: resolvedOffer?.offerId ?? null,
+        offerCode: resolvedOffer?.code ?? '',
+        expiresAt,
+      });
+
+      const redemptions = await reserveOfferRedemptions({
+        resolvedOffer,
+        customer: freshCustomer,
+        items,
+        paymentSessionId: ps._id,
+        paymentMethod: 'online',
+        bill,
+        settings,
+        session,
+      });
+      if (redemptions[0]) {
+        ps.redemptionId = redemptions[0]._id;
+        ps.orderDraft.offerSnapshot.redemptionId = redemptions[0]._id;
+      }
+
+      if (bill.walletDeduction > 0) {
+        await moveMoney(
+          freshCustomer._id,
+          {
+            type: 'spent',
+            title: 'Checkout wallet hold',
+            detail: gatewayOrderId,
+            amount: -bill.walletDeduction,
+          },
+          { session },
+        );
+      }
+
+      await ps.save({ session });
+
+      const samplePaymentId = `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+      result = {
+        completedImmediately: false,
+        paymentSession: {
+          id: ps.id,
+          gatewayOrderId: ps.gatewayOrderId,
+          amount: ps.amount,
+          walletDeduction: ps.walletDeduction,
+          currency: ps.currency,
+          expiresAt: ps.expiresAt,
+          // Provided for sandbox/gateway checkout verification; production gateways use webhook secret
+          demoPaymentId: samplePaymentId,
+          demoSignature: signPaymentPayload(ps.gatewayOrderId, samplePaymentId),
+        },
+        bill,
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return result;
+}
+
+/**
+ * Verifies an online payment callback idempotently:
+ * - Duplicate callbacks return the already-created Order without re-confirming redemption
+ * - Only verified pending sessions confirm coupon redemption and create the Order
+ */
+async function verifyOnlinePayment(customer, body) {
+  const gatewayOrderId = text(body?.gatewayOrderId);
+  const paymentSessionId = text(body?.paymentSessionId);
+  const gatewayPaymentId = text(body?.gatewayPaymentId) || `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const signature = text(body?.signature);
+
+  if (!gatewayOrderId && !paymentSessionId) {
+    throw new HttpError(400, 'Payment session reference is required');
+  }
+
+  const lookup = paymentSessionId
+    ? { _id: mongoose.isValidObjectId(paymentSessionId) ? paymentSessionId : null, customer: customer._id }
+    : { gatewayOrderId, customer: customer._id };
+
+  const existing = await PaymentSession.findOne(lookup);
+  if (!existing) throw new HttpError(404, 'Payment session not found');
+
+  // Idempotent return on repeated payment callbacks
+  if (existing.status === 'succeeded' && existing.orderCode) {
+    const order = await Order.findOne({ code: existing.orderCode, customer: customer._id });
+    if (order) return { order, duplicate: true };
+  }
+  if (existing.status === 'failed' || existing.status === 'expired') {
+    throw new HttpError(409, 'This payment session has already failed or expired');
+  }
+
+  if (signature && !verifyPaymentSignature(existing.gatewayOrderId, gatewayPaymentId, signature)) {
+    throw new HttpError(400, 'Invalid payment verification signature');
+  }
+  if (process.env.PAYMENT_STRICT_SIGNATURE === 'true' && !signature) {
+    throw new HttpError(400, 'Missing payment verification signature');
+  }
+
+  if (existing.expiresAt <= new Date()) {
+    await expireStaleReservations();
+    throw new HttpError(409, 'Payment session expired. Your coupon reservation has been released.');
+  }
+
+  const code = await nextOrderCode();
+  const session = await mongoose.startSession();
+  let finalOrder = null;
+  let duplicate = false;
+
+  try {
+    await session.withTransaction(async () => {
+      const claimed = await PaymentSession.findOneAndUpdate(
+        { _id: existing._id, status: 'pending', expiresAt: { $gt: new Date() } },
+        { status: 'succeeded', gatewayPaymentId, verifiedAt: new Date() },
+        { session, returnDocument: 'after' },
+      );
+
+      if (!claimed) {
+        const latest = await PaymentSession.findById(existing._id).session(session);
+        if (latest?.status === 'succeeded' && latest.orderCode) {
+          finalOrder = await Order.findOne({ code: latest.orderCode }).session(session);
+          duplicate = true;
+          return;
+        }
+        throw new HttpError(409, 'Payment session is no longer pending');
+      }
+
+      const orderDoc = new Order({
+        ...claimed.orderDraft,
+        code,
+        placedAt: new Date(),
+        payment: {
+          method: 'online',
+          paid: true,
+          walletPaid: claimed.walletDeduction ?? 0,
+          gatewayPaid: claimed.amount,
+          gatewayOrderId: claimed.gatewayOrderId,
+          gatewayPaymentId,
+        },
+      });
+      await orderDoc.save({ session });
+
+      if (claimed.redemptionId) {
+        await confirmOfferRedemptions({
+          redemptionIds: [claimed.redemptionId],
+          orderId: orderDoc._id,
+          orderCode: code,
+          session,
+        });
+      }
+
+      await PaymentSession.updateOne(
+        { _id: claimed._id },
+        { orderId: orderDoc._id, orderCode: code },
+        { session },
+      );
+
+      finalOrder = orderDoc;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return { order: finalOrder, duplicate };
+}
+
+/** Releases reserved coupon usage and refunds wallet hold when an online payment fails/cancels. */
+async function failOnlinePayment(customer, body) {
+  const gatewayOrderId = text(body?.gatewayOrderId);
+  const paymentSessionId = text(body?.paymentSessionId);
+  const reason = text(body?.reason) || 'Payment failed or cancelled by user';
+
+  if (!gatewayOrderId && !paymentSessionId) {
+    throw new HttpError(400, 'Payment session reference is required');
+  }
+
+  const lookup = paymentSessionId
+    ? { _id: mongoose.isValidObjectId(paymentSessionId) ? paymentSessionId : null, customer: customer._id }
+    : { gatewayOrderId, customer: customer._id };
+
+  const existing = await PaymentSession.findOne(lookup);
+  if (!existing) throw new HttpError(404, 'Payment session not found');
+
+  if (existing.status === 'succeeded') {
+    throw new HttpError(409, 'This payment has already succeeded');
+  }
+  if (existing.status === 'failed' || existing.status === 'expired') {
+    return { ok: true, status: existing.status, alreadyReleased: true };
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const ps = await PaymentSession.findOneAndUpdate(
+        { _id: existing._id, status: 'pending' },
+        { status: 'failed', failureReason: reason },
+        { session, returnDocument: 'after' },
+      );
+      if (!ps) return;
+
+      if (ps.redemptionId) {
+        await releaseOfferRedemptions({
+          redemptionIds: [ps.redemptionId],
+          nextStatus: 'released',
+          reason,
+          session,
+        });
+      }
+
+      if (ps.walletDeduction > 0 && !ps.walletRefunded) {
+        await moveMoney(
+          ps.customer,
+          {
+            type: 'refund',
+            title: 'Payment failed',
+            detail: ps.gatewayOrderId,
+            amount: ps.walletDeduction,
+          },
+          { session },
+        );
+        await PaymentSession.updateOne({ _id: ps._id }, { walletRefunded: true }, { session });
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return { ok: true, status: 'failed', alreadyReleased: false };
+}
+
+module.exports = {
+  readItems,
+  quote,
+  placeOrder,
+  initiateOnlineOrder,
+  verifyOnlinePayment,
+  failOnlinePayment,
+  signPaymentPayload,
+  findAddress,
+};

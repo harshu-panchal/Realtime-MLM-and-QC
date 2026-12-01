@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { cn } from "@/lib/utils";
@@ -218,7 +218,7 @@ const SidebarItem = ({
   );
 };
 
-const SidebarContent = ({ items, title, onClose, openMenu, handleToggle, hoveredIdx, setHoveredIdx }) => {
+const SidebarContent = ({ items, panels, title, onClose, openMenu, handleToggle, hoveredIdx, setHoveredIdx }) => {
   const { settings } = useSettings();
   const appName = settings?.appName || 'App';
 
@@ -253,6 +253,27 @@ const SidebarContent = ({ items, title, onClose, openMenu, handleToggle, hovered
           <X className="h-5 w-5" />
         </button>
       </div>
+
+      {panels && (
+        <div className="flex-shrink-0 px-3 pt-4">
+          <div className="flex gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+            {panels.map((panel) => (
+              <Link
+                key={panel.path}
+                to={panel.path}
+                aria-current={panel.active ? "true" : undefined}
+                className={cn(
+                  "flex-1 rounded-lg px-2 py-2 text-center text-[10px] font-black uppercase tracking-wide transition-colors",
+                  panel.active
+                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/40"
+                    : "text-gray-300 hover:bg-white/5 hover:text-white",
+                )}>
+                {panel.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       <nav
         data-lenis-prevent
@@ -311,7 +332,7 @@ const SidebarContent = ({ items, title, onClose, openMenu, handleToggle, hovered
   );
 };
 
-const Sidebar = ({ items, title, isOpen, onClose }) => {
+const Sidebar = ({ items, panels, title, isOpen, onClose }) => {
   const { role } = useAuth();
   const [openMenu, setOpenMenu] = useState(null);
   const [hoveredIdx, setHoveredIdx] = useState(null);
@@ -322,6 +343,7 @@ const Sidebar = ({ items, title, isOpen, onClose }) => {
 
   const commonProps = {
     items,
+    panels,
     title,
     onClose,
     openMenu,

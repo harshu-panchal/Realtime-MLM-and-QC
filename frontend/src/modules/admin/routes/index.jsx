@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { laundryNavItems, laundryBottomItems } from "@modules/laundry-admin/navItems";
 import DashboardLayout from "@shared/layout/DashboardLayout";
 import { useSupportUnread } from "@core/context/SupportUnreadContext";
 import { setActiveRole, ROLES } from "@core/auth/activeRoleStore";
@@ -241,6 +242,10 @@ const navItems = [
   { label: "Legal Pages", path: "/admin/legal-pages", icon: ScrollText, color: "slate" },
 ];
 
+const LaundryAdmin = React.lazy(
+  () => import("@modules/laundry-admin/LaundryAdmin"),
+);
+
 const BillingCharges = React.lazy(() => import("../pages/BillingCharges"));
 
 const AdminRoutes = () => {
@@ -249,6 +254,13 @@ const AdminRoutes = () => {
   }, []);
 
   const { totalUnread } = useSupportUnread();
+  const { pathname } = useLocation();
+  // The sidebar switches between the shop's admin and the laundry admin.
+  const isLaundry = /^\/admin\/laundry(\/|$)/.test(pathname);
+  const panels = [
+    { label: "E-Commerce", path: "/admin", active: !isLaundry },
+    { label: "Laundry", path: "/admin/laundry/dashboard", active: isLaundry },
+  ];
 
   const navItemsWithBadges = React.useMemo(() => {
     const count = Number.isFinite(totalUnread) ? totalUnread : 0;
@@ -260,8 +272,20 @@ const AdminRoutes = () => {
   }, [totalUnread]);
 
   return (
-    <DashboardLayout navItems={navItemsWithBadges} title="Admin Center">
+    <DashboardLayout
+      navItems={isLaundry ? laundryNavItems : navItemsWithBadges}
+      bottomItems={isLaundry ? laundryBottomItems : undefined}
+      panels={panels}
+      title="Admin Center">
       <Routes>
+        <Route
+          path="/laundry/*"
+          element={
+            <React.Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading laundry admin...</div>}>
+              <LaundryAdmin />
+            </React.Suspense>
+          }
+        />
         <Route path="/" element={<Dashboard />} />
         <Route path="/users" element={<UserManagement />} />
         <Route path="/profile" element={<AdminProfile />} />

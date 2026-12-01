@@ -14,12 +14,13 @@ import {
 
 import { useAuth } from '@core/context/AuthContext';
 
-const BottomNav = ({ navItems }) => {
+const BottomNav = ({ navItems, items }) => {
     const { role } = useAuth();
     const location = useLocation();
 
     // Define the primary bottom nav items based on user role
-    const primaryItems = role === 'admin' ? [
+    // `items` replaces the default shortcuts, e.g. in the laundry panel.
+    const primaryItems = items || (role === 'admin' ? [
         { label: 'Dashboard', path: '/admin', icon: LayoutDashboard, end: true },
         { label: 'Orders', path: '/admin/orders/all', icon: ClipboardList },
         { label: 'Products', path: '/admin/products', icon: Box },
@@ -29,7 +30,7 @@ const BottomNav = ({ navItems }) => {
         { label: 'Orders', path: '/seller/orders', icon: ClipboardList },
         { label: 'Products', path: '/seller/products', icon: Box },
         { label: 'Earnings', path: '/seller/earnings', icon: Wallet },
-    ];
+    ]);
 
     return (
         <div 

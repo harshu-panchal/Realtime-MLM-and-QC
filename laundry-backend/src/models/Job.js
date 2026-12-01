@@ -1,0 +1,136 @@
+const mongoose = require('mongoose');
+
+const jobSchema = new mongoose.Schema(
+  {
+    orderId: { type: String, required: true },
+    type: { type: String, enum: ['pickup', 'delivery'], required: true },
+    driver: { type: mongoose.Schema.Types.ObjectId, ref: 'Driver', required: true },
+    // offered -> assigned -> done | missed, or offered -> declined | expired.
+    // An admin can cancel a job that is still offered or assigned.
+    status: {
+      type: String,
+      enum: ['offered', 'assigned', 'done', 'missed', 'declined', 'expired', 'cancelled'],
+      default: 'offered',
+    },
+    // Offered by automatic assignment, which withdraws it after `offerExpiresAt`.
+    auto: { type: Boolean, default: false },
+    offerExpiresAt: Date,
+    zoneName: String,
+    // False once a job has been replaced, so the order can be assigned again.
+    current: { type: Boolean, default: true },
+    day: { type: String, required: true }, // "YYYY-MM-DD"
+    slotLabel: { type: String, default: '' }, // pickups, e.g. "10 AM – 12 PM"
+    dueAt: { type: Date, required: true },
+    customer: {
+      name: { type: String, required: true },
+      phone: { type: String, required: true },
+      address: { type: String, required: true },
+      area: { type: String, required: true },
+      note: { type: String, default: '' },
+      location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
+    },
+    // One way between the shop and the customer.
+    distanceKm: Number,
+    distanceSource: { type: String, enum: ['road', 'estimate', 'admin'] },
+    service: { type: String, default: '' },
+
+    // Estimated at booking; replaced by the driver's count at pickup.
+    bags: { type: Number, default: 1 },
+    pieces: { type: Number, default: 1 },
+    weightKg: { type: Number, default: 0 },
+
+    otp: { type: String, required: true },
+    otpAttempts: { type: Number, default: 0 },
+    otpLockedUntil: { type: Date, default: null },
+
+    payment: {
+      method: { type: String, enum: ['cod', 'online', 'wallet'], default: 'online' },
+      amount: { type: Number, default: 0 },
+      cashStatus: { type: String, enum: ['collected', 'partial', 'not_paid', null], default: null },
+      collected: { type: Number, default: 0 },
+      depositedAt: { type: Date, default: null },
+    },
+
+    photo: String,
+    // What the driver receives for this trip, after commission and its GST.
+    earning: { type: Number, default: 0 },
+    // How `earning` was worked out, fixed when the trip was offered.
+    pay: {
+      perKm: Number,
+      gross: Number,
+      commissionRate: Number,
+      commission: Number,
+      commissionGstRate: Number,
+      commissionGst: Number,
+    },
+    payoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'DriverPayout', default: null },
+    acceptedAt: Date,
+    closedAt: Date, // set when the job becomes done, missed or declined
+    onTime: Boolean,
+    missedReason: String,
+  },
+  { timestamps: true },
+);
+
+// One live pickup and one live delivery per order.
+jobSchema.index(
+  { orderId: 1, type: 1 },
+  { name: 'one_current_job', unique: true, partialFilterExpression: { current: true } },
+);
+jobSchema.index({ driver: 1, status: 1, closedAt: -1 });
+
+/** The job as the app sees it. The customer's OTP is never included. */
+jobSchema.methods.toClient = function toClient() {
+  const { name, phone, address, area, note, location } = this.customer;
+  return {
+    id: this.id,
+    orderId: this.orderId,
+    type: this.type,
+    status: this.status,
+    day: this.day,
+    slotLabel: this.slotLabel,
+    dueAt: this.dueAt,
+    customer: {
+      name,
+      phone,
+      address,
+      area,
+      note,
+      location: location ? { lat: location.lat, lng: location.lng } : null,
+    },
+    zoneName: this.zoneName ?? '',
+    offerExpiresAt: this.status === 'offered' ? (this.offerExpiresAt ?? null) : null,
+    distanceKm: this.distanceKm,
+    service: this.service,
+    bags: this.bags,
+    pieces: this.pieces,
+    weightKg: this.weightKg,
+    payment: {
+      method: this.payment.method,
+      amount: this.payment.amount,
+      cashStatus: this.payment.cashStatus,
+      collected: this.payment.collected,
+    },
+    pay: this.payBreakdown(),
+    paidOut: Boolean(this.payoutId),
+    closedAt: this.closedAt ?? null,
+    missedReason: this.missedReason ?? null,
+  };
+};
+
+/** Jobs saved before commission existed paid the driver their whole fee. */
+jobSchema.methods.payBreakdown = function payBreakdown() {
+  return {
+    // 0 for trips that paid a fixed fee.
+    perKm: this.pay?.perKm ?? 0,
+    distanceKm: this.distanceKm ?? null,
+    gross: this.pay?.gross ?? this.earning,
+    commissionRate: this.pay?.commissionRate ?? 0,
+    commission: this.pay?.commission ?? 0,
+    commissionGstRate: this.pay?.commissionGstRate ?? 0,
+    commissionGst: this.pay?.commissionGst ?? 0,
+    net: this.earning,
+  };
+};
+
+module.exports = { Job: mongoose.model('Job', jobSchema) };
