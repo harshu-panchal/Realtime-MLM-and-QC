@@ -3,7 +3,18 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, LayoutGrid, CalendarCheck, Wallet, User, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '../../context/CartContext';
+import { useCommerceMode } from '../../context/CommerceModeContext';
 import { motion } from 'framer-motion';
+
+// Class names are written out in full so Tailwind can detect them.
+const SHOP_THEME = {
+    activeItem: 'bg-[#fff0e6] text-[#ff5500] shadow-[0_-3px_10px_rgba(255,85,0,0.14)]',
+    cartButton: 'from-[#ff5500] to-[#ff7700] shadow-[0_10px_25px_rgba(255,85,0,0.5)]',
+};
+const LAUNDRY_THEME = {
+    activeItem: 'bg-blue-50 text-[#0b4fe8] shadow-[0_-3px_10px_rgba(11,79,232,0.14)]',
+    cartButton: 'from-[#0636c4] to-[#2f7bff] shadow-[0_10px_25px_rgba(11,79,232,0.5)]',
+};
 
 const isRouteActive = (itemPath, currentPath) => {
     if (itemPath === '/') {
@@ -38,31 +49,33 @@ const BottomNav = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { cartCount } = useCart();
+    const { isLaundry } = useCommerceMode();
+    const theme = isLaundry ? LAUNDRY_THEME : SHOP_THEME;
 
-    const leftNavItems = [
+    const navItems = [
         { label: 'Home', icon: Home, path: '/' },
         { label: 'Categories', icon: LayoutGrid, path: '/categories' },
         { label: 'Orders', icon: CalendarCheck, path: '/orders' },
-    ];
-
-    const rightNavItems = [
         { label: 'Wallet', icon: Wallet, path: '/wallet' },
         { label: 'Account', icon: User, path: '/profile' },
     ];
 
     return (
-        <div 
-            className="fixed bottom-0 left-0 right-0 z-[500] bg-white border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] md:hidden pointer-events-auto"
-            style={{ paddingBottom: "var(--app-safe-bottom, 0px)" }}
+        <nav
+            className="fixed bottom-0 left-0 right-0 z-[500] px-3 pb-2 md:hidden pointer-events-none"
+            style={{ marginBottom: "var(--app-safe-bottom, 0px)" }}
         >
-            <div className="max-w-lg mx-auto px-2 pt-1.5 pb-1 flex items-center justify-between relative">
+            <div className="relative max-w-lg mx-auto flex items-end rounded-[26px] border border-slate-100 bg-white px-2 py-2 shadow-[0_6px_28px_rgba(15,23,42,0.16)] pointer-events-auto">
 
-                {/* Center Elevated Cart Button */}
-                <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-3 z-20">
+                {/* Center Elevated Cart Button (sits high enough to clear a raised active tab) */}
+                <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-8 z-20">
                     <motion.button
                         whileTap={{ scale: 0.9 }}
                         onClick={() => navigate(cartCount > 0 ? '/checkout' : '/orders')}
-                        className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#ff5500] to-[#ff7700] text-white flex items-center justify-center border-[3.5px] border-white shadow-[0_10px_25px_rgba(255,85,0,0.5)] transition-all cursor-pointer hover:scale-105 active:scale-95"
+                        className={cn(
+                            "w-12 h-12 rounded-full bg-gradient-to-tr text-white flex items-center justify-center border-[3.5px] border-white transition-all cursor-pointer hover:scale-105 active:scale-95",
+                            theme.cartButton
+                        )}
                         title="View Cart"
                     >
                         <ShoppingCart size={19} className="text-white" strokeWidth={2.3} />
@@ -75,45 +88,34 @@ const BottomNav = () => {
                 </div>
 
                 {/* 5 Icons */}
-                <div className="flex items-center justify-between w-full">
-                    {[...leftNavItems, ...rightNavItems].map((item) => {
-                        const isActive = isRouteActive(item.path, location.pathname);
+                {navItems.map((item) => {
+                    const isActive = isRouteActive(item.path, location.pathname);
 
-                        return (
-                            <Link
-                                key={item.path}
-                                to={item.path}
+                    return (
+                        <Link
+                            key={item.path}
+                            to={item.path}
+                            aria-current={isActive ? "page" : undefined}
+                            className="flex flex-1 min-w-0 flex-col items-center gap-1"
+                        >
+                            <span
                                 className={cn(
-                                    "flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl transition-all duration-200 flex-1 min-w-0",
+                                    "flex items-center justify-center rounded-full transition-all duration-200",
                                     isActive
-                                        ? "text-[#ff5500] font-extrabold"
-                                        : "text-slate-500 hover:text-slate-700 font-medium"
+                                        ? cn("-mt-7 h-12 w-12 border-[5px] border-white", theme.activeItem)
+                                        : "h-7 w-7 text-slate-500"
                                 )}
                             >
-                                <motion.div
-                                    animate={{ scale: isActive ? 1.15 : 1, y: isActive ? -1 : 0 }}
-                                    transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                                    className={cn(
-                                        "flex items-center justify-center p-1 rounded-xl transition-colors",
-                                        isActive ? "bg-[#fff0e6]" : ""
-                                    )}
-                                >
-                                    <item.icon
-                                        size={18}
-                                        strokeWidth={isActive ? 2.5 : 2}
-                                        className={cn("transition-colors shrink-0", isActive ? "text-[#ff5500]" : "text-slate-500")}
-                                    />
-                                </motion.div>
-                                <span className={cn("text-[10px] whitespace-nowrap leading-none", isActive ? "text-[#ff5500] font-black" : "text-slate-500 font-medium")}>
-                                    {item.label}
-                                </span>
-                            </Link>
-                        );
-                    })}
-                </div>
-
+                                <item.icon size={21} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
+                            </span>
+                            <span className={cn("text-[11px] whitespace-nowrap leading-none", isActive ? "text-slate-900 font-extrabold" : "text-slate-500 font-medium")}>
+                                {item.label}
+                            </span>
+                        </Link>
+                    );
+                })}
             </div>
-        </div>
+        </nav>
     );
 };
 

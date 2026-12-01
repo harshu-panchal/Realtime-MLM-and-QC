@@ -171,7 +171,7 @@ const SellerCategoryProductsPage = () => {
   const isLoading = isLoadingMeta || (isLoadingProducts && rawActiveProducts.length === 0);
 
   return (
-    <div className="bg-white w-full max-w-lg md:max-w-5xl lg:max-w-6xl mx-auto relative font-sans flex flex-col overflow-hidden h-[calc(100dvh-3.25rem-var(--app-safe-bottom,0px))] md:h-[100dvh]">
+    <div className="bg-white w-full max-w-lg md:max-w-5xl lg:max-w-6xl mx-auto relative font-sans flex flex-col overflow-hidden h-[calc(100dvh-4.5rem-var(--app-safe-bottom,0px))] md:h-[100dvh]">
       {/* Sticky Top Header Bar */}
       <header className="shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/60 h-14 flex items-center justify-between px-4 transition-all">
         <button
