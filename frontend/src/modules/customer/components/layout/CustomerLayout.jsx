@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import Header from './Header';
 import Footer from './Footer';
 import BottomNav from './BottomNav';
+import LaundryBottomNav from '../laundry/LaundryBottomNav';
+import { useCommerceMode } from '../../context/CommerceModeContext';
 import MiniCart from '../shared/MiniCart';
 import ProductDetailSheet from '../shared/ProductDetailSheet';
 import VariantSelectionSheet from '../shared/VariantSelectionSheet';
@@ -19,6 +21,8 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
     const location = useLocation();
     const { isOpen: isProductDetailOpen } = useProductDetail();
     const { user, token } = useAuth();
+    const { isLaundry } = useCommerceMode();
+    const NavBar = isLaundry ? LaundryBottomNav : BottomNav;
 
     // Listen for Return OTPs (Real-time Alert for Customer)
     useEffect(() => {
@@ -89,6 +93,9 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
     const showBottomNav = showBottomNavProp !== undefined ? showBottomNavProp : !hideBottomNavRoutes.includes(path);
     const showCart = showCartProp !== undefined ? showCartProp : (!hideCartRoutes.includes(path) && !path.startsWith('/orders'));
 
+    // The laundry home has no product cart or shopping footer message.
+    const isLaundryHome = isLaundry && path === '/';
+
     // Condition to hide the MobileFooterMessage ("India's last minute app") on specific pages
     const hideFooterMessageRoutes = ['/profile', '/profile/edit'];
     const showFooterMessage = showBottomNav && !hideFooterMessageRoutes.includes(path) && !path.startsWith('/category');
@@ -97,7 +104,7 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
     // On desktop, we want to keep the header visible even if the modal is open
     const finalShowHeaderMobile = showHeader && !isProductDetailOpen;
     const finalShowBottomNavMobile = showBottomNav && !isProductDetailOpen;
-    const finalShowFooterMessageMobile = showFooterMessage && !isProductDetailOpen;
+    const finalShowFooterMessageMobile = showFooterMessage && !isProductDetailOpen && !isLaundryHome;
 
     return (
         <div className="min-h-screen bg-white flex flex-col font-sans">
@@ -119,7 +126,7 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
                 {children}
             </main>
 
-            {showCart && <MiniCart />}
+            {showCart && !isLaundryHome && <MiniCart />}
             <ProductDetailSheet />
             <VariantSelectionSheet />
             <CartConflictModal />
@@ -137,18 +144,18 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
             {finalShowBottomNavMobile && (
                 <div 
                     className="md:hidden w-full shrink-0" 
-                    style={{ height: "calc(3.25rem + var(--app-safe-bottom, 0px))" }}
+                    style={{ height: `calc(${isLaundry ? "5.5rem" : "3.25rem"} + var(--app-safe-bottom, 0px))` }}
                     aria-hidden="true" 
                 />
             )}
 
             {/* Bottom Nav logic */}
             <div className="md:hidden">
-                {finalShowBottomNavMobile && <BottomNav />}
+                {finalShowBottomNavMobile && <NavBar />}
             </div>
             {/* Desktop Bottom Nav doesn't exist usually, but just in case of future changes */}
             <div className="hidden md:block">
-                {showBottomNav && <BottomNav />}
+                {showBottomNav && <NavBar />}
             </div>
         </div>
     );

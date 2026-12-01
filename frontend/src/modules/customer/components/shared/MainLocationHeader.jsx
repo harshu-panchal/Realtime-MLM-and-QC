@@ -4,6 +4,7 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import Lottie from "lottie-react";
 import { Bolt } from "lucide-react";
 import LocationDrawer from "./LocationDrawer";
+import CommerceModeToggle from "./CommerceModeToggle";
 import { useLocation } from "../../context/LocationContext";
 import { useCommerceMode, COMMERCE_MODES } from "../../context/CommerceModeContext";
 import { useProductDetail } from "../../context/ProductDetailContext";
@@ -151,80 +152,6 @@ function CategoryNavColumn({
   );
 }
 
-const COMMERCE_MODE_OPTIONS = [
-  {
-    value: COMMERCE_MODES.QUICK,
-    label: "Q-Ecom",
-    pillClass: "border-emerald-500/30",
-    textClass: "text-emerald-700",
-  },
-  {
-    value: COMMERCE_MODES.SHOP_ALL,
-    label: "Ecom",
-    pillClass: "border-orange-500/30",
-    textClass: "text-orange-700",
-  },
-  {
-    value: COMMERCE_MODES.LAUNDRY,
-    label: "Laundry",
-    pillClass: "border-sky-500/30",
-    textClass: "text-sky-700",
-  },
-];
-
-function CommerceModeToggle({ mode, setMode, size = "sm", fullWidth = false, layoutId = "commerce-mode-pill" }) {
-  const slideTransition = { stiffness: 500, damping: 38, mass: 0.75 };
-  const isSmall = size === "sm";
-
-  return (
-    <div
-      className={cn(
-        "relative inline-flex items-center bg-slate-100/90 border border-slate-200/90 rounded-full p-[1.5px] shadow-3xs select-none",
-        isSmall ? "gap-0.5" : "gap-0.5 p-1",
-        fullWidth ? "w-full" : "shrink-0",
-      )}
-      role="tablist"
-      aria-label="Commerce Mode Toggle"
-    >
-      {COMMERCE_MODE_OPTIONS.map((option) => {
-        const isSelected = mode === option.value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={isSelected}
-            onClick={() => setMode(option.value)}
-            className={cn(
-              "relative flex items-center justify-center rounded-full cursor-pointer transition-colors z-10",
-              isSmall ? "px-1.5 py-0.5" : "px-3 py-1",
-              fullWidth ? "flex-1" : "",
-            )}
-          >
-            {isSelected && (
-              <motion.div
-                layoutId={layoutId}
-                transition={slideTransition}
-                className={cn(
-                  "absolute inset-0 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.15)] border",
-                  option.pillClass,
-                )}
-              />
-            )}
-            <span className={cn(
-              "relative z-10 font-black uppercase tracking-tight leading-none transition-colors",
-              isSmall ? "text-[8.5px]" : "text-[10px]",
-              isSelected ? option.textClass : "text-slate-500"
-            )}>
-              {option.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 const MainLocationHeader = ({
   categories = [],
   activeCategory,
@@ -258,7 +185,7 @@ const MainLocationHeader = ({
   }, []);
   const { currentLocation, refreshLocation, isFetchingLocation } =
     useLocation();
-  const { mode, setMode, isLaundry } = useCommerceMode();
+  const { mode, setMode } = useCommerceMode();
   const { isOpen: isProductDetailOpen } = useProductDetail();
   const { settings } = useSettings();
   const { cartCount } = useCart();
@@ -625,8 +552,8 @@ const MainLocationHeader = ({
             {/* Top Collapsible Area (Location & Toggle) */}
             <motion.div
               style={{
-                height: isLaundry ? "36px" : mobileTopHeight,
-                opacity: isLaundry ? 1 : mobileTopOpacity,
+                height: mobileTopHeight,
+                opacity: mobileTopOpacity,
                 overflow: "hidden"
               }}
               className="flex flex-col gap-1.5"
@@ -661,24 +588,22 @@ const MainLocationHeader = ({
               </div>
             </motion.div>
 
-            {/* Bottom row: Unified Search Bar with Mic and Scanner SVG (product search, hidden in Laundry mode) */}
-            {!isLaundry && (
-              <div
-                onClick={handleSearchClick}
-                className="w-full bg-white border border-[#FF8200]/70 rounded-full px-4 h-10 flex items-center shadow-[0_0_10px_rgba(255,130,0,0.2)] cursor-pointer hover:shadow-[0_0_14px_rgba(255,130,0,0.3)] transition-all"
-              >
-                <SearchIcon sx={{ color: "#FF8200", fontSize: 20 }} className="shrink-0" />
-                <input
-                  type="text"
-                  placeholder='Search "Atta, Rice, Oil, Maggi..."'
-                  readOnly
-                  className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-bold placeholder:text-slate-400 text-[12.5px] cursor-pointer"
-                />
-                <div className="flex items-center gap-3.5 shrink-0 ml-1">
-                  <MicIcon sx={{ color: "#78909c", fontSize: 20 }} className="cursor-pointer" />
-                </div>
+            {/* Bottom row: Unified Search Bar with Mic and Scanner SVG */}
+            <div
+              onClick={handleSearchClick}
+              className="w-full bg-white border border-[#FF8200]/70 rounded-full px-4 h-10 flex items-center shadow-[0_0_10px_rgba(255,130,0,0.2)] cursor-pointer hover:shadow-[0_0_14px_rgba(255,130,0,0.3)] transition-all"
+            >
+              <SearchIcon sx={{ color: "#FF8200", fontSize: 20 }} className="shrink-0" />
+              <input
+                type="text"
+                placeholder='Search "Atta, Rice, Oil, Maggi..."'
+                readOnly
+                className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-bold placeholder:text-slate-400 text-[12.5px] cursor-pointer"
+              />
+              <div className="flex items-center gap-3.5 shrink-0 ml-1">
+                <MicIcon sx={{ color: "#78909c", fontSize: 20 }} className="cursor-pointer" />
               </div>
-            )}
+            </div>
           </div>
 
           {/* Categories Navigation Row (Shop All mode only — Quick mode uses the

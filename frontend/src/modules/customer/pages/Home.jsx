@@ -576,12 +576,15 @@ const Home = () => {
   const isLaundryMode = mode === COMMERCE_MODES.LAUNDRY;
 
   return (
-    <div className={cn("min-h-screen bg-white", isLaundryMode ? "pt-[64px] md:pt-[110px]" : isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
-      <MainLocationHeader
-        categories={displayCategories}
-        activeCategory={activeCategory}
-        onCategorySelect={handleHeaderCategorySelect}
-      />
+    <div className={cn("min-h-screen bg-white", isLaundryMode ? "pt-0" : isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
+      {/* Laundry mode has its own header inside LaundryHome */}
+      {!isLaundryMode && (
+        <MainLocationHeader
+          categories={displayCategories}
+          activeCategory={activeCategory}
+          onCategorySelect={handleHeaderCategorySelect}
+        />
+      )}
 
       <>
         {/* Hero Banners (displayed in both Quick and ShopAll modes) */}
