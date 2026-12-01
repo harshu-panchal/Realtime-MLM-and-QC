@@ -19,7 +19,7 @@ import { isMobileOrWebView } from "@/core/utils/deviceUtils";
 import { customerApi } from "../services/customerApi";
 import { toast } from "sonner";
 import ProductCard from "../components/shared/ProductCard";
-import MainLocationHeader from "../components/shared/MainLocationHeader";
+import MainLocationHeader, { CategoryNavColumn } from "../components/shared/MainLocationHeader";
 import { useProductDetail } from "../context/ProductDetailContext";
 import { cn } from "@/lib/utils";
 import CardBanner from "@/assets/CardBanner.jpg";
@@ -570,11 +570,12 @@ const Home = () => {
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
 
   return (
-    <div className={cn("min-h-screen bg-white", isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
+    <div className={cn("min-h-screen bg-white", "pt-[100px] md:pt-[110px]")}>
       <MainLocationHeader
         categories={displayCategories}
         activeCategory={activeCategory}
         onCategorySelect={handleHeaderCategorySelect}
+        showCategoryNav={false}
       />
 
       <>
@@ -620,6 +621,19 @@ const Home = () => {
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */
           <>
+            {/* E-commerce header categories (ALL + headers) — shown below the banner */}
+            {displayCategories.length > 0 && (
+              <div className="flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1">
+                {displayCategories.map((cat) => (
+                  <CategoryNavColumn
+                    key={cat.id || cat._id}
+                    cat={cat}
+                    isActive={(activeCategory?.id || activeCategory?._id) === (cat.id || cat._id)}
+                    onCategorySelect={handleHeaderCategorySelect}
+                  />
+                ))}
+              </div>
+            )}
             {/* Selected header: its main categories (name) with subcategory images in a horizontal row (from DB) */}
             <EcomHeaderCategorySections
               header={activeCategory}
