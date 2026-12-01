@@ -14,6 +14,7 @@ const AUDIENCES = [
     { key: 'customer', label: 'Customer' },
     { key: 'seller', label: 'Seller' },
     { key: 'delivery', label: 'Delivery' },
+    { key: 'driver', label: 'Driver' },
 ];
 
 const quillModules = {

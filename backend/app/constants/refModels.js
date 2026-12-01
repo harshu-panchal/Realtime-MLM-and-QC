@@ -36,6 +36,7 @@ export const USER_MODEL_NAMES = Object.freeze({
   USER: "User",
   SELLER: "Seller",
   DELIVERY: "Delivery",
+  DRIVER: "Driver",
   ADMIN: "Admin",
 });
 

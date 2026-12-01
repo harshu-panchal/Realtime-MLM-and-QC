@@ -1,5 +1,6 @@
 import customerRoute from "./customerAuth.js";
 import deliveryRoute from "./deliveryAuth.js";
+import driverRoute from "./driverRoutes.js";
 import adminRoute from "./adminAuth.js";
 import sellerRoute from "./sellerAuth.js";
 import categoryRoute from "./categoryRoutes.js";
@@ -44,6 +45,7 @@ const setupRoutes = (app) => {
 
     router.use("/customer", customerRoute);
     router.use("/delivery", deliveryRoute);
+    router.use("/driver", driverRoute);
     // categoryRoute is mounted twice on purpose:
     //   /admin/categories → admin category management (auth enforced inside the router)
     //   /categories       → public category browsing (read-only handlers)

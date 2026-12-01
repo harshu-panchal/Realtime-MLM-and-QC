@@ -19,6 +19,7 @@ export const STORAGE_KEYS = Object.freeze({
     AUTH_SELLER: 'auth_seller',
     AUTH_ADMIN: 'auth_admin',
     AUTH_DELIVERY: 'auth_delivery',
+    AUTH_DRIVER: 'auth_driver',
     AUTH_LEGACY: 'token',
 
     // ── Guest-mode state (overridden by backend once authenticated) ──────────
@@ -39,6 +40,7 @@ export const STORAGE_KEYS = Object.freeze({
     // ── Delivery operational state ───────────────────────────────────────────
     DELIVERY_LAST_LOCATION: 'delivery_partner_last_location',
     DELIVERY_HANDLED_INCOMING: 'deliveryHandledIncomingOrderIds',
+    DRIVER_LAST_LOCATION: 'driver_last_location',
 });
 
 /**

@@ -9,7 +9,7 @@ const legalPageSchema = new mongoose.Schema(
         },
         audience: {
             type: String,
-            enum: ["customer", "seller", "delivery"],
+            enum: ["customer", "seller", "delivery", "driver"],
             required: true,
         },
         title: {

@@ -22,6 +22,7 @@ import Auth from '../../modules/seller/pages/Auth';
 import ApplicationPending from '../../modules/seller/pages/ApplicationPending';
 import AdminAuth from '../../modules/admin/pages/AdminAuth';
 import DeliveryAuth from '../../modules/delivery/pages/DeliveryAuth';
+import DriverAuth from '../../modules/driver/pages/DriverAuth';
 import CustomerAuth from '../../modules/customer/pages/CustomerAuth';
 
 // Customer Pages (lazy-loaded)
@@ -57,6 +58,7 @@ const NotificationsPage = lazy(() => import('../../modules/customer/pages/Notifi
 const SellerModule = lazy(() => import('../../modules/seller/routes/index'));
 const AdminModule = lazy(() => import('../../modules/admin/routes/index'));
 const DeliveryModule = lazy(() => import('../../modules/delivery/routes/index'));
+const DriverModule = lazy(() => import('../../modules/driver/routes/index'));
 const PosApp = lazy(() => import('../../modules/pos/PosApp'));
 const DynamicLegalPage = lazy(() => import('../../shared/components/DynamicLegalPage'));
 
@@ -124,6 +126,10 @@ const AppRouter = () => {
                     path: 'delivery/auth',
                     element: <DeliveryAuth />,
                 },
+                {
+                    path: 'driver/auth',
+                    element: <DriverAuth />,
+                },
                 // Public legal pages for each module
                 {
                     path: 'seller/terms',
@@ -140,6 +146,14 @@ const AppRouter = () => {
                 {
                     path: 'delivery/privacy',
                     element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DynamicLegalPage type="privacy" audience="delivery" /></Suspense>,
+                },
+                {
+                    path: 'driver/terms',
+                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DynamicLegalPage type="terms" audience="driver" /></Suspense>,
+                },
+                {
+                    path: 'driver/privacy',
+                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DynamicLegalPage type="privacy" audience="driver" /></Suspense>,
                 },
                 // POS billing panel for counter cashiers (own PIN login, separate session)
                 {
@@ -172,6 +186,16 @@ const AppRouter = () => {
                         <ProtectedRoute>
                             <RoleGuard allowedRoles={[UserRole.DELIVERY]}>
                                 <DeliveryModule />
+                            </RoleGuard>
+                        </ProtectedRoute>
+                    ),
+                },
+                {
+                    path: 'driver/*',
+                    element: (
+                        <ProtectedRoute>
+                            <RoleGuard allowedRoles={[UserRole.DRIVER]}>
+                                <DriverModule />
                             </RoleGuard>
                         </ProtectedRoute>
                     ),

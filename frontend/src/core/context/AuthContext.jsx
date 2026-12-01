@@ -21,6 +21,7 @@ const ROLE_STORAGE_KEYS = {
     seller: STORAGE_KEYS.AUTH_SELLER,
     admin: STORAGE_KEYS.AUTH_ADMIN,
     delivery: STORAGE_KEYS.AUTH_DELIVERY,
+    driver: STORAGE_KEYS.AUTH_DRIVER,
 };
 
 const LEGACY_TOKEN_KEY = STORAGE_KEYS.AUTH_LEGACY;
@@ -33,6 +34,7 @@ export const AuthProvider = ({ children }) => {
         seller: getSafeToken('seller'),
         admin: getSafeToken('admin'),
         delivery: getSafeToken('delivery'),
+        driver: getSafeToken('driver'),
     });
 
     // Subscribe to the activeRoleStore so this context re-renders whenever the
@@ -57,6 +59,7 @@ export const AuthProvider = ({ children }) => {
                 seller: getSafeToken('seller'),
                 admin: getSafeToken('admin'),
                 delivery: getSafeToken('delivery'),
+                driver: getSafeToken('driver'),
             });
         };
 
@@ -221,6 +224,7 @@ export const AuthProvider = ({ children }) => {
         if (path.startsWith('/admin')) window.location.href = '/admin/auth';
         else if (path.startsWith('/seller')) window.location.href = '/seller/auth';
         else if (path.startsWith('/delivery')) window.location.href = '/delivery/auth';
+        else if (path.startsWith('/driver')) window.location.href = '/driver/auth';
         else window.location.href = '/login';
     };
 

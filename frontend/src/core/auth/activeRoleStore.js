@@ -24,6 +24,7 @@ export const ROLES = Object.freeze({
     ADMIN: 'admin',
     SELLER: 'seller',
     DELIVERY: 'delivery',
+    DRIVER: 'driver',
     CUSTOMER: 'customer',
 });
 
@@ -36,6 +37,7 @@ function inferRoleFromUrl() {
     if (path.startsWith('/seller')) return ROLES.SELLER;
     if (path.startsWith('/admin')) return ROLES.ADMIN;
     if (path.startsWith('/delivery')) return ROLES.DELIVERY;
+    if (path.startsWith('/driver')) return ROLES.DRIVER;
     return ROLES.CUSTOMER;
 }
 

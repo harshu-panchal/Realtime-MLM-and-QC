@@ -37,6 +37,8 @@ import "../models/coupon.js";
 import "../models/customer.js"; // Registers as mongoose.model("User")
 import "../models/delivery.js";
 import "../models/deliveryAssignment.js";
+import "../models/driver.js";
+import "../models/laundryBooking.js";
 import "../models/order.js";
 import "../models/orderOtp.js";
 import "../models/otpVerification.js";
@@ -89,12 +91,14 @@ export const REQUIRED_MODELS = Object.freeze([
   "User",
   "Seller",
   "Delivery",
+  "Driver",
   "Admin",
 
   // Catalog
   "Product",
   "Category",
   "LaundryCategory",
+  "LaundryBooking",
   "Coupon",
   "Offer",
   "OfferSection",
