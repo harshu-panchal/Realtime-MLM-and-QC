@@ -42,6 +42,7 @@ import {
 import PromoMarquee from "../components/home/PromoMarquee";
 import CategoryGrid from "../components/home/CategoryGrid";
 import QuickHeaderCategorySections from "../components/home/QuickHeaderCategorySections";
+import EcomHeaderCategorySections from "../components/home/EcomHeaderCategorySections";
 import QuickCategorySlider from "../components/home/QuickCategorySlider";
 import LowestPriceSection from "../components/home/LowestPriceSection";
 import OfferSections from "../components/home/OfferSections";
@@ -611,15 +612,28 @@ const Home = () => {
             {/* One section per header category with its categories (from DB) */}
             <QuickHeaderCategorySections
               headers={displayCategories}
-              categoryMap={displayCategoryMap}
-              onSelect={(header, cat) =>
-                navigate(`/category/${header._id || header.id}/sellers`, { state: { categoryName: cat ? cat.name : header.name } })
+              onSelect={(header) =>
+                navigate(`/quick/browse/${header._id || header.id}`, { state: { categoryName: header.name } })
               }
             />
           </div>
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */
           <>
+            {/* Selected header: its main categories (name) with subcategory images in a horizontal row (from DB) */}
+            <EcomHeaderCategorySections
+              header={activeCategory}
+              categoryMap={displayCategoryMap}
+              subcategoryMap={displaySubcategoryMap}
+              onCategoryClick={(cat) => {
+                window.scrollTo(0, 0);
+                navigate(`/category/${cat._id || cat.id}`);
+              }}
+              onSubcategoryClick={(cat, sub) => {
+                window.scrollTo(0, 0);
+                navigate(`/category/${cat._id || cat.id}`, { state: { activeSubcategoryId: sub._id } });
+              }}
+            />
             <div className="mt-4 md:mt-6">
               <FestivalDealsSection />
             </div>
