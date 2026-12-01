@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Tag, ChevronRight } from "lucide-react";
-import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import LocalLaundryServiceOutlinedIcon from "@mui/icons-material/LocalLaundryServiceOutlined";
 import DryCleaningOutlinedIcon from "@mui/icons-material/DryCleaningOutlined";
 import IronOutlinedIcon from "@mui/icons-material/IronOutlined";
@@ -10,10 +9,6 @@ import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { cn } from "@/lib/utils";
-import { useLocation } from "../../context/LocationContext";
-import { useCommerceMode } from "../../context/CommerceModeContext";
-import CommerceModeToggle from "../shared/CommerceModeToggle";
-import LocationDrawer from "../shared/LocationDrawer";
 import LaundryBasket from "./LaundryBasket";
 import { shareApp } from "./shareApp";
 
@@ -111,9 +106,6 @@ const LaundryHome = () => {
   const navigate = useNavigate();
   const { user, refreshUser } = useAuth();
   const { settings } = useSettings();
-  const { currentLocation, isFetchingLocation } = useLocation();
-  const { mode, setMode } = useCommerceMode();
-  const [isLocationOpen, setIsLocationOpen] = useState(false);
 
   // Keep wallet balance and earnings current.
   useEffect(() => {
@@ -124,30 +116,9 @@ const LaundryHome = () => {
 
   return (
     <div className="mx-auto max-w-lg pb-6">
-      {/* Header */}
-      <div className="rounded-b-[32px] bg-gradient-to-br from-[#0636c4] via-[#0b4fe8] to-[#2f7bff] px-5 pt-3 pb-5 text-white shadow-[0_10px_25px_rgba(11,79,232,0.25)]">
-        <CommerceModeToggle mode={mode} setMode={setMode} size="md" fullWidth layoutId="commerce-mode-pill-laundry" />
-
-        <div className="mt-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate text-[22px] font-extrabold leading-tight">Hi, {firstName}</h1>
-            <button
-              type="button"
-              onClick={() => setIsLocationOpen(true)}
-              className="mt-0.5 block max-w-full truncate text-left text-[13px] font-semibold text-white/80"
-            >
-              Pickup from {isFetchingLocation ? "detecting location..." : currentLocation.name}
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate("/notifications")}
-            aria-label="Notifications"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 active:scale-95 transition-transform"
-          >
-            <NotificationsNoneOutlinedIcon sx={{ fontSize: 22 }} />
-          </button>
-        </div>
+      {/* Greeting and pickup booking */}
+      <div className="mx-4 mt-2 rounded-[24px] bg-gradient-to-br from-[#0636c4] via-[#0b4fe8] to-[#2f7bff] p-4 text-white shadow-[0_10px_25px_rgba(11,79,232,0.25)]">
+        <h1 className="truncate text-[22px] font-extrabold leading-tight">Hi, {firstName}</h1>
 
         <button
           type="button"
@@ -164,7 +135,7 @@ const LaundryHome = () => {
         </button>
       </div>
 
-      <div className="space-y-5 px-5 pt-4">
+      <div className="space-y-5 px-4 pt-4">
         {/* Services */}
         <section>
           <div className="mb-3 flex items-center justify-between">
@@ -247,8 +218,6 @@ const LaundryHome = () => {
           </button>
         </div>
       </div>
-
-      <LocationDrawer isOpen={isLocationOpen} onClose={() => setIsLocationOpen(false)} />
     </div>
   );
 };
