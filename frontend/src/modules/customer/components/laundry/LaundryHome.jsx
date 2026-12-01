@@ -5,7 +5,6 @@ import { Tag, ChevronRight } from "lucide-react";
 import LocalLaundryServiceOutlinedIcon from "@mui/icons-material/LocalLaundryServiceOutlined";
 import DryCleaningOutlinedIcon from "@mui/icons-material/DryCleaningOutlined";
 import IronOutlinedIcon from "@mui/icons-material/IronOutlined";
-import StarBorderRoundedIcon from "@mui/icons-material/StarBorderRounded";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { cn } from "@/lib/utils";
@@ -14,14 +13,6 @@ import { formatLaundryPrice } from "@shared/constants/laundryPricing";
 import LaundryBasket from "./LaundryBasket";
 import LaundryPriceSheet, { LaundryCategoryIcon } from "./LaundryPriceSheet";
 import { shareApp } from "./shareApp";
-
-// Fallback services used only until admin adds Laundry categories.
-const FALLBACK_SERVICES = [
-  { id: "wash", name: "Wash", Icon: LocalLaundryServiceOutlinedIcon },
-  { id: "dry-clean", name: "Dry clean", Icon: DryCleaningOutlinedIcon },
-  { id: "ironing", name: "Ironing", Icon: IronOutlinedIcon },
-  { id: "premium", name: "Premium", Icon: StarBorderRoundedIcon },
-];
 
 // SAMPLE offer taken from the design: the code is not redeemable.
 const SAMPLE_OFFER = {
@@ -145,20 +136,15 @@ const LaundryHome = () => {
   }, []);
 
   const hasDynamicCategories = laundryCategories.length > 0;
-  const displayedServices = hasDynamicCategories ? laundryCategories : FALLBACK_SERVICES;
 
   const handleOpenCategory = (service) => {
-    if (!hasDynamicCategories) {
-      showComingSoon(`${service.name} booking`);
-      return;
-    }
     setSelectedCategoryId(String(service._id || service.id));
     setIsPriceSheetOpen(true);
   };
 
   const handleOpenPriceList = () => {
     if (!hasDynamicCategories) {
-      showComingSoon("Price list");
+      toast.info("No laundry services configured yet");
       return;
     }
     setSelectedCategoryId("all");
@@ -193,23 +179,30 @@ const LaundryHome = () => {
         <section>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[15px] font-extrabold text-slate-900">Book a service</h2>
-            <button type="button" onClick={handleOpenPriceList} className="text-[13px] font-bold text-[#0b4fe8]">
-              Price list
-            </button>
+            {hasDynamicCategories && (
+              <button type="button" onClick={handleOpenPriceList} className="text-[13px] font-bold text-[#0b4fe8]">
+                Price list
+              </button>
+            )}
           </div>
-          {isLoadingCategories && laundryCategories.length === 0 ? (
+          {isLoadingCategories ? (
             <div className="grid grid-cols-4 gap-2.5">
               {[0, 1, 2, 3].map((idx) => (
                 <div key={idx} className="h-[88px] rounded-2xl bg-slate-100 animate-pulse" />
               ))}
             </div>
+          ) : !hasDynamicCategories ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center">
+              <p className="text-xs font-bold text-slate-700">No laundry services configured yet</p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Categories and rates added in Admin will appear here automatically.
+              </p>
+            </div>
           ) : (
             <div className="grid grid-cols-4 gap-2.5">
-              {displayedServices.map((service) => {
+              {laundryCategories.map((service) => {
                 const sid = service._id || service.id;
-                const priceBadge = hasDynamicCategories
-                  ? formatLaundryPrice(service.price, service.pricingUnit)
-                  : "";
+                const priceBadge = formatLaundryPrice(service.price, service.pricingUnit);
                 return (
                   <button
                     key={sid}

@@ -51,6 +51,7 @@ const DriverAuth = () => {
   const [docFiles, setDocFiles] = useState({});
   const [regOtp, setRegOtp] = useState("");
   const [agreed, setAgreed] = useState(true);
+  const [didSkipKyc, setDidSkipKyc] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isHelplineOpen, setIsHelplineOpen] = useState(false);
 
@@ -132,34 +133,50 @@ const DriverAuth = () => {
     }
   };
 
-  const handleSubmitRegistration = async () => {
+  const handleSubmitRegistration = async ({ skipKyc = false } = {}) => {
+    const phone = normalizePhoneDigits(regForm.phone);
+    if (!regForm.name.trim() || phone.length !== 10) {
+      toast.error("Enter your full name and 10-digit mobile number first");
+      setRegisterStep(1);
+      return;
+    }
+
     if (!agreed) {
       toast.error("Please accept the Driver Terms & Conditions");
       return;
     }
-    const missingRequired = ["selfie", "aadharFront", "panCard", "drivingLicense"].filter(
-      (key) => !docFiles[key],
-    );
-    if (missingRequired.length > 0) {
-      toast.error("Please upload Selfie, Aadhaar Front, PAN Card, and Driving License");
-      return;
+
+    if (!skipKyc) {
+      const missingRequired = ["selfie", "aadharFront", "panCard", "drivingLicense"].filter(
+        (key) => !docFiles[key],
+      );
+      if (missingRequired.length > 0) {
+        toast.error("Please upload Selfie, Aadhaar Front, PAN Card, and Driving License");
+        return;
+      }
     }
 
     setIsSubmitting(true);
     try {
       const fd = new FormData();
-      const phone = normalizePhoneDigits(regForm.phone);
       Object.entries({ ...regForm, phone }).forEach(([k, v]) => {
         if (v !== undefined && v !== null && String(v).trim() !== "") {
           fd.append(k, String(v).trim());
         }
       });
-      Object.entries(docFiles).forEach(([key, file]) => {
-        if (file) fd.append(key, file);
-      });
+      if (!skipKyc) {
+        Object.entries(docFiles).forEach(([key, file]) => {
+          if (file) fd.append(key, file);
+        });
+      }
 
       await driverApi.sendSignupOtp(fd);
-      toast.success("OTP sent to verify your mobile number");
+      setDidSkipKyc(skipKyc);
+      toast.success(
+        skipKyc
+          ? "OTP sent! Verify your mobile number and complete KYC anytime later."
+          : "OTP sent to verify your mobile number",
+      );
       setRegisterStep(4);
     } catch (error) {
       toast.error(error.response?.data?.message || "Registration failed");
@@ -182,8 +199,13 @@ const DriverAuth = () => {
       const { token, driver } = res.data?.result || {};
       if (!token || !driver) throw new Error("Verification failed");
       login({ ...driver, role: "driver", token });
-      toast.success("Account created! Your documents are submitted for admin review.");
-      navigate("/driver/verification", { replace: true });
+      const isIncomplete = driver.verificationStatus === "incomplete";
+      toast.success(
+        isIncomplete
+          ? "Registered! Complete verification from Profile before going online."
+          : "Account created! Your documents are submitted for admin review.",
+      );
+      navigate(isIncomplete ? "/driver/jobs" : "/driver/verification", { replace: true });
     } catch (error) {
       toast.error(error.response?.data?.message || "Invalid or expired OTP");
     } finally {
@@ -292,7 +314,7 @@ const DriverAuth = () => {
             </form>
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -303,9 +325,21 @@ const DriverAuth = () => {
                   <ArrowLeft size={15} />
                   Back
                 </button>
-                <span className="text-[11px] font-extrabold text-[#0b4fe8]">
-                  Step {registerStep} of 4
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] font-extrabold text-[#0b4fe8]">
+                    Step {registerStep} of 4
+                  </span>
+                  {registerStep < 4 && (
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => handleSubmitRegistration({ skipKyc: true })}
+                      className="rounded-full bg-slate-100 hover:bg-slate-200 px-3 py-1 text-[11px] font-extrabold text-slate-700 transition-colors disabled:opacity-50"
+                    >
+                      Skip
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>
@@ -316,8 +350,8 @@ const DriverAuth = () => {
                   {registerStep === 4 && "Verify mobile OTP"}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {registerStep === 1 && "Enter your contact details to get started."}
-                  {registerStep === 2 && "Required for admin background & vehicle verification."}
+                  {registerStep === 1 && "Enter your contact details or skip KYC steps to complete later."}
+                  {registerStep === 2 && "Required for admin background & vehicle verification, or skip for now."}
                   {registerStep === 3 && "Admin will verify these before activating pickups & drops."}
                   {registerStep === 4 && `Enter the 4-digit OTP sent to ${regForm.phone}.`}
                 </p>
@@ -327,6 +361,7 @@ const DriverAuth = () => {
                 <div className="space-y-3">
                   <input
                     type="text"
+                    maxLength={80}
                     placeholder="Full Name *"
                     value={regForm.name}
                     onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
@@ -335,13 +370,17 @@ const DriverAuth = () => {
                   <input
                     type="tel"
                     inputMode="numeric"
+                    maxLength={10}
                     placeholder="10-digit Mobile Number *"
                     value={regForm.phone}
-                    onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                    onChange={(e) =>
+                      setRegForm({ ...regForm, phone: e.target.value.replace(/\D/g, "").slice(0, 10) })
+                    }
                     className="w-full rounded-2xl bg-slate-100 px-4 py-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-[#0b4fe8]/30"
                   />
                   <input
                     type="email"
+                    maxLength={120}
                     placeholder="Email (optional)"
                     value={regForm.email}
                     onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
@@ -349,6 +388,7 @@ const DriverAuth = () => {
                   />
                   <input
                     type="text"
+                    maxLength={80}
                     placeholder="City / Area"
                     value={regForm.city}
                     onChange={(e) => setRegForm({ ...regForm, city: e.target.value })}
@@ -356,6 +396,7 @@ const DriverAuth = () => {
                   />
                   <textarea
                     rows={2}
+                    maxLength={250}
                     placeholder="Residential Address"
                     value={regForm.address}
                     onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
@@ -367,6 +408,14 @@ const DriverAuth = () => {
                     className="w-full rounded-2xl bg-slate-950 py-3.5 text-sm font-extrabold text-white"
                   >
                     Continue
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSubmitRegistration({ skipKyc: true })}
+                    className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 py-3 text-xs font-extrabold text-slate-700 transition-colors disabled:opacity-60"
+                  >
+                    {isSubmitting ? "Sending OTP..." : "Skip registration details for now"}
                   </button>
                 </div>
               )}
@@ -386,6 +435,7 @@ const DriverAuth = () => {
                   </select>
                   <input
                     type="text"
+                    maxLength={16}
                     placeholder="Number Plate (e.g. MP02AB1234) *"
                     value={regForm.vehicleNumber}
                     onChange={(e) =>
@@ -395,6 +445,7 @@ const DriverAuth = () => {
                   />
                   <input
                     type="text"
+                    maxLength={24}
                     placeholder="Driving License Number *"
                     value={regForm.drivingLicenseNumber}
                     onChange={(e) =>
@@ -429,6 +480,14 @@ const DriverAuth = () => {
                     className="w-full rounded-2xl bg-slate-950 py-3.5 text-sm font-extrabold text-white"
                   >
                     Continue to documents
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSubmitRegistration({ skipKyc: true })}
+                    className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 py-3 text-xs font-extrabold text-slate-700 transition-colors disabled:opacity-60"
+                  >
+                    {isSubmitting ? "Sending OTP..." : "Skip for now"}
                   </button>
                 </div>
               )}
@@ -467,10 +526,18 @@ const DriverAuth = () => {
                   <button
                     type="button"
                     disabled={isSubmitting}
-                    onClick={handleSubmitRegistration}
+                    onClick={() => handleSubmitRegistration({ skipKyc: false })}
                     className="w-full rounded-2xl bg-slate-950 py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
                   >
                     {isSubmitting ? "Submitting..." : "Submit & Send OTP"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => handleSubmitRegistration({ skipKyc: true })}
+                    className="w-full rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 py-3 text-xs font-extrabold text-slate-700 transition-colors disabled:opacity-60"
+                  >
+                    {isSubmitting ? "Sending OTP..." : "Skip document upload for now"}
                   </button>
                 </div>
               )}
@@ -479,7 +546,11 @@ const DriverAuth = () => {
                 <form onSubmit={handleVerifyRegistrationOtp} className="space-y-4">
                   <div className="rounded-2xl bg-blue-50 p-3.5 text-xs font-semibold text-[#0b4fe8] flex items-center gap-2">
                     <CheckCircle2 size={16} className="shrink-0" />
-                    <span>Documents attached. Verify your mobile OTP to complete submission.</span>
+                    <span>
+                      {didSkipKyc
+                        ? "KYC skipped for now. Verify your mobile OTP to enter the app and complete verification anytime."
+                        : "Documents attached. Verify your mobile OTP to complete submission."}
+                    </span>
                   </div>
                   <input
                     type="text"
