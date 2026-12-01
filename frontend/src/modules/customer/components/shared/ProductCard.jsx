@@ -410,7 +410,7 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
         <div className={cn("relative w-full overflow-hidden flex items-center justify-center p-0.5", layout === "list" ? "w-[90px] h-[90px] shrink-0" : "aspect-square")}>
           {/* Discount Badge (Top-Left Orange Speech Bubble) */}
           {discountText && (
-            <div className="absolute top-0 left-0 z-10 bg-[#FF8200] text-white font-black text-[9.5px] px-2.5 py-1 rounded-[10px_10px_10px_0px] shadow-3xs tracking-tight leading-none select-none">
+            <div className="absolute top-0 left-0 z-10 bg-[var(--mode-accent,#FF8200)] text-white font-black text-[9.5px] px-2.5 py-1 rounded-[10px_10px_10px_0px] shadow-3xs tracking-tight leading-none select-none">
               {discountText}
             </div>
           )}
@@ -468,7 +468,7 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
             <div className="shrink-0 ml-auto">
               {quantity > 0 ? (
                 <div 
-                  className="h-8 min-w-[68px] flex items-center justify-between rounded-sm bg-[#FF8200] text-white shadow-sm"
+                  className="h-8 min-w-[68px] flex items-center justify-between rounded-sm bg-[var(--mode-accent,#FF8200)] text-white shadow-sm"
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
                 >
                   <button 
@@ -490,7 +490,7 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
               ) : (
                 <button
                   onClick={handleAddToCart}
-                  className="h-8 min-w-[68px] px-4 rounded-sm border border-[#FF8200] bg-transparent text-[#FF8200] flex items-center justify-center font-bold text-[13px] uppercase active:scale-95 transition-all hover:bg-orange-50"
+                  className="h-8 min-w-[68px] px-4 rounded-sm border border-[var(--mode-accent,#FF8200)] bg-transparent text-[var(--mode-accent,#FF8200)] flex items-center justify-center font-bold text-[13px] uppercase active:scale-95 transition-all hover:bg-orange-50"
                   title="Add to Cart"
                 >
                   ADD

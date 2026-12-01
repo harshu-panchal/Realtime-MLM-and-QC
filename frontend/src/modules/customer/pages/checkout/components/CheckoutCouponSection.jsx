@@ -160,7 +160,7 @@ const CheckoutCouponSection = React.memo(function CheckoutCouponSection({
                       className={`w-full py-2.5 rounded-xl font-bold text-sm transition-all ${
                         selectedCoupon?.code === coupon.code
                           ? "bg-white text-primary border-2 border-primary cursor-default"
-                          : "bg-primary text-primary-foreground hover:bg-[#0b721b]"
+                          : "bg-primary text-primary-foreground hover:bg-[var(--mode-accent-dark,#0b721b)]"
                       }`}>
                       {selectedCoupon?.code === coupon.code ? "Applied" : "Apply Now"}
                     </button>

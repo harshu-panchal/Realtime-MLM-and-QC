@@ -165,7 +165,7 @@ const LaundryHome = () => {
         <button
           type="button"
           onClick={() => showComingSoon("Laundry offers")}
-          className="flex w-full items-center gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-emerald-50 p-3.5 text-left"
+          className="flex w-full items-center gap-3 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-green-50 p-3.5 text-left"
         >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0b4fe8] text-white">
             <Tag size={20} />
@@ -194,7 +194,7 @@ const LaundryHome = () => {
           </button>
           <button type="button" onClick={() => navigate("/wallet")} className="rounded-2xl bg-slate-100 p-3.5 text-left">
             <span className="block text-xs font-medium text-slate-500">Total earnings</span>
-            <span className="mt-1 block truncate text-xl font-extrabold text-emerald-700">
+            <span className="mt-1 block truncate text-xl font-extrabold text-green-700">
               {formatAmount(user?.mlmInfo?.totalEarning)}
             </span>
             <span className="mt-1 flex items-center text-xs font-bold text-[#0b4fe8]">

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect } from 'react';
 import Header from './Header';
 import Footer from './Footer';
 import BottomNav from './BottomNav';
@@ -21,6 +21,14 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
     const { isOpen: isProductDetailOpen } = useProductDetail();
     const { user, token } = useAuth();
     const { isLaundry } = useCommerceMode();
+
+    // Applies the laundry colour theme (see index.css) before the page paints.
+    useLayoutEffect(() => {
+        if (!isLaundry) return;
+        const root = document.documentElement;
+        root.dataset.commerceMode = 'laundry';
+        return () => { delete root.dataset.commerceMode; };
+    }, [isLaundry]);
 
     // Listen for Return OTPs (Real-time Alert for Customer)
     useEffect(() => {
