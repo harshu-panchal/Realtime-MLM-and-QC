@@ -48,7 +48,6 @@ import OfferSections from "../components/home/OfferSections";
 import BestsellersSection from "../components/home/BestsellersSection";
 import CategoryShowcase from "../components/home/CategoryShowcase";
 import FestivalDealsSection from "../components/home/FestivalDealsSection";
-import LaundryHome from "../components/laundry/LaundryHome";
 
 const DEFAULT_CATEGORY_THEME = {
   gradient: "linear-gradient(to bottom, var(--primary), var(--brand-400))",
@@ -63,6 +62,19 @@ const CATEGORY_METADATA = {
     banner: {
       title: "HOUSEFULL",
       subtitle: "SALE",
+      floatingElements: "sparkles",
+    },
+  },
+  Laundry: {
+    icon: "🧺",
+    theme: {
+      gradient: "linear-gradient(to bottom, #0b4fe8, #60a5fa)",
+      shadow: "shadow-blue-500/20",
+      accent: "text-blue-950",
+    },
+    banner: {
+      title: "LAUNDRY",
+      subtitle: "FRESH & CLEAN",
       floatingElements: "sparkles",
     },
   },
@@ -353,11 +365,6 @@ const Home = () => {
   };
 
   const fetchData = async ({ forceRefresh = false } = {}) => {
-    // Laundry mode has no product catalogue to load.
-    if (mode === COMMERCE_MODES.LAUNDRY) {
-      setIsLoading(false);
-      return;
-    }
     const cacheKey = getHomePageDataCacheKey(currentLocation, mode);
     if (!forceRefresh) {
       const cached = homePageDataCache.get(cacheKey);
@@ -446,7 +453,7 @@ const Home = () => {
       const missingResults = await Promise.allSettled(missingIds.map((id) => customerApi.getProductById(id, locationParams)));
       const fetchedMissing = missingResults.filter((r) => r.status === "fulfilled").flatMap((r) => { const p = r.value?.data?.result || r.value?.data?.results; return Array.isArray(p) ? p : (p ? [p] : []); }).map((p) => ({ ...p, id: p._id, image: p.mainImage || (p.variants?.[0]?.images?.[0]) || p.image || "", price: p.salePrice || p.price, originalPrice: p.price, weight: p.weight || "1 unit", deliveryTime: "8-15 mins" }));
       if (fetchedMissing.length) setProducts((prev) => { const merged = [...prev]; const mergedIds = new Set(merged.map((p) => String(p?._id || p?.id || "").trim())); fetchedMissing.forEach((p) => { const key = String(p?._id || p?.id || "").trim(); if (!mergedIds.has(key)) { merged.push(p); mergedIds.add(key); } }); return merged; });
-    } catch (e) { }
+    } catch { /* non-blocking section hydration */ }
   };
 
   useEffect(() => { fetchData(); }, [currentLocation?.latitude, currentLocation?.longitude, mode]);
@@ -573,10 +580,9 @@ const Home = () => {
   };
 
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
-  const isLaundryMode = mode === COMMERCE_MODES.LAUNDRY;
 
   return (
-    <div className={cn("min-h-screen bg-white", isQuickMode || isLaundryMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
+    <div className={cn("min-h-screen bg-white", isQuickMode ? "pt-[100px] md:pt-[110px]" : "pt-[180px] md:pt-[190px]")}>
       <MainLocationHeader
         categories={displayCategories}
         activeCategory={activeCategory}
@@ -589,7 +595,7 @@ const Home = () => {
           const isAllCategory = !activeCategory || activeCategory._id === "all" || activeCategory.id === "all";
           const hasVideo = settings?.homeVideoBanner?.isVisible && settings.homeVideoBanner.videoUrl && isAllCategory;
           const hasBanners = heroConfig.banners?.items?.length > 0;
-          if (isLaundryMode || (!hasVideo && !hasBanners)) return null;
+          if (!hasVideo && !hasBanners) return null;
 
           const combinedItems = [];
           if (hasVideo) {
@@ -611,9 +617,7 @@ const Home = () => {
           );
         })()}
 
-        {isLaundryMode ? (
-          <LaundryHome />
-        ) : mode === COMMERCE_MODES.QUICK ? (
+        {mode === COMMERCE_MODES.QUICK ? (
           /* QUICK MODE: category grid (shown just below the hero banner), NO seller list, extra categories slider, or admin sections */
           <div className="pb-12 pt-2">
             {/* Shop by Category grid — Quick mode only; tapping a tile navigates to that category's sellers page */}

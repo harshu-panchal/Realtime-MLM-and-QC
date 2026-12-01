@@ -19,14 +19,15 @@ export const STOREFRONT_TYPE_OPTIONS = [
     badgeClass: "bg-purple-50 text-purple-700 border border-purple-200",
     pillClass: "bg-purple-100 text-purple-700",
   },
-  {
-    value: "laundry",
-    label: "Laundry",
-    shortLabel: "Laundry",
-    badgeClass: "bg-blue-50 text-blue-700 border border-blue-200",
-    pillClass: "bg-blue-100 text-blue-700",
-  },
 ];
+
+const LEGACY_LAUNDRY_META = {
+  value: "laundry",
+  label: "Laundry",
+  shortLabel: "Laundry",
+  badgeClass: "bg-blue-50 text-blue-700 border border-blue-200",
+  pillClass: "bg-blue-100 text-blue-700",
+};
 
 const BOTH_META = {
   value: "both",
@@ -39,6 +40,7 @@ const BOTH_META = {
 export function getStorefrontMeta(businessType) {
   const match = STOREFRONT_TYPE_OPTIONS.find((opt) => opt.value === businessType);
   if (match) return match;
+  if (businessType === "laundry") return LEGACY_LAUNDRY_META;
   if (businessType === "both") return BOTH_META;
   return BOTH_META;
 }

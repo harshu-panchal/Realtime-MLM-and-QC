@@ -102,7 +102,7 @@ const LaundryBookingsAdmin = () => {
     try {
       const [driversRes, catsRes] = await Promise.all([
         adminApi.getDrivers({ verificationStatus: "approved", limit: 200 }),
-        adminApi.getCategories({ businessType: "laundry", flat: true }),
+        adminApi.getCategories({ businessType: "ecommerce", flat: true }),
       ]);
       setVerifiedDrivers(driversRes.data?.result?.items || []);
       const rawCats = catsRes.data?.result || catsRes.data?.results || [];

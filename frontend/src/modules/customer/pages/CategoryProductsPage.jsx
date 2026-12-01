@@ -98,6 +98,10 @@ const CategoryProductsPage = () => {
                 const tree = catRes.data.results || catRes.data.result || [];
                 let currentCat = null;
                 for (const header of tree) {
+                    if (header._id === catId) {
+                        currentCat = header;
+                        break;
+                    }
                     const found = (header.children || []).find(c => c._id === catId);
                     if (found) {
                         currentCat = found;

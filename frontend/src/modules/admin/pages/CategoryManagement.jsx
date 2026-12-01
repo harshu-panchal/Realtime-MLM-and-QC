@@ -805,7 +805,6 @@ const CategoryManagement = () => {
                                             {[
                                                 { value: 'quick_commerce', label: 'Quick' },
                                                 { value: 'ecommerce', label: 'ShopAll' },
-                                                { value: 'laundry', label: 'Laundry' },
                                                 { value: 'both', label: 'Both' },
                                             ].map((option) => (
                                                 <button

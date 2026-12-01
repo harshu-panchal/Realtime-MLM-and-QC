@@ -35,7 +35,6 @@ function tokenForRequestUrl(url) {
         url.startsWith('/cart') ||
         url.startsWith('/wishlist') ||
         url.startsWith('/categories') ||
-        url.startsWith('/laundry-categories') ||
         url.startsWith('/products') ||
         url.startsWith('/payments')
     ) {

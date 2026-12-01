@@ -38,8 +38,6 @@ export const customerApi = {
     getWithDedupe("/customer/transactions", params),
   getCategories: (params) =>
     getWithDedupe("/categories", params, { ttl: 60 * 1000 }), // 1 min for categories
-  getLaundryCategories: (params) =>
-    getWithDedupe("/laundry-categories", params, { ttl: 60 * 1000 }),
   getProducts: (params) => getWithDedupe("/products", params),
   getProductById: (id, params) => getWithDedupe(`/products/${id}`, params),
 

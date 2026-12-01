@@ -5,43 +5,20 @@ import { customerApi } from '../services/customerApi';
 import { applyCloudinaryTransform } from '@/core/utils/imageUtils';
 import { useSettings } from '@core/context/SettingsContext';
 import { useCommerceMode } from '../context/CommerceModeContext';
-import { formatLaundryPrice } from '@shared/constants/laundryPricing';
-import { LaundryCategoryIcon } from '../components/laundry/LaundryPriceSheet';
+
+const DEFAULT_CATEGORY_ICON = "https://cdn.grofers.com/cdn-cgi/image/f=auto,fit=scale-down,q=70,metadata=none,w=270/layout-engine/2022-11/Slice-1_9.png";
 
 const CategoriesPage = () => {
     const [categories, setCategories] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const navigate = useNavigate();
     const { settings } = useSettings();
-    const { isShopAll, isLaundry } = useCommerceMode();
-    const currentBusinessType = isLaundry ? "laundry" : isShopAll ? "ecommerce" : "quick_commerce";
+    const { isShopAll } = useCommerceMode();
+    const currentBusinessType = isShopAll ? "ecommerce" : "quick_commerce";
 
     const fetchCategories = async () => {
         setIsLoading(true);
         try {
-            if (isLaundry) {
-                const res = await customerApi.getLaundryCategories({ tree: true });
-                if (res.data.success) {
-                    const tree = res.data.results || res.data.result || [];
-                    const formatted = (Array.isArray(tree) ? tree : []).map((header) => ({
-                        id: header._id || header.id,
-                        name: header.name,
-                        image: header.image || "",
-                        iconId: header.iconId || "",
-                        description: header.description || "",
-                        price: header.price || 0,
-                        pricingUnit: header.pricingUnit || "per_piece",
-                        turnaroundTime: header.turnaroundTime || "",
-                        subcategories: header.children || [],
-                        sortOrder: header.sortOrder || 0,
-                        isLaundryHeader: true,
-                    }));
-                    setCategories(formatted);
-                    setIsLoading(false);
-                    return;
-                }
-            }
-
             // Try tree first for better organization
             const res = await customerApi.getCategories({ tree: true, businessType: currentBusinessType });
             if (res.data.success) {
@@ -52,7 +29,7 @@ const CategoriesPage = () => {
                         flatCats.push({
                             id: cat._id,
                             name: cat.name,
-                            image: cat.image || "https://cdn.grofers.com/cdn-cgi/image/f=auto,fit=scale-down,q=70,metadata=none,w=270/layout-engine/2022-11/Slice-1_9.png",
+                            image: cat.image || DEFAULT_CATEGORY_ICON,
                             productCount: cat.productCount || 0,
                             subcategories: cat.children || [],
                             sortOrder: cat.sortOrder || 0
@@ -67,9 +44,28 @@ const CategoriesPage = () => {
                     if (orderA !== orderB) return orderA - orderB;
                     return a.name.localeCompare(b.name);
                 });
-                
+
                 if (flatCats.length > 0) {
                     setCategories(flatCats);
+                    setIsLoading(false);
+                    return;
+                }
+
+                // Fallback to top-level headers when no child Level-2 categories are added yet
+                const headerCats = tree
+                    .filter((h) => h.slug?.toLowerCase() !== "all" && h.name?.toLowerCase() !== "all")
+                    .map((h) => ({
+                        id: h._id,
+                        name: h.name,
+                        image: h.image || DEFAULT_CATEGORY_ICON,
+                        productCount: h.productCount || 0,
+                        subcategories: h.children || [],
+                        sortOrder: h.sortOrder || 0,
+                    }))
+                    .sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name));
+
+                if (headerCats.length > 0) {
+                    setCategories(headerCats);
                     setIsLoading(false);
                     return;
                 }
@@ -183,59 +179,30 @@ const CategoriesPage = () => {
                         <div className="divide-y divide-slate-100/80">
                             {categories.map((category) => (
                                 <div key={category.id} className="flex flex-col py-2 px-2 hover:bg-slate-50/40 transition-colors">
-                                    {category.isLaundryHeader ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => navigate('/', { state: { selectedLaundryCategoryId: category.id } })}
-                                            className="flex items-center justify-between text-left w-full"
-                                        >
-                                            <div className="flex items-center gap-4 min-w-0">
-                                                <div className="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center flex-shrink-0">
-                                                    <LaundryCategoryIcon category={category} />
-                                                </div>
-                                                <div className="flex flex-col min-w-0">
-                                                    <span className="font-bold text-[15px] text-slate-800 leading-tight truncate">
-                                                        {category.name}
-                                                    </span>
-                                                    {category.description && (
-                                                        <span className="text-xs text-slate-500 mt-0.5 line-clamp-1">
-                                                            {category.description}
-                                                        </span>
-                                                    )}
-                                                    <span className="text-[12px] font-bold text-[#0b4fe8] mt-1">
-                                                        {formatLaundryPrice(category.price, category.pricingUnit) || `${category.subcategories?.length || 0} services`}
-                                                    </span>
-                                                </div>
+                                    <Link
+                                        to={`/category/${category.id}`}
+                                        className="flex items-center justify-between"
+                                    >
+                                        <div className="flex items-center gap-4">
+                                            <div className="w-20 h-20 flex items-center justify-center flex-shrink-0">
+                                                <img
+                                                    src={applyCloudinaryTransform(category.image)}
+                                                    alt={category.name}
+                                                    loading="lazy"
+                                                    className="w-full h-full object-contain"
+                                                />
                                             </div>
-                                            <ChevronRight size={18} className="text-slate-400 shrink-0" strokeWidth={2.5} />
-                                        </button>
-                                    ) : (
-                                        <Link
-                                            to={`/category/${category.id}`}
-                                            className="flex items-center justify-between"
-                                        >
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-20 h-20 flex items-center justify-center flex-shrink-0">
-                                                    <img
-                                                        src={applyCloudinaryTransform(category.image)}
-                                                        alt={category.name}
-                                                        loading="lazy"
-                                                        className="w-full h-full object-contain"
-                                                    />
-                                                </div>
-                                                <div className="flex flex-col">
-                                                    <span className="font-bold text-[15px] text-slate-800 leading-tight">
-                                                        {category.name}
-                                                    </span>
-                                                    <span className="text-[12px] font-bold text-slate-400 mt-1 uppercase tracking-wide">
-                                                        {category.productCount || 0} {category.productCount === 1 ? 'item' : 'items'}
-                                                    </span>
-                                                </div>
+                                            <div className="flex flex-col">
+                                                <span className="font-bold text-[15px] text-slate-800 leading-tight">
+                                                    {category.name}
+                                                </span>
+                                                <span className="text-[12px] font-bold text-slate-400 mt-1 uppercase tracking-wide">
+                                                    {category.productCount || 0} {category.productCount === 1 ? 'item' : 'items'}
+                                                </span>
                                             </div>
-                                            <ChevronRight size={18} className="text-slate-400" strokeWidth={2.5} />
-                                        </Link>
-                                    )}
-
+                                        </div>
+                                        <ChevronRight size={18} className="text-slate-400" strokeWidth={2.5} />
+                                    </Link>
                                 </div>
                             ))}
                         </div>

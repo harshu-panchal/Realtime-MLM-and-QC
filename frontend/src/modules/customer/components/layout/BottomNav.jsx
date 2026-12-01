@@ -3,17 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, LayoutGrid, CalendarCheck, Wallet, User, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '../../context/CartContext';
-import { useCommerceMode } from '../../context/CommerceModeContext';
 import { motion } from 'framer-motion';
 
 // Class names are written out in full so Tailwind can detect them.
 const SHOP_THEME = {
     activeItem: 'bg-[#fff0e6] text-[#ff5500] shadow-[0_-3px_10px_rgba(255,85,0,0.14)]',
     cartButton: 'from-[#ff5500] to-[#ff7700] shadow-[0_10px_25px_rgba(255,85,0,0.5)]',
-};
-const LAUNDRY_THEME = {
-    activeItem: 'bg-blue-50 text-[#0b4fe8] shadow-[0_-3px_10px_rgba(11,79,232,0.14)]',
-    cartButton: 'from-[#0636c4] to-[#2f7bff] shadow-[0_10px_25px_rgba(11,79,232,0.5)]',
 };
 
 const isRouteActive = (itemPath, currentPath) => {
@@ -49,8 +44,7 @@ const BottomNav = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const { cartCount } = useCart();
-    const { isLaundry } = useCommerceMode();
-    const theme = isLaundry ? LAUNDRY_THEME : SHOP_THEME;
+    const theme = SHOP_THEME;
 
     const navItems = [
         { label: 'Home', icon: Home, path: '/' },

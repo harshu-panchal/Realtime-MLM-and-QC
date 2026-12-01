@@ -16,12 +16,6 @@ const COMMERCE_MODE_OPTIONS = [
     pillClass: "border-orange-500/30",
     textClass: "text-orange-700",
   },
-  {
-    value: COMMERCE_MODES.LAUNDRY,
-    label: "Laundry",
-    pillClass: "border-blue-500/30",
-    textClass: "text-blue-700",
-  },
 ];
 
 function CommerceModeToggle({ mode, setMode, size = "sm", fullWidth = false, layoutId = "commerce-mode-pill" }) {

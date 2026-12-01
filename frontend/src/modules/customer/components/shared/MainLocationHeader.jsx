@@ -36,11 +36,8 @@ import LanguageIcon from "@mui/icons-material/Language";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { useTranslation } from "@core/context/LanguageContext";
-import { toast } from "sonner";
 
 const ORANGE_ACCENT = "#FF8200";
-const LAUNDRY_ACCENT = "#0b4fe8";
-const LAUNDRY_SEARCH_PLACEHOLDER = 'Search "Wash, Dry clean, Ironing..."';
 
 function CategoryNavColumn({
   cat,
@@ -190,8 +187,8 @@ const MainLocationHeader = ({
   }, []);
   const { currentLocation, refreshLocation, isFetchingLocation } =
     useLocation();
-  const { mode, setMode, isLaundry } = useCommerceMode();
-  const accentColor = isLaundry ? LAUNDRY_ACCENT : ORANGE_ACCENT;
+  const { mode, setMode } = useCommerceMode();
+  const accentColor = ORANGE_ACCENT;
   const { isOpen: isProductDetailOpen } = useProductDetail();
   const { settings } = useSettings();
   const { cartCount } = useCart();
@@ -238,11 +235,6 @@ const MainLocationHeader = ({
 
   // Search Logic
   const handleSearchClick = () => {
-    // /search only covers products.
-    if (isLaundry) {
-      toast.info("Laundry search is coming soon");
-      return;
-    }
     navigate("/search");
   };
 
@@ -350,9 +342,8 @@ const MainLocationHeader = ({
   const displayContent = useTransform(scrollY, (value) => "block");
   const displayCart = useTransform(scrollY, (value) => "block");
 
-  // Laundry has its own theme, independent of the selected product category.
-  const baseHeaderColor = isLaundry ? LAUNDRY_ACCENT : activeCategory?.headerColor;
-  const headerFontColor = (!isLaundry && activeCategory?.headerFontColor) || "#111827";
+  const baseHeaderColor = activeCategory?.headerColor;
+  const headerFontColor = activeCategory?.headerFontColor || "#111827";
   const headerIconColor = activeCategory?.headerIconColor || activeCategory?.headerColor || "#FF8200";
 
   const dynamicHeaderBackground = baseHeaderColor
@@ -448,16 +439,11 @@ const MainLocationHeader = ({
                 onClick={handleSearchClick}
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
-                className={cn(
-                  "bg-white rounded-full px-4 h-11 border flex items-center transition-all duration-200 focus-within:ring-2 cursor-pointer",
-                  isLaundry
-                    ? "border-[#0b4fe8]/70 shadow-[0_0_10px_rgba(11,79,232,0.2)] focus-within:ring-[#0b4fe8]/40 hover:shadow-[0_0_14px_rgba(11,79,232,0.3)]"
-                    : "border-[#FF8200]/70 shadow-[0_0_10px_rgba(255,130,0,0.2)] focus-within:ring-[#FF8200]/40 hover:shadow-[0_0_14px_rgba(255,130,0,0.3)]",
-                )}>
+                className="bg-white rounded-full px-4 h-11 border border-[#FF8200]/70 shadow-[0_0_10px_rgba(255,130,0,0.2)] flex items-center transition-all duration-200 focus-within:ring-2 focus-within:ring-[#FF8200]/40 hover:shadow-[0_0_14px_rgba(255,130,0,0.3)] cursor-pointer">
                 <SearchIcon sx={{ color: accentColor, fontSize: 20 }} />
                 <input
                   type="text"
-                  placeholder={isLaundry ? LAUNDRY_SEARCH_PLACEHOLDER : searchPlaceholder || "Search Products..."}
+                  placeholder={searchPlaceholder || "Search Products..."}
                   readOnly
                   className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-semibold placeholder:text-slate-400 text-[15px] cursor-pointer"
                 />
@@ -583,7 +569,7 @@ const MainLocationHeader = ({
                 >
                   <LocationOnIcon sx={{ color: accentColor, fontSize: 16 }} className="shrink-0" />
                   <div className="flex flex-col text-left min-w-0">
-                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider leading-none">{isLaundry ? "Pickup from" : "Deliver to"}</span>
+                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider leading-none">Deliver to</span>
                     <span className="text-[11px] font-black text-slate-800 truncate max-w-[130px] sm:max-w-[190px] mt-0.5 leading-none">
                       {isFetchingLocation ? "Detecting location..." : currentLocation.name}
                     </span>
@@ -608,17 +594,12 @@ const MainLocationHeader = ({
             {/* Bottom row: Unified Search Bar with Mic and Scanner SVG */}
             <div
               onClick={handleSearchClick}
-              className={cn(
-                "w-full bg-white border rounded-full px-4 h-10 flex items-center cursor-pointer transition-all",
-                isLaundry
-                  ? "border-[#0b4fe8]/70 shadow-[0_0_10px_rgba(11,79,232,0.2)] hover:shadow-[0_0_14px_rgba(11,79,232,0.3)]"
-                  : "border-[#FF8200]/70 shadow-[0_0_10px_rgba(255,130,0,0.2)] hover:shadow-[0_0_14px_rgba(255,130,0,0.3)]",
-              )}
+              className="w-full bg-white border border-[#FF8200]/70 rounded-full px-4 h-10 flex items-center cursor-pointer shadow-[0_0_10px_rgba(255,130,0,0.2)] hover:shadow-[0_0_14px_rgba(255,130,0,0.3)] transition-all"
             >
               <SearchIcon sx={{ color: accentColor, fontSize: 20 }} className="shrink-0" />
               <input
                 type="text"
-                placeholder={isLaundry ? LAUNDRY_SEARCH_PLACEHOLDER : 'Search "Atta, Rice, Oil, Maggi..."'}
+                placeholder='Search "Atta, Rice, Oil, Maggi..."'
                 readOnly
                 className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-bold placeholder:text-slate-400 text-[12.5px] cursor-pointer"
               />

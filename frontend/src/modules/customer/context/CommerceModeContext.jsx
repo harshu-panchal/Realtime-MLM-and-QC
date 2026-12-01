@@ -6,14 +6,12 @@ const CommerceModeContext = createContext(undefined);
 export const COMMERCE_MODES = Object.freeze({
   QUICK: "quick",
   SHOP_ALL: "shopAll",
-  LAUNDRY: "laundry",
 });
 
 const isValidMode = (value) => Object.values(COMMERCE_MODES).includes(value);
 
 // Quick = hyperlocal, radius-gated Quick Commerce sellers.
 // ShopAll = nationwide E-commerce sellers, no location dependency.
-// Laundry = laundry services (no product catalogue).
 export const CommerceModeProvider = ({ children }) => {
   const [mode, setModeState] = useState(() => {
     const stored = getJSON(STORAGE_KEYS.COMMERCE_MODE, COMMERCE_MODES.QUICK);
@@ -32,7 +30,6 @@ export const CommerceModeProvider = ({ children }) => {
       setMode,
       isQuick: mode === COMMERCE_MODES.QUICK,
       isShopAll: mode === COMMERCE_MODES.SHOP_ALL,
-      isLaundry: mode === COMMERCE_MODES.LAUNDRY,
     }),
     [mode, setMode],
   );
