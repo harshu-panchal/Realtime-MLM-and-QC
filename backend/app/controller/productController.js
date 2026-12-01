@@ -534,6 +534,19 @@ export const getProducts = async (req, res) => {
 
       const nameMap = Object.fromEntries([...categoryEntries, ...sellerEntries]);
 
+      // Seller shop location (DB) — customer app shows delivery time from distance.
+      const sellerLocationMap = {};
+      if (sellerIdSet.size) {
+        const sellerLocs = await Seller.find({ _id: { $in: [...sellerIdSet] } })
+          .select("location")
+          .lean();
+        for (const s of sellerLocs) {
+          if (Array.isArray(s?.location?.coordinates)) {
+            sellerLocationMap[String(s._id)] = s.location.coordinates;
+          }
+        }
+      }
+
       // Enrich products to match the shape previously returned by .populate()
       const products = rawProducts.map((p) => ({
         ...p,
@@ -547,7 +560,13 @@ export const getProducts = async (req, res) => {
           ? { _id: p.subcategoryId, name: nameMap[String(p.subcategoryId)] ?? null }
           : null,
         sellerId: p.sellerId
-          ? { _id: p.sellerId, shopName: nameMap[String(p.sellerId)] ?? null }
+          ? {
+              _id: p.sellerId,
+              shopName: nameMap[String(p.sellerId)] ?? null,
+              location: sellerLocationMap[String(p.sellerId)]
+                ? { type: "Point", coordinates: sellerLocationMap[String(p.sellerId)] }
+                : null,
+            }
           : null,
       }));
 
