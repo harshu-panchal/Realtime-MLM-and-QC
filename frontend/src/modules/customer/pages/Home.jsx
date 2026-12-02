@@ -43,11 +43,9 @@ import PromoMarquee from "../components/home/PromoMarquee";
 import CategoryGrid from "../components/home/CategoryGrid";
 import QuickHeaderCategorySections from "../components/home/QuickHeaderCategorySections";
 import EcomHeaderCategorySections from "../components/home/EcomHeaderCategorySections";
-import QuickCategorySlider from "../components/home/QuickCategorySlider";
 import LowestPriceSection from "../components/home/LowestPriceSection";
 import OfferSections from "../components/home/OfferSections";
 import BestsellersSection from "../components/home/BestsellersSection";
-import CategoryShowcase from "../components/home/CategoryShowcase";
 import FestivalDealsSection from "../components/home/FestivalDealsSection";
 
 const DEFAULT_CATEGORY_THEME = {
@@ -652,96 +650,9 @@ const Home = () => {
               <FestivalDealsSection />
             </div>
 
-          <div className="w-full z-[60] bg-transparent pt-1 pb-2 mb-2">
-            <div className="relative mt-2 md:mt-8 z-30">
-              <QuickCategorySlider
-                categories={effectiveQuickCategories}
-                onCategoryClick={(id) => setExpandedCategoryId(expandedCategoryId === id ? null : id)}
-              />
-            </div>
-          </div>
-          {expandedCategoryId && (
-            <div className="px-4 mb-5 pb-10 relative z-50 animate-in slide-in-from-top-2 fade-in duration-300">
-              <div className="bg-slate-50/80 rounded-2xl p-3 border border-slate-100 shadow-sm">
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <h4 className="text-sm font-bold text-slate-800">
-                    {effectiveQuickCategories.find(c => c.id === expandedCategoryId)?.name} {getTranslatedText("Subcategories")}
-                  </h4>
-                  <button
-                    onClick={() => {
-                      window.scrollTo(0, 0);
-                      navigate(`/category/${expandedCategoryId}`);
-                    }}
-                    className="text-xs font-bold text-primary hover:underline"
-                  >
-                    {getTranslatedText("View All")}
-                  </button>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {Object.values(displaySubcategoryMap)
-                    .filter(sub => sub.parentId === expandedCategoryId)
-                    .map(sub => (
-                      <div
-                        key={sub._id}
-                        onClick={() => {
-                          window.scrollTo(0, 0);
-                          navigate(`/category/${expandedCategoryId}`, { state: { activeSubcategoryId: sub._id } });
-                        }}
-                        className="flex flex-col items-center gap-1.5 cursor-pointer group"
-                      >
-                        <div className="w-16 h-16 rounded-2xl bg-white flex items-center justify-center p-1.5 shadow-sm border border-slate-100 group-hover:border-primary/50 group-hover:shadow-md transition-all">
-                          <img
-                            src={sub.image || "https://cdn-icons-png.flaticon.com/128/2321/2321801.png"}
-                            alt={sub.name}
-                            className="w-full h-full object-contain group-hover:scale-110 transition-transform"
-                          />
-                        </div>
-                        <span className="text-[10px] text-center font-semibold text-slate-600 leading-tight line-clamp-2 group-hover:text-primary">
-                          {sub.name}
-                        </span>
-                      </div>
-                    ))}
-                  {Object.values(displaySubcategoryMap).filter(sub => sub.parentId === expandedCategoryId).length === 0 && (
-                    <div className="col-span-4 text-center py-4 text-xs text-slate-400 font-medium">
-                      {getTranslatedText("No subcategories found.")}
-                    </div>
-                  )}
-                </div>
-
-                {(() => {
-                  const isMatch = (productField, targetId) => {
-                    if (!productField) return false;
-                    return productField === targetId || productField._id === targetId || productField.id === targetId;
-                  };
-                  const categoryProducts = displayProducts.filter(p =>
-                    isMatch(p.categoryId, expandedCategoryId) ||
-                    isMatch(p.headerId, expandedCategoryId) ||
-                    isMatch(p.subcategoryId, expandedCategoryId)
-                  );
-                  if (categoryProducts.length === 0) return null;
-                  return (
-                    <div className="mt-5 pt-4 border-t border-slate-200/60">
-                      <div className="flex items-center justify-between mb-3 px-1">
-                        <h4 className="text-[13px] font-bold text-slate-700">
-                          {getTranslatedText("Latest in")} {effectiveQuickCategories.find(c => c.id === expandedCategoryId)?.name || "Category"}
-                        </h4>
-                      </div>
-                      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 snap-x">
-                        {categoryProducts.slice(0, 10).map((product, index) => (
-                          <div key={product.id || product._id} className="min-w-[140px] max-w-[140px] snap-start">
-                            <ProductCard product={product} compact={true} priority={index < 4} />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          )}
+          {/* Old category slider + subcategory box removed: same categories are shown once above (EcomHeaderCategorySections) */}
           
           <LowestPriceSection products={displayProducts} onSeeAll={() => navigate("/category/all")} />
-          <CategoryShowcase categoryMap={displayCategoryMap} subcategoryMap={displaySubcategoryMap} />
           
           {sectionsForRenderer.filter(s => s.displayType === "multiple_banners").length > 0 && (
             <div className="container mx-auto px-4 md:px-8 lg:px-[50px] py-2 md:py-4">
