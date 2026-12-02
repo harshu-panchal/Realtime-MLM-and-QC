@@ -320,12 +320,6 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
             />
 
-            {cardBadge && (
-              <div className="absolute top-0 left-0 z-10 bg-[#FF8200] text-white font-black text-[9.5px] px-2 py-1 rounded-[10px_10px_10px_0px] tracking-tight leading-none select-none">
-                {cardBadge}
-              </div>
-            )}
-
             <button
               onClick={toggleWishlist}
               className="absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-white/95 shadow-2xs flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
@@ -382,6 +376,13 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
               <span className="text-[11px] text-slate-400 line-through font-semibold leading-none">₹{cardMrp}</span>
             )}
           </div>
+
+          {/* Discount: between price/MRP and name (image stays clear) */}
+          {cardBadge && (
+            <span className="mt-1 self-start inline-flex items-center bg-[#FF8200] text-white font-black text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-md tracking-tight leading-none select-none">
+              {cardBadge}
+            </span>
+          )}
 
           {/* Name: up to 3 lines, small bold */}
           <h4 className="mt-1 font-bold text-slate-800 text-[11.5px] sm:text-[12px] leading-snug line-clamp-3">
