@@ -581,20 +581,8 @@ const Home = () => {
       </div>
     ) : null;
 
-  // Quick only: a header with no main categories opens its stores directly (no empty screen).
-  const handleQuickHeaderSelect = (cat) => {
-    const id = String(cat?._id || cat?.id || "");
-    if (id && id !== "all") {
-      const hasMainCategories = Object.values(displayCategoryMap || {}).some(
-        (c) => c && c.type === "category" && String(c.parentId?._id || c.parentId || "") === id,
-      );
-      if (!hasMainCategories) {
-        navigate(`/category/${id}/sellers`, { state: { categoryName: cat.name } });
-        return;
-      }
-    }
-    handleHeaderCategorySelect(cat);
-  };
+  // Quick only: tapping a header category opens its stores page (existing CategorySellersPage).
+  const handleQuickHeaderSelect = (cat) => handleCategoryGridSelect(cat);
 
   return (
     <div className={cn("min-h-screen bg-white", "pt-[100px] md:pt-[110px]")}>
@@ -638,22 +626,8 @@ const Home = () => {
           <div className="pb-12 pt-2">
             {/* Shop by Category grid — Quick mode only; tapping a tile navigates to that category's sellers page */}
             {/* One section per header category with its categories (from DB) */}
-            {/* Same as E-commerce: header categories row, then main category names, tap -> subcategories.
-                After that the existing Quick flow: stores of that header -> seller -> products. */}
+            {/* Quick: header categories row; tap -> stores -> store page (main categories -> subcategories) -> products */}
             {renderHeaderCategoryTabs(handleQuickHeaderSelect)}
-            <EcomHeaderCategorySections
-              header={activeCategory}
-              categoryMap={displayCategoryMap}
-              subcategoryMap={displaySubcategoryMap}
-              onCategoryClick={(cat) => {
-                const headerId = String(cat.parentId?._id || cat.parentId || "");
-                navigate(`/category/${headerId || "all"}/sellers`, { state: { categoryName: cat.name } });
-              }}
-              onSubcategoryClick={(cat, sub) => {
-                const headerId = String(cat.parentId?._id || cat.parentId || "");
-                navigate(`/category/${headerId || "all"}/sellers`, { state: { categoryName: sub.name } });
-              }}
-            />
           </div>
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */

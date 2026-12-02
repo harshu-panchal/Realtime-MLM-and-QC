@@ -34,7 +34,7 @@ const SellerCategoryProductsPage = () => {
   const [categoryName, setCategoryName] = useState(routerLocation.state?.categoryName || "");
   const [shopName, setShopName] = useState(routerLocation.state?.shopName || "");
   const [subcategories, setSubcategories] = useState([]);
-  const [activeSubcategoryId, setActiveSubcategoryId] = useState(null);
+  const [activeSubcategoryId, setActiveSubcategoryId] = useState(routerLocation.state?.activeSubcategoryId || null);
   // Products pane scrolls on its own; show the top when another subcategory is picked.
   const productsPaneRef = useRef(null);
   useEffect(() => {
@@ -84,7 +84,7 @@ const SellerCategoryProductsPage = () => {
     if (!categoryId) return;
     let cancelled = false;
     setIsLoadingSubcategories(true);
-    setActiveSubcategoryId(null);
+    setActiveSubcategoryId(routerLocation.state?.activeSubcategoryId || null);
     customerApi
       .getCategories({
         type: "subcategory",
@@ -338,16 +338,6 @@ const SellerCategoryProductsPage = () => {
             </div>
           ) : (
             <div className="pt-1">
-              <div className="flex items-center justify-between px-1 mb-2">
-                <span className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-1">
-                  <Flame size={13} className="text-orange-500" />
-                  {(activeSubcategoryId
-                    ? subcategories.find((s) => s._id === activeSubcategoryId)?.name
-                    : categoryName) || "Menu Items"}{" "}
-                  ({filteredProducts.length})
-                </span>
-              </div>
-
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-1 md:gap-x-3 gap-y-3 md:gap-y-5">
                 {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} layout="storefront" />
