@@ -41,7 +41,6 @@ import {
 } from "../constants/homeConstants";
 import PromoMarquee from "../components/home/PromoMarquee";
 import CategoryGrid from "../components/home/CategoryGrid";
-import QuickHeaderCategorySections from "../components/home/QuickHeaderCategorySections";
 import EcomHeaderCategorySections from "../components/home/EcomHeaderCategorySections";
 import LowestPriceSection from "../components/home/LowestPriceSection";
 import OfferSections from "../components/home/OfferSections";
@@ -567,6 +566,36 @@ const Home = () => {
 
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
 
+  // Header categories (ALL + headers from DB) in one horizontal row below the banner — Quick and E-commerce.
+  const renderHeaderCategoryTabs = (onSelect) =>
+    displayCategories.length > 0 ? (
+      <div className="flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1">
+        {displayCategories.map((cat) => (
+          <CategoryNavColumn
+            key={cat.id || cat._id}
+            cat={cat}
+            isActive={(activeCategory?.id || activeCategory?._id) === (cat.id || cat._id)}
+            onCategorySelect={onSelect}
+          />
+        ))}
+      </div>
+    ) : null;
+
+  // Quick only: a header with no main categories opens its stores directly (no empty screen).
+  const handleQuickHeaderSelect = (cat) => {
+    const id = String(cat?._id || cat?.id || "");
+    if (id && id !== "all") {
+      const hasMainCategories = Object.values(displayCategoryMap || {}).some(
+        (c) => c && c.type === "category" && String(c.parentId?._id || c.parentId || "") === id,
+      );
+      if (!hasMainCategories) {
+        navigate(`/category/${id}/sellers`, { state: { categoryName: cat.name } });
+        return;
+      }
+    }
+    handleHeaderCategorySelect(cat);
+  };
+
   return (
     <div className={cn("min-h-screen bg-white", "pt-[100px] md:pt-[110px]")}>
       <MainLocationHeader
@@ -609,29 +638,28 @@ const Home = () => {
           <div className="pb-12 pt-2">
             {/* Shop by Category grid — Quick mode only; tapping a tile navigates to that category's sellers page */}
             {/* One section per header category with its categories (from DB) */}
-            <QuickHeaderCategorySections
-              headers={displayCategories}
-              onSelect={(header) =>
-                navigate(`/quick/browse/${header._id || header.id}`, { state: { categoryName: header.name } })
-              }
+            {/* Same as E-commerce: header categories row, then main category names, tap -> subcategories.
+                After that the existing Quick flow: stores of that header -> seller -> products. */}
+            {renderHeaderCategoryTabs(handleQuickHeaderSelect)}
+            <EcomHeaderCategorySections
+              header={activeCategory}
+              categoryMap={displayCategoryMap}
+              subcategoryMap={displaySubcategoryMap}
+              onCategoryClick={(cat) => {
+                const headerId = String(cat.parentId?._id || cat.parentId || "");
+                navigate(`/category/${headerId || "all"}/sellers`, { state: { categoryName: cat.name } });
+              }}
+              onSubcategoryClick={(cat, sub) => {
+                const headerId = String(cat.parentId?._id || cat.parentId || "");
+                navigate(`/category/${headerId || "all"}/sellers`, { state: { categoryName: sub.name } });
+              }}
             />
           </div>
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */
           <>
             {/* E-commerce header categories (ALL + headers) — shown below the banner */}
-            {displayCategories.length > 0 && (
-              <div className="flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1">
-                {displayCategories.map((cat) => (
-                  <CategoryNavColumn
-                    key={cat.id || cat._id}
-                    cat={cat}
-                    isActive={(activeCategory?.id || activeCategory?._id) === (cat.id || cat._id)}
-                    onCategorySelect={handleHeaderCategorySelect}
-                  />
-                ))}
-              </div>
-            )}
+            {renderHeaderCategoryTabs(handleHeaderCategorySelect)}
             {/* Selected header: its main categories (name) with subcategory images in a horizontal row (from DB) */}
             <EcomHeaderCategorySections
               header={activeCategory}
