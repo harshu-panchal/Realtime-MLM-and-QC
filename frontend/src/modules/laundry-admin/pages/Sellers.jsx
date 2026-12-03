@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAction, useResource } from '../hooks/hooks.js'
+import { useRouter } from '../routes/router.jsx'
 import Modal, { FormModal } from '../components/Modal.jsx'
 import FileViewer from '../components/FileViewer.jsx'
 import { formatRupees, shortDate } from '../utils/utils.js'
@@ -12,9 +13,35 @@ const STATUSES = {
   blocked: ['Blocked', 'grey'],
 }
 
-const FILTERS = [['all', 'All'], ...Object.entries(STATUSES).map(([id, [label]]) => [id, label])]
+// The pages of the sellers section, with the shops each one lists.
+const VIEWS = {
+  '/sellers/applications': {
+    title: 'Seller applications',
+    subtitle: 'Shops waiting for your approval, and those you turned down.',
+    statuses: ['pending', 'rejected'],
+    columns: ['Shop', 'Owner', 'Zone', 'Status', ''],
+    empty: 'No applications. Shops register at /laundaryseller.',
+  },
+  '/sellers/all': {
+    title: 'All sellers',
+    subtitle: 'Approved shops are shown to customers in their zone.',
+    statuses: ['approved', 'blocked'],
+    columns: ['Shop', 'Owner', 'Zone', 'Status', ''],
+    empty: 'No sellers yet.',
+  },
+  '/sellers/payouts': {
+    title: 'Commission & payouts',
+    subtitle: 'Your share from each shop, and what you owe them.',
+    statuses: ['approved', 'blocked', 'pending', 'rejected'],
+    columns: ['Shop', 'Commission', 'Owed', 'Pay to'],
+    empty: 'No sellers yet.',
+  },
+}
 
-export default function Shops() {
+export default function Sellers() {
+  const { pathname } = useRouter()
+  const view = VIEWS[pathname]
+  const isPayouts = pathname === '/sellers/payouts'
   const { data, error, reload, replace } = useResource('/shops', { interval: 15_000 })
   const [run, busy] = useAction()
   const [filter, setFilter] = useState('all')
@@ -26,8 +53,19 @@ export default function Shops() {
   const [file, setFile] = useState(null)
 
   if (!data) return <LoadState error={error} onRetry={reload} />
+  // A laundry service still running older code answers without these.
+  if (!data.payouts) {
+    return <LoadState error={{ message: 'Restart the laundry service, then try again.' }} onRetry={reload} />
+  }
 
-  const shops = data.shops.filter((shop) => filter === 'all' || shop.status === filter)
+  const listed = data.shops.filter(
+    // On the payouts page, a shop being re-checked still shows while money is owed.
+    (shop) =>
+      view.statuses.includes(shop.status) &&
+      (!isPayouts || ['approved', 'blocked'].includes(shop.status) || shop.owed.amount > 0),
+  )
+  const shops = listed.filter((shop) => filter === 'all' || shop.status === filter)
+  const filters = [['all', 'All'], ...view.statuses.map((id) => [id, STATUSES[id][0]])]
   const viewed = data.shops.find((shop) => shop.id === viewing)
 
   const decide = async (shop, decision, reason) => {
@@ -64,14 +102,16 @@ export default function Shops() {
 
   return (
     <>
-      <PageHeader title="Partner shops" subtitle="Laundry shops that registered. Approved shops are shown to customers in their zone.">
-        <button type="button" className="button button--outline" onClick={() => setMoney({ type: 'rate' })}>
-          Commission: {data.commissionRate}%
-        </button>
+      <PageHeader title={view.title} subtitle={view.subtitle}>
+        {isPayouts && (
+          <button type="button" className="button button--outline" onClick={() => setMoney({ type: 'rate' })}>
+            General commission: {data.commissionRate}%
+          </button>
+        )}
       </PageHeader>
       <Stale error={error} />
-      <Chips label="Shop status" options={FILTERS} value={filter} onChange={setFilter} />
-      <Table columns={['Shop', 'Owner', 'Zone', 'Status', 'Commission', 'Owed', '']} empty="No shops here yet. Shops register at /laundaryseller.">
+      {!isPayouts && <Chips label="Shop status" options={filters} value={filter} onChange={setFilter} />}
+      <Table columns={view.columns} empty={view.empty}>
         {shops.map((shop) => (
           <tr key={shop.id}>
             <td>
@@ -79,56 +119,67 @@ export default function Shops() {
               <br />
               {shop.address}
             </td>
-            <td>
-              {shop.ownerName}
-              <br />
-              {shop.phone}
-            </td>
-            <td>{shop.zone ?? 'Outside zones'}</td>
-            <td title={shop.note}>
-              <Badge tone={STATUSES[shop.status][1]}>{STATUSES[shop.status][0]}</Badge>
-            </td>
-            <td>
-              <button type="button" className="text-button" onClick={() => setMoney({ type: 'ownRate', shop })}>
-                {shop.commissionRate ?? data.commissionRate}%{shop.commissionRate === null && ' (general)'}
-              </button>
-            </td>
-            <td>
-              {formatRupees(shop.owed.amount)}
-              {shop.owed.amount > 0 && (
-                <>
+            {!isPayouts && (
+              <>
+                <td>
+                  {shop.ownerName}
                   <br />
-                  <button type="button" className="text-button" onClick={() => setMoney({ type: 'pay', shop })}>
-                    Record payment
+                  {shop.phone}
+                </td>
+                <td>{shop.zone ?? 'Outside zones'}</td>
+                <td title={shop.note}>
+                  <Badge tone={STATUSES[shop.status][1]}>{STATUSES[shop.status][0]}</Badge>
+                </td>
+              </>
+            )}
+            {isPayouts && (
+              <>
+                <td>
+                  <button type="button" className="text-button" onClick={() => setMoney({ type: 'ownRate', shop })}>
+                    {shop.commissionRate ?? data.commissionRate}%{shop.commissionRate === null && ' (general)'}
                   </button>
-                </>
-              )}
-            </td>
-            <td>
-              <button type="button" className="text-button" onClick={() => setViewing(shop.id)}>
-                View
-              </button>{' '}
-              {shop.status !== 'approved' && (
-                <button type="button" className="button button--blue" disabled={busy} onClick={() => decide(shop, 'approve')}>
-                  Approve
-                </button>
-              )}{' '}
-              {shop.status === 'pending' && (
-                <button type="button" className="button button--soft" onClick={() => setRefusing({ shop, decision: 'reject' })}>
-                  Reject
-                </button>
-              )}
-              {shop.status === 'approved' && (
-                <button type="button" className="button button--danger" onClick={() => setRefusing({ shop, decision: 'block' })}>
-                  Block
-                </button>
-              )}
-            </td>
+                </td>
+                <td>
+                  {formatRupees(shop.owed.amount)}
+                  {shop.owed.amount > 0 && (
+                    <>
+                      <br />
+                      <button type="button" className="text-button" onClick={() => setMoney({ type: 'pay', shop })}>
+                        Record payment
+                      </button>
+                    </>
+                  )}
+                </td>
+                <td>{shop.payTo ? `${shop.payTo.method.toUpperCase()}: ${shop.payTo.account}` : 'Not added'}</td>
+              </>
+            )}
+            {!isPayouts && (
+              <td>
+                <button type="button" className="text-button" onClick={() => setViewing(shop.id)}>
+                  View
+                </button>{' '}
+                {shop.status !== 'approved' && (
+                  <button type="button" className="button button--blue" disabled={busy} onClick={() => decide(shop, 'approve')}>
+                    Approve
+                  </button>
+                )}{' '}
+                {shop.status === 'pending' && (
+                  <button type="button" className="button button--soft" onClick={() => setRefusing({ shop, decision: 'reject' })}>
+                    Reject
+                  </button>
+                )}
+                {shop.status === 'approved' && (
+                  <button type="button" className="button button--danger" onClick={() => setRefusing({ shop, decision: 'block' })}>
+                    Block
+                  </button>
+                )}
+              </td>
+            )}
           </tr>
         ))}
       </Table>
 
-      {data.payouts.length > 0 && (
+      {isPayouts && data.payouts.length > 0 && (
         <>
           <h2>Payments to shops</h2>
           <Table columns={['Date', 'Shop', 'Orders', 'Amount', 'Reference']} empty="">

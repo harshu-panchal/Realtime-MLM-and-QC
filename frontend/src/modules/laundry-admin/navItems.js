@@ -27,7 +27,15 @@ export const laundryNavItems = [
   { label: "Drivers", path: `${BASE}/drivers`, icon: Truck },
   { label: "Live Map & Dispatch", path: `${BASE}/live`, icon: Map },
   { label: "Service Zones", path: `${BASE}/zones`, icon: MapPinned },
-  { label: "Partner Shops", path: `${BASE}/shops`, icon: Store },
+  {
+    label: "Laundry Sellers",
+    icon: Store,
+    children: [
+      { label: "Applications", path: `${BASE}/sellers/applications` },
+      { label: "All Sellers", path: `${BASE}/sellers/all` },
+      { label: "Commission & Payouts", path: `${BASE}/sellers/payouts` },
+    ],
+  },
   { label: "Services & Pricing", path: `${BASE}/services`, icon: WashingMachine },
   { label: "Offers & Discounts", path: `${BASE}/offers`, icon: BadgePercent },
   { label: "Banners", path: `${BASE}/banners`, icon: Image },
