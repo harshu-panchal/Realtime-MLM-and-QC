@@ -8,6 +8,9 @@ const { Order, STAGE, STAGES } = require('../../models/Order');
 const { setStage } = require('../../services/orders');
 const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
 const { upload } = require('../../middleware/upload');
+const { photoPath } = require('../../services/shops');
+const { sendUpload } = require('../../utils/sendUpload');
+const { requireId } = require('../../utils/query');
 const { saveFile, removeFile } = require('../../utils/files');
 const { activeZones, zoneAt } = require('../../services/zones');
 const { readPoint } = require('../../services/location');
@@ -34,6 +37,7 @@ async function view(shop) {
     status: shop.status,
     note: shop.note,
     open: shop.open,
+    photo: photoPath(shop),
     payTo: shop.payTo ? { method: shop.payTo.method, account: shop.payTo.account } : null,
     documents: Object.entries(SHOP_DOCUMENTS).map(([type, label]) => ({
       type,
@@ -108,6 +112,13 @@ router.post('/auth/register', async (req, res) => {
   await startSession(res, shop, 201);
 });
 
+// Public, because customers see it and <img> tags cannot send a login.
+router.get('/photos/:id', async (req, res) => {
+  const shop = await Shop.findOne({ _id: requireId(req.params.id, 'Shop'), status: 'approved' });
+  if (!shop?.photo) throw new HttpError(404, 'No photo');
+  await sendUpload(res, shop.photo);
+});
+
 // Everything below is for a signed-in shop.
 router.use(async (req, _res, next) => {
   const token = req.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
@@ -132,6 +143,8 @@ router.put('/me', async (req, res) => {
   const { shop } = req;
   if (shop.status === 'blocked') throw new HttpError(403, 'This shop is blocked. Contact support.');
 
+  const ownerName = text(req.body?.ownerName) || shop.ownerName;
+  if (ownerName.length < 2 || ownerName.length > 60) throw new HttpError(400, 'Enter your full name');
   const name = text(req.body?.name);
   const address = text(req.body?.address);
   const gstin = text(req.body?.gstin).toUpperCase();
@@ -149,7 +162,7 @@ router.put('/me', async (req, res) => {
 
   const moved = shop.location?.lat !== lat || shop.location?.lng !== lng;
   const renamed = shop.name !== name;
-  shop.set({ name, address, gstin, location: { lat, lng } });
+  shop.set({ ownerName, name, address, gstin, location: { lat, lng } });
   if (shop.status !== 'approved' || moved || renamed) {
     shop.set({ status: 'pending', note: '', submittedAt: new Date() });
   }
@@ -168,6 +181,17 @@ router.put('/me/documents/:type', upload.single('file'), async (req, res) => {
   const file = await saveFile(req.file, `shops/${shop.id}`, { allowPdf: true });
   shop.set(`documents.${type}`, { file, uploadedAt: new Date() });
   if (shop.status === 'approved') shop.set({ status: 'pending', note: '', submittedAt: new Date() });
+  await shop.save();
+  await removeFile(previous);
+  await respond(res, shop);
+});
+
+// A new picture needs no approval.
+router.put('/me/photo', upload.single('file'), async (req, res) => {
+  const { shop } = req;
+  if (shop.status === 'blocked') throw new HttpError(403, 'This shop is blocked. Contact support.');
+  const previous = shop.photo;
+  shop.photo = await saveFile(req.file, `shops/${shop.id}`);
   await shop.save();
   await removeFile(previous);
   await respond(res, shop);

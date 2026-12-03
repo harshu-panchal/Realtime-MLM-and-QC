@@ -44,6 +44,8 @@ const shopSchema = new mongoose.Schema(
     note: { type: String, default: '' },
     // The owner's own switch for taking orders.
     open: { type: Boolean, default: true },
+    // The shop's profile picture, shown to customers.
+    photo: String,
     categories: [categorySchema],
     documents: Object.fromEntries(Object.keys(SHOP_DOCUMENTS).map((type) => [type, documentSchema])),
     // The platform's share in percent. null follows the general rate.

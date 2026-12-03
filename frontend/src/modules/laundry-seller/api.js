@@ -3,6 +3,8 @@ import { resolveApiBaseUrl } from '@core/api/resolveApiBaseUrl'
 // Requests go through this project's API, which passes them to the laundry service.
 const BASE_URL = `${resolveApiBaseUrl()}/laundry-seller`
 
+export const photoUrl = (path) => `${BASE_URL}${path}`
+
 export async function api(path, { method = 'GET', body, token } = {}) {
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`

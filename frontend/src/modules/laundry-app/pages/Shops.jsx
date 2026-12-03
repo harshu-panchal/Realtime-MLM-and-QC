@@ -1,6 +1,7 @@
 import { useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
+import { resolveApiBaseUrl } from '@core/api/resolveApiBaseUrl'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 
@@ -42,7 +43,11 @@ export default function Shops() {
             {data.shops.map((shop) => (
               <li key={shop.id}>
                 <button type="button" className="shop-card" onClick={() => open(shop.id)}>
-                  <span className="shop-card__logo">{shop.name.charAt(0)}</span>
+                  {shop.photo ? (
+                    <img className="shop-card__logo" src={`${resolveApiBaseUrl()}/laundry-seller${shop.photo}`} alt="" />
+                  ) : (
+                    <span className="shop-card__logo">{shop.name.charAt(0)}</span>
+                  )}
                   <span className="shop-card__info">
                     <strong>{shop.name}</strong>
                     <span>{shop.categories.join(' · ')}</span>

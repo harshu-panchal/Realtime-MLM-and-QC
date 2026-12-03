@@ -6,6 +6,7 @@ import LocationPicker from '../laundry-admin/maps/LocationPicker.jsx'
 /** The shop's details. Sending them asks the admin for approval. */
 export default function ShopForm({ shop, act }) {
   const [form, setForm] = useState({
+    ownerName: shop.ownerName,
     name: shop.name,
     address: shop.address,
     gstin: shop.gstin,
@@ -41,10 +42,10 @@ export default function ShopForm({ shop, act }) {
     event.preventDefault()
     if (!pinned) return setMessage('Set your shop location first.')
     setBusy(true)
-    const { name, address, gstin, lat, lng } = form
+    const { ownerName, name, address, gstin, lat, lng } = form
     await act('/me', {
       method: 'PUT',
-      body: { name, address, gstin, location: { lat: Number(lat), lng: Number(lng) } },
+      body: { ownerName, name, address, gstin, location: { lat: Number(lat), lng: Number(lng) } },
     })
     return setBusy(false)
   }
@@ -52,6 +53,10 @@ export default function ShopForm({ shop, act }) {
   return (
     <form className="ls-card ls-form" onSubmit={submit}>
       <h2>Shop details</h2>
+      <label>
+        Owner name
+        <input required minLength={2} maxLength={60} {...bind('ownerName')} />
+      </label>
       <label>
         Shop name
         <input required minLength={2} maxLength={60} {...bind('name')} />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Trash2, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
+import Avatar from './Avatar.jsx'
 
 const TABS = [
   ['catalog', 'Categories', LayoutGrid],
@@ -18,8 +19,8 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
     <div className="ls-shell">
       <header className="ls-topbar">
         <div className="ls-topbar__in">
-          <button type="button" className="ls-avatar" aria-label="Open profile" onClick={() => setTab('profile')}>
-            {shop.name.charAt(0)}
+          <button type="button" aria-label="Open profile" onClick={() => setTab('profile')}>
+            <Avatar shop={shop} />
           </button>
           <div className="ls-topbar__name">
             <h1>{shop.name}</h1>

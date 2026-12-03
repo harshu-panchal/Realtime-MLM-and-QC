@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, LogOut, MapPin, Phone, Store, User, Wallet } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, FileText, LogOut, MapPin, Pencil, Phone, Store, User, Wallet } from 'lucide-react'
+import Avatar from './Avatar.jsx'
 import ShopForm from './ShopForm.jsx'
 import Documents from './Documents.jsx'
 import PayTo from './PayTo.jsx'
@@ -12,6 +13,19 @@ const SECTIONS = {
 
 export default function Profile({ shop, act, onLogout }) {
   const [section, setSection] = useState(null)
+  const [uploading, setUploading] = useState(false)
+
+  const changePhoto = async (event) => {
+    const input = event.target
+    const file = input.files[0]
+    if (!file) return
+    const body = new FormData()
+    body.append('file', file)
+    setUploading(true)
+    await act('/me/photo', { method: 'PUT', body })
+    setUploading(false)
+    input.value = ''
+  }
 
   if (section) {
     return (
@@ -35,11 +49,30 @@ export default function Profile({ shop, act, onLogout }) {
     <>
       <section className="ls-card">
         <div className="ls-person">
-          <span className="ls-avatar ls-avatar--large">{shop.name.charAt(0)}</span>
-          <div>
+          <label className="ls-photo">
+            <Avatar shop={shop} className="ls-avatar--large" />
+            <span className="ls-photo__badge">
+              <Camera size={14} />
+            </span>
+            <input
+              type="file"
+              className="ls-sr"
+              aria-label={shop.photo ? 'Change profile photo' : 'Add profile photo'}
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploading}
+              onChange={changePhoto}
+            />
+          </label>
+          <div className="ls-person__name">
             <h2>{shop.name}</h2>
             <span className="ls-badge ls-badge--green">Verified seller</span>
+            <span className="ls-muted">
+              {uploading ? 'Uploading…' : `Tap the photo to ${shop.photo ? 'change' : 'add'} it`}
+            </span>
           </div>
+          <button type="button" className="ls-soft ls-edit" onClick={() => setSection('shop')}>
+            <Pencil size={14} /> Edit
+          </button>
         </div>
         <ul className="ls-facts">
           <li>

@@ -2723,3 +2723,7 @@
 .laundry-app .shop-card__info small {
   color: var(--muted);
 }
+
+.laundry-app img.shop-card__logo {
+  object-fit: cover;
+}

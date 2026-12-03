@@ -24,8 +24,12 @@ const shopServices = (shop) =>
     })),
   );
 
+/** Where the profile picture is served. The file name makes a new one load afresh. */
+const photoPath = (shop) => (shop.photo ? `/photos/${shop.id}?v=${shop.photo.split('/').pop()}` : null);
+
 const summary = (shop) => ({
   id: shop.id,
+  photo: photoPath(shop),
   name: shop.name,
   address: shop.address,
   categories: onSale(shop).map(({ category }) => category.name),
@@ -53,4 +57,4 @@ function assertServes(shop, zones, zone) {
   }
 }
 
-module.exports = { shopServices, summary, shopsIn, openShop, assertServes };
+module.exports = { photoPath, shopServices, summary, shopsIn, openShop, assertServes };
