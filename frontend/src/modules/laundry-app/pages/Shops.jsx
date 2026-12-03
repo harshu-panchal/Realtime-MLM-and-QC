@@ -59,12 +59,6 @@ export default function Shops() {
             ))}
           </ul>
         )}
-
-        {data && (
-          <button type="button" className="outline-button" onClick={() => open(null)}>
-            Use Realtime standard laundry
-          </button>
-        )}
       </div>
     </main>
   )
