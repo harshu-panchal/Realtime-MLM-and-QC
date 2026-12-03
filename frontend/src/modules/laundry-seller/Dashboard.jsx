@@ -307,7 +307,13 @@ function Orders({ request, orders, error, load }) {
     }
     load()
   }
-  const advance = (order) => send(order, 'advance', { step: order.step })
+  const advance = (order, { step, needsOtp }) => {
+    if (!needsOtp) return send(order, 'advance', { step })
+    const cash =
+      step === 'deliver' && order.cashToCollect > 0 ? `Collect ₹${order.cashToCollect} in cash first.\n` : ''
+    const otp = window.prompt(`${cash}Ask the customer for the 4-digit OTP for #${order.code}`)
+    return otp === null ? undefined : send(order, 'advance', { step, otp: otp.trim() })
+  }
   const reject = (order) => {
     const reason = window.prompt(`Why are you rejecting #${order.code}? The customer sees this.`)
     if (reason !== null) send(order, 'reject', { reason })
@@ -377,11 +383,16 @@ function Orders({ request, orders, error, load }) {
             </span>
             <strong>₹{order.subtotal}</strong>
           </div>
-          {order.next && (
-            <button type="button" className="ls-primary" onClick={() => advance(order)}>
-              {order.next}
-            </button>
+          {order.address && (
+            <p className="ls-muted">
+              {order.address} · <a className="ls-link" href={`tel:${order.phone}`}>Call {order.phone}</a>
+            </p>
           )}
+          {order.actions.map((action) => (
+            <button key={action.step} type="button" className="ls-primary" onClick={() => advance(order, action)}>
+              {action.label}
+            </button>
+          ))}
           {order.canReject && (
             <button type="button" className="ls-ghost ls-reject" onClick={() => reject(order)}>
               Reject order

@@ -5,7 +5,7 @@ const { Shop, ShopSession, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../..
 const { ShopPayout } = require('../../models/ShopPayout');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
-const { setStage, cancelOrder } = require('../../services/orders');
+const { setStage, cancelOrder, cancelJobs } = require('../../services/orders');
 const { Job } = require('../../models/Job');
 const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
 const { upload } = require('../../middleware/upload');
@@ -310,23 +310,45 @@ router.delete('/categories/:category/items/:item', async (req, res) => {
   await respond(res, req.shop);
 });
 
+// What a shop can do with a booking. `otp` steps need the customer's code.
 const STEPS = {
-  receive: 'Confirm clothes received',
-  wash: 'Start washing',
-  ready: 'Mark ready for delivery',
-  handover: 'Handed to delivery driver',
+  collect: { label: 'Picked up by us', otp: 'pickupOtp' },
+  receive: { label: 'Confirm clothes received' },
+  wash: { label: 'Start washing' },
+  ready: { label: 'Mark ready for delivery' },
+  handover: { label: 'Handed to delivery driver' },
+  dispatch: { label: 'Out for delivery by us' },
+  deliver: { label: 'Mark delivered', otp: 'deliveryOtp' },
 };
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCK_MS = 15 * 60 * 1000;
 
-/** The delivery trip a driver has accepted for the order. */
-const deliveryDriver = (codes) => Job.find({ orderId: { $in: codes }, type: 'delivery', status: 'assigned' });
+/** The trips drivers have accepted for these orders, as "code:type". */
+async function acceptedTrips(codes) {
+  const jobs = await Job.find({ orderId: { $in: codes }, status: 'assigned' }).select('orderId type');
+  return new Set(jobs.map((job) => `${job.orderId}:${job.type}`));
+}
 
-/** The one thing the shop can do with an order now, or null. */
-function nextStep(order, withDriver) {
-  if (order.cancelled) return null;
-  if (order.stage === STAGE.PICKED_UP) return order.shopReceivedAt ? 'wash' : 'receive';
-  if (order.stage === STAGE.PROCESSING) return 'ready';
-  const waiting = order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY;
-  return waiting && !order.shopHandedAt && withDriver ? 'handover' : null;
+/** What the shop can do with an order now. A trip a driver accepted is theirs. */
+function stepsFor(order, trips) {
+  if (order.cancelled) return [];
+  const driverHas = (type) => trips.has(`${order.code}:${type}`);
+  switch (order.stage) {
+    case STAGE.BOOKED:
+    case STAGE.PICKUP_ASSIGNED:
+      return driverHas('pickup') ? [] : ['collect'];
+    case STAGE.PICKED_UP:
+      return order.shopReceivedAt ? ['wash'] : ['receive'];
+    case STAGE.PROCESSING:
+      return ['ready'];
+    case STAGE.READY:
+    case STAGE.OUT_FOR_DELIVERY:
+      if (order.shopDelivers) return ['deliver'];
+      if (driverHas('delivery')) return order.shopHandedAt ? [] : ['handover'];
+      return order.stage === STAGE.READY ? ['dispatch'] : [];
+    default:
+      return [];
+  }
 }
 
 const canReject = (order) => !order.cancelled && order.stage < STAGE.PICKED_UP;
@@ -340,17 +362,75 @@ async function findShopOrder(req) {
 
 const stale = () => new HttpError(409, 'This order has changed. Refresh and try again.');
 
+/** Counts the attempt first, so parallel guesses cannot get past the limit. */
+async function checkOtp(order, field, otp) {
+  const now = new Date();
+  const counted = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      $and: [
+        { $or: [{ shopOtpLockedUntil: null }, { shopOtpLockedUntil: { $lte: now } }] },
+        { $or: [{ shopOtpAttempts: null }, { shopOtpAttempts: { $lt: MAX_OTP_ATTEMPTS } }] },
+      ],
+    },
+    { $inc: { shopOtpAttempts: 1 } },
+    { returnDocument: 'after' },
+  );
+  const locked = new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
+  if (!counted) throw locked;
+  if (order[field] === otp) {
+    await Order.updateOne({ _id: order._id }, { shopOtpAttempts: 0 });
+    return;
+  }
+  if (counted.shopOtpAttempts >= MAX_OTP_ATTEMPTS) {
+    await Order.updateOne(
+      { _id: order._id },
+      { shopOtpAttempts: 0, shopOtpLockedUntil: new Date(Date.now() + OTP_LOCK_MS) },
+    );
+    throw locked;
+  }
+  throw new HttpError(400, 'That OTP is not correct. Check with the customer.');
+}
+
 /** `step` is what the shop saw, so a stale tap changes nothing. */
 router.post('/orders/:code/advance', async (req, res) => {
   const order = await findShopOrder(req);
-  const step = nextStep(order, (await deliveryDriver([order.code])).length > 0);
-  if (!step || req.body?.step !== step) throw stale();
+  const step = text(req.body?.step);
+  if (!stepsFor(order, await acceptedTrips([order.code])).includes(step)) throw stale();
+  if (STEPS[step].otp) await checkOtp(order, STEPS[step].otp, text(req.body?.otp));
 
-  if (step === 'wash') await setStage(order, STAGE.PROCESSING);
-  else if (step === 'ready') await setStage(order, STAGE.READY);
-  else {
-    const field = step === 'receive' ? 'shopReceivedAt' : 'shopHandedAt';
-    await Order.updateOne({ _id: order._id }, { [field]: new Date() });
+  // The shop is doing this trip, so any request still waiting on a driver ends.
+  if (step === 'collect' || step === 'dispatch') order.driverName = req.shop.name;
+
+  switch (step) {
+    case 'collect':
+      order.shopReceivedAt = new Date();
+      await setStage(order, STAGE.PICKED_UP);
+      break;
+    case 'wash':
+      await setStage(order, STAGE.PROCESSING);
+      break;
+    case 'ready':
+      await setStage(order, STAGE.READY);
+      break;
+    case 'dispatch':
+      await cancelJobs(order.code);
+      order.driver = null;
+      order.shopDelivers = true;
+      order.stage = STAGE.OUT_FOR_DELIVERY;
+      await order.save();
+      break;
+    case 'deliver':
+      // Cash the shop takes at the door is already its money.
+      if (order.payment.method === 'cod') order.shopCash = order.finalPayable ?? order.total;
+      order.payment.paid = true;
+      await setStage(order, STAGE.DELIVERED);
+      break;
+    default:
+      await Order.updateOne(
+        { _id: order._id },
+        { [step === 'receive' ? 'shopReceivedAt' : 'shopHandedAt']: new Date() },
+      );
   }
   res.status(204).end();
 });
@@ -378,17 +458,24 @@ router.get('/earnings', async (req, res) => {
   });
 });
 
-/** Orders booked from this shop. The hand-over codes and customer phone stay private. */
+/** Orders booked from this shop. The hand-over codes stay private. */
 router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
-  const driving = new Set((await deliveryDriver(orders.map((o) => o.code))).map((job) => job.orderId));
+  const trips = await acceptedTrips(orders.map((o) => o.code));
   res.json({
     orders: orders.map((order) => ({
       code: order.code,
       status: order.cancelled ? 'Cancelled' : STAGES[order.stage],
       stage: order.stage,
-      step: nextStep(order, driving.has(order.code)),
-      next: STEPS[nextStep(order, driving.has(order.code))] ?? null,
+      actions: stepsFor(order, trips).map((step) => ({
+        step,
+        label: STEPS[step].label,
+        needsOtp: Boolean(STEPS[step].otp),
+      })),
+      // Needed to collect or deliver, and only while the order is open.
+      ...(!order.cancelled &&
+        order.stage < STAGE.DELIVERED && { phone: order.phone, address: order.address }),
+      cashToCollect: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
       canReject: canReject(order),
       received: Boolean(order.shopReceivedAt),
       customerName: order.customerName,

@@ -27,8 +27,9 @@ export default function Earnings({ request }) {
     <>
       {error && <p className="ls-alert">{error}</p>}
       <section className="ls-hero">
-        <span>To be paid to you</span>
-        <strong>{rupees(owed.amount)}</strong>
+        <span>{owed.amount < 0 ? 'You owe Realtime' : 'To be paid to you'}</span>
+        <strong>{rupees(Math.abs(owed.amount))}</strong>
+        {owed.cash > 0 && <span>After {rupees(owed.cash)} cash you collected</span>}
         <span>{owed.orders} delivered orders</span>
       </section>
       <div className="ls-stats">
@@ -72,7 +73,10 @@ export default function Earnings({ request }) {
               <br />
               <span className="ls-muted">Ref: {p.reference}</span>
             </span>
-            <strong>{rupees(p.amount)}</strong>
+            <strong>
+                {rupees(Math.abs(p.amount))}
+                {p.amount < 0 && ' paid by you'}
+              </strong>
           </div>
         ))}
       </section>

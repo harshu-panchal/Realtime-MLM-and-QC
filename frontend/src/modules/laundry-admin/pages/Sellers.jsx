@@ -140,12 +140,13 @@ export default function Sellers() {
                   </button>
                 </td>
                 <td>
-                  {formatRupees(shop.owed.amount)}
-                  {shop.owed.amount > 0 && (
+                  {formatRupees(Math.abs(shop.owed.amount))}
+                  {shop.owed.amount < 0 && ' (shop owes you)'}
+                  {shop.owed.amount !== 0 && (
                     <>
                       <br />
                       <button type="button" className="text-button" onClick={() => setMoney({ type: 'pay', shop })}>
-                        Record payment
+                        {shop.owed.amount > 0 ? 'Record payment' : 'Record receipt'}
                       </button>
                     </>
                   )}
@@ -188,7 +189,10 @@ export default function Sellers() {
                 <td>{shortDate(p.at)}</td>
                 <td>{p.shopName}</td>
                 <td>{p.orders}</td>
-                <td>{formatRupees(p.amount)}</td>
+                <td>
+                  {formatRupees(Math.abs(p.amount))}
+                  {p.amount < 0 && ' received'}
+                </td>
                 <td>{p.reference}</td>
               </tr>
             ))}
@@ -198,18 +202,20 @@ export default function Sellers() {
 
       {money?.type === 'pay' && (
         <FormModal
-          title={`Pay ${money.shop.name} ${formatRupees(money.shop.owed.amount)}`}
+          title={`${money.shop.owed.amount > 0 ? 'Pay' : 'Receive from'} ${money.shop.name} ${formatRupees(Math.abs(money.shop.owed.amount))}`}
           fields={[
             {
               name: 'reference',
-              label: money.shop.payTo
+              label: money.shop.owed.amount < 0
+                ? 'The shop kept cash from customers. Enter the reference of the money it sent you'
+                : money.shop.payTo
                 ? `Send it by ${money.shop.payTo.method.toUpperCase()} to ${money.shop.payTo.account}, then enter the reference`
                 : 'The shop has not added payment details. Enter the payment reference',
               minLength: 3,
               maxLength: 60,
             },
           ]}
-          submitLabel="Record payment"
+          submitLabel="Record"
           busy={busy}
           onSubmit={saveMoney}
           onClose={() => setMoney(null)}

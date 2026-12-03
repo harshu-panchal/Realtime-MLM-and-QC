@@ -118,6 +118,12 @@ const orderSchema = new mongoose.Schema({
   // When the partner shop got the clothes, and when it gave them to the delivery driver.
   shopReceivedAt: Date,
   shopHandedAt: Date,
+  // The shop takes the order back to the customer itself.
+  shopDelivers: Boolean,
+  // Cash on delivery the shop collected, taken off what it is owed.
+  shopCash: Number,
+  shopOtpAttempts: Number,
+  shopOtpLockedUntil: Date,
   // Why the shop turned the order down.
   cancelReason: String,
   // Set once the shop has been paid for this order.

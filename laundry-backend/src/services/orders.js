@@ -31,6 +31,8 @@ async function afterDelivery(order) {
 function legFor(order) {
   if (order.cancelled) return null;
   if (order.stage <= STAGE.PICKUP_ASSIGNED) return 'pickup';
+  // No driver is wanted for an order the shop is delivering.
+  if (order.shopDelivers) return null;
   if (order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY) return 'delivery';
   return null;
 }
@@ -168,6 +170,8 @@ async function setStage(order, stage) {
   }
 
   order.stage = stage;
+  // Moving an order back undoes the shop's choice to deliver it.
+  if (stage < STAGE.READY) order.shopDelivers = false;
   if (stage === STAGE.BOOKED) {
     order.driver = null;
     order.driverName = '';
