@@ -59,6 +59,7 @@ const NotificationsPage = lazy(() => import('../../modules/customer/pages/Notifi
 const SellerModule = lazy(() => import('../../modules/seller/routes/index'));
 const AdminModule = lazy(() => import('../../modules/admin/routes/index'));
 const DeliveryModule = lazy(() => import('../../modules/delivery/routes/index'));
+const DriverApp = lazy(() => import('../../modules/laundry-driver/DriverApp'));
 const PosApp = lazy(() => import('../../modules/pos/PosApp'));
 const DynamicLegalPage = lazy(() => import('../../shared/components/DynamicLegalPage'));
 
@@ -177,6 +178,11 @@ const AppRouter = () => {
                             </RoleGuard>
                         </ProtectedRoute>
                     ),
+                },
+                // Laundry driver app (own OTP login, separate session)
+                {
+                    path: 'driver/*',
+                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DriverApp /></Suspense>,
                 },
                 {
                     path: 'laundry/*',

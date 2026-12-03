@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 import { Server } from "socket.io";
 import setupRoutes from "./app/routes/index.js";
 import { startLaundryService } from "./app/services/laundryServiceRunner.js";
-import { laundryAdminGateway, laundryCustomerGateway, laundryMediaGateway } from "./app/routes/laundryGatewayRoutes.js";
+import { laundryAdminGateway, laundryCustomerGateway, laundryDriverGateway, laundryMediaGateway } from "./app/routes/laundryGatewayRoutes.js";
 import { initSocket, getIO } from "./app/socket/socketManager.js";
 import { registerOrderSocketGetter } from "./app/services/orderSocketEmitter.js";
 import { registerTicketSocketGetter } from "./app/services/ticketSocketEmitter.js";
@@ -181,6 +181,7 @@ function createApp() {
   // Laundry requests are streamed to the laundry service, so they come before the body parsers.
   app.use("/api/laundry-admin", laundryAdminGateway);
   app.use("/api/laundry-app", laundryCustomerGateway);
+  app.use("/api/laundry-driver", laundryDriverGateway);
   app.use("/api/laundry-media", laundryMediaGateway);
 
   // Static uploads directory for server-side local media storage

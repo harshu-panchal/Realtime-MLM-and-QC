@@ -129,12 +129,28 @@ laundryCustomerGateway.use(async (req, res) => {
   });
 });
 
+/**
+ * /api/laundry-driver/* → the laundry service's /api/driver/*. Drivers log in at
+ * the laundry service itself, so their own token is passed on and checked there.
+ */
+export const laundryDriverGateway = express.Router();
+
+laundryDriverGateway.use((req, res) => {
+  const root = serviceUrl("/api/driver/").pathname;
+  const url = serviceUrl(`/api/driver${req.url}`);
+  if (!url.pathname.startsWith(root)) return fail(res, 404, "Not found");
+  const { authorization } = req.headers;
+  return forward(req, res, url, authorization ? { authorization } : {});
+});
+
 /** Banner and offer pictures. Public, because <img> tags cannot send a login. */
 export const laundryMediaGateway = express.Router();
 
 // What the laundry service shows to anyone: the banner list and the policies.
 laundryMediaGateway.get("/banners", (req, res) => forward(req, res, serviceUrl("/api/banners")));
 laundryMediaGateway.get("/content/user", (req, res) => forward(req, res, serviceUrl("/api/content/user")));
+
+laundryMediaGateway.get("/content/driver", (req, res) => forward(req, res, serviceUrl("/api/content/driver")));
 
 laundryMediaGateway.get("/:kind/:id/image", (req, res) => {
   const { kind, id } = req.params;

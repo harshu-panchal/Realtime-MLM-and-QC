@@ -1,0 +1,1679 @@
+/* ---------- Login and register ---------- */
+:where(.driver-app) .screen.auth {
+  overflow-y: auto;
+  background: #fff;
+}
+
+:where(.driver-app) .auth__hero {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 20px 0;
+  overflow: hidden;
+  background: var(--hero-fade);
+  color: #fff;
+}
+
+:where(.driver-app) .auth__back {
+  position: absolute;
+  top: calc(18px + env(safe-area-inset-top));
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: rgb(255 255 255 / 18%);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+}
+
+:where(.driver-app) .auth__hero :focus-visible {
+  outline-color: #fff;
+}
+
+:where(.driver-app) .auth__tag {
+  margin-top: 8px;
+  padding: 4px 14px;
+  background: rgb(255 255 255 / 18%);
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+:where(.driver-app) .auth__art {
+  width: 230px;
+  height: 216px;
+  /* The van drives in once; its wheels and speed lines keep moving. */
+  animation: drive-in 800ms var(--ease) 150ms backwards;
+}
+
+:where(.driver-app) .auth__hero--compact .auth__art {
+  width: 150px;
+  height: 140px;
+}
+
+:where(.driver-app) .auth__art svg,
+:where(.driver-app) .art-panel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes drive-in {
+  from {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+}
+
+:where(.driver-app) .auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+}
+
+:where(.driver-app) .auth__form h1 {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  text-align: center;
+}
+
+:where(.driver-app) .auth__intro {
+  margin-top: -8px;
+  margin-bottom: 6px;
+  color: var(--subtle);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+:where(.driver-app) .auth__form .button {
+  min-height: 55px;
+  font-size: 15px;
+}
+
+:where(.driver-app) .auth__notice {
+  padding: 12px 14px;
+  background: var(--success-bg);
+  border-radius: 14px;
+  color: var(--success-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  animation: rise-in 240ms var(--ease);
+}
+
+:where(.driver-app) .auth__notice button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+:where(.driver-app) .auth__switch {
+  min-height: 36px;
+  background: none;
+  border: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ---------- Jobs ---------- */
+:where(.driver-app) .hero {
+  margin: -20px -20px 0;
+  padding: calc(22px + env(safe-area-inset-top)) 20px 20px;
+  background: var(--hero);
+  border-radius: 0 0 32px 32px;
+  color: #fff;
+}
+
+:where(.driver-app) .hero :focus-visible {
+  outline-color: #fff;
+}
+
+:where(.driver-app) .hero__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:where(.driver-app) .hero h1 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:where(.driver-app) .hero p {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+/* Online switch */
+:where(.driver-app) .online {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 7px 0 14px;
+  background: rgb(255 255 255 / 18%);
+  border: 0;
+  border-radius: 22px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .online__label {
+  min-width: 44px;
+  text-align: left;
+}
+
+:where(.driver-app) .online__track {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  background: rgb(255 255 255 / 35%);
+  border-radius: 14px;
+  transition: background-color 240ms ease;
+}
+
+:where(.driver-app) .online__track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgb(2 24 100 / 30%);
+  content: '';
+  transition: translate 320ms var(--spring);
+}
+
+:where(.driver-app) .online[aria-pressed='true'] .online__track {
+  background: #2fd39a;
+}
+
+:where(.driver-app) .online[aria-pressed='true'] .online__track::after {
+  translate: 18px 0;
+}
+
+:where(.driver-app) .stat-card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 18px;
+  padding: 14px 0;
+  background: #fff;
+  border-radius: 24px;
+  box-shadow: 0 14px 30px rgb(2 24 100 / 22%);
+  color: var(--ink);
+  animation: rise-in 420ms var(--ease) backwards;
+}
+
+:where(.driver-app) .stat-card div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+
+:where(.driver-app) .stat-card div + div {
+  border-left: 1px solid var(--card-border);
+}
+
+:where(.driver-app) .stat-card dt {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .stat-card dd {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.driver-app) .stat-card div:last-child dd {
+  color: var(--green);
+}
+
+:where(.driver-app) .jobs__content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+/* New request */
+:where(.driver-app) .offer {
+  padding: 16px;
+  background: var(--blue-soft);
+  border: 1.5px solid var(--blue);
+  border-radius: 24px;
+  animation:
+    offer-in 480ms var(--spring),
+    offer-pulse 1.8s ease-out 480ms infinite;
+}
+
+:where(.driver-app) .offer__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+:where(.driver-app) .offer__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--blue);
+  border-radius: 50%;
+  color: #fff;
+}
+
+:where(.driver-app) .offer__icon svg {
+  transform-origin: 50% 12%;
+  animation: ring 1.8s ease-in-out infinite;
+}
+
+:where(.driver-app) .offer h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .offer p {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .offer__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@keyframes offer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.94);
+  }
+}
+
+@keyframes offer-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(10 85 240 / 35%);
+  }
+
+  to {
+    box-shadow: 0 0 0 12px rgb(10 85 240 / 0%);
+  }
+}
+
+@keyframes ring {
+  0%,
+  50%,
+  100% {
+    rotate: 0deg;
+  }
+
+  10%,
+  30% {
+    rotate: 16deg;
+  }
+
+  20%,
+  40% {
+    rotate: -16deg;
+  }
+}
+
+/* Pickups / deliveries, with a pill that slides between them */
+:where(.driver-app) .segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  background: var(--fill);
+  border-radius: var(--radius);
+}
+
+:where(.driver-app) .segmented::before {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  background: var(--ink);
+  border-radius: 14px;
+  content: '';
+  transition: translate 320ms var(--ease);
+}
+
+:where(.driver-app) .segmented[data-tab='deliveries']::before {
+  translate: 100% 0;
+}
+
+:where(.driver-app) .segmented button {
+  position: relative;
+  height: 42px;
+  background: none;
+  border: 0;
+  color: var(--subtle);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: color 220ms ease;
+}
+
+:where(.driver-app) .segmented button[aria-pressed='true'] {
+  color: #fff;
+}
+
+:where(.driver-app) .job-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:where(.driver-app) .job {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: var(--fill);
+  border-radius: 22px;
+  color: var(--ink);
+  transition: transform 140ms ease;
+}
+
+:where(.driver-app) .job:active {
+  transform: scale(0.98);
+}
+
+:where(.driver-app) .job__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  background: #fff;
+  border-radius: 16px;
+  color: var(--blue);
+}
+
+:where(.driver-app) .job__info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:where(.driver-app) .job__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+:where(.driver-app) .job__top .badge {
+  background: #fff;
+  color: var(--blue);
+}
+
+:where(.driver-app) .job__id {
+  color: var(--subtle);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .job__info strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .job__area {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .job__summary {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .job > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+/* Illustration with a message under it: no jobs, or waiting for approval */
+:where(.driver-app) .art-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 16px 18px;
+  background: var(--blue-soft);
+  border-radius: 24px;
+  text-align: center;
+  animation: rise-in 380ms var(--ease) backwards;
+}
+
+:where(.driver-app) .art-panel__art {
+  width: 150px;
+  height: 140px;
+}
+
+:where(.driver-app) .art-panel h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .art-panel p {
+  margin-top: 2px;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .art-panel .button {
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* ---------- Job detail ---------- */
+:where(.driver-app) .job-detail {
+  gap: 12px;
+  padding-top: 14px;
+}
+
+:where(.driver-app) .map {
+  width: 100%;
+  height: 114px;
+  border-radius: 22px;
+}
+
+/* A live map needs more room than the illustration for Google's own controls. */
+:where(.driver-app) .map--live {
+  flex-shrink: 0;
+  height: 200px;
+  background: var(--fill);
+  border: 0;
+}
+
+:where(.driver-app) .contact {
+  padding: 14px;
+}
+
+:where(.driver-app) .contact__who {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+:where(.driver-app) .contact__who > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--blue);
+}
+
+:where(.driver-app) .contact h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .contact p {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+:where(.driver-app) .contact__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+:where(.driver-app) .contact__actions .button--soft {
+  background: var(--green);
+  color: #fff;
+}
+
+/* Numbered steps, ticked off as they are completed */
+:where(.driver-app) .step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .step__dot {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: var(--blue);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 220ms ease;
+}
+
+:where(.driver-app) .step--done .step__dot {
+  background: var(--green);
+}
+
+:where(.driver-app) .step--done .step__dot svg {
+  animation: pop 360ms var(--spring);
+}
+
+:where(.driver-app) .counts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+:where(.driver-app) .stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .stepper__control {
+  display: flex;
+  align-items: center;
+  width: 128px;
+  height: 44px;
+  background: #fff;
+  border-radius: 16px;
+}
+
+:where(.driver-app) .stepper button {
+  flex: 1;
+  height: 100%;
+  background: none;
+  border: 0;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+:where(.driver-app) .stepper button:disabled {
+  color: #b0b2ba;
+}
+
+:where(.driver-app) .stepper output {
+  min-width: 34px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+:where(.driver-app) .stepper output span {
+  display: inline-block;
+  animation: bump 240ms var(--spring);
+}
+
+@keyframes bump {
+  from {
+    transform: scale(1.5);
+  }
+}
+
+:where(.driver-app) .cash {
+  padding: 14px;
+  background: var(--amber-bg);
+  border-radius: 22px;
+}
+
+:where(.driver-app) .cash__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:where(.driver-app) .cash__top strong {
+  color: var(--amber-ink);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+:where(.driver-app) .cash__options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+:where(.driver-app) .cash__options button {
+  height: 46px;
+  background: #fff;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    transform 120ms ease;
+}
+
+:where(.driver-app) .cash__options button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+:where(.driver-app) .cash__partial {
+  margin-top: 12px;
+  animation: rise-in 240ms var(--ease);
+}
+
+:where(.driver-app) .cash__partial input {
+  background: #fff;
+}
+
+:where(.driver-app) .prepaid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+:where(.driver-app) .photo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 9px 14px;
+  background: var(--blue-soft);
+  border: 1.5px dashed var(--blue);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    transform 120ms ease;
+}
+
+:where(.driver-app) .photo:active {
+  transform: scale(0.98);
+}
+
+:where(.driver-app) .photo .step {
+  flex: 1;
+}
+
+:where(.driver-app) .photo > svg {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+
+:where(.driver-app) .photo--added {
+  background: var(--success-bg);
+  border-color: var(--green);
+  border-style: solid;
+}
+
+:where(.driver-app) .photo img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 12px;
+  animation: pop 360ms var(--spring);
+}
+
+:where(.driver-app) .photo:focus-within,
+:where(.driver-app) .capture:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+:where(.driver-app) .otp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:where(.driver-app) .otp input {
+  width: 100%;
+  height: 66px;
+  /* The left indent balances the spacing after the last digit. */
+  padding-left: 14px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 14px;
+  text-align: center;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+:where(.driver-app) .otp input:focus {
+  background: #fff;
+  border-color: var(--blue);
+}
+
+:where(.driver-app) .otp input::placeholder {
+  color: #b0b2ba;
+}
+
+:where(.driver-app) .report {
+  align-self: center;
+  min-height: 32px;
+  color: var(--subtle);
+  text-decoration: underline;
+}
+
+/* ---------- History ---------- */
+:where(.driver-app) .earnings {
+  padding: 18px;
+  background: var(--hero);
+  border-radius: 28px;
+  color: #fff;
+}
+
+:where(.driver-app) .earnings h2 {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .earnings strong {
+  display: block;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.driver-app) .earnings p {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+:where(.driver-app) .history-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+:where(.driver-app) .history-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 11px 13px;
+  background: var(--fill);
+  border-radius: var(--radius);
+}
+
+:where(.driver-app) .history-stats dt {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .history-stats dd {
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.driver-app) .deposit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 15px;
+  background: var(--amber-bg);
+  border-radius: var(--radius);
+  color: var(--amber-ink);
+}
+
+:where(.driver-app) .deposit div {
+  flex: 1;
+}
+
+:where(.driver-app) .deposit h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .deposit p {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .deposit strong {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .history-list {
+  padding: 4px 14px;
+}
+
+:where(.driver-app) .history-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 10px 0;
+}
+
+:where(.driver-app) .history-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+:where(.driver-app) .history-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+:where(.driver-app) .history-list .avatar {
+  width: 38px;
+  height: 38px;
+  background: #fff;
+}
+
+:where(.driver-app) .history-list h3 {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .history-list p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Profile ---------- */
+:where(.driver-app) .profile {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 14px;
+}
+
+:where(.driver-app) .profile h2 {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .profile p {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .progress {
+  height: 5px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: var(--fill-strong);
+  border-radius: 3px;
+}
+
+:where(.driver-app) .progress span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  border-radius: 3px;
+  transform-origin: left;
+  transition: width 500ms var(--ease);
+  animation: grow 700ms var(--ease) backwards;
+}
+
+:where(.driver-app) .progress--done span {
+  background: var(--green);
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+:where(.driver-app) .logout {
+  flex-shrink: 0;
+  min-height: 48px;
+  margin-top: auto;
+  background: var(--error-bg);
+  border: 0;
+  border-radius: 15px;
+  color: #a11d1d;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* ---------- Verification ---------- */
+:where(.driver-app) .status {
+  display: block;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+:where(.driver-app) .status h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .status p {
+  margin-top: 3px;
+}
+
+:where(.driver-app) .status__note {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+:where(.driver-app) .status--compact {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .jobs__content .status--compact {
+  margin-bottom: 0;
+}
+
+:where(.driver-app) .status--blue {
+  background: var(--blue-soft);
+  color: #12408f;
+}
+
+:where(.driver-app) .status--amber {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+
+:where(.driver-app) .status--red {
+  background: var(--error-bg);
+  color: #a11d1d;
+}
+
+:where(.driver-app) .status--green {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+:where(.driver-app) .steps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:where(.driver-app) .steps-head span {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:where(.driver-app) .step-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 11px 14px;
+  background: var(--fill);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius);
+  color: var(--ink);
+  transition: transform 140ms ease;
+}
+
+:where(.driver-app) .step-row:active {
+  transform: scale(0.98);
+}
+
+:where(.driver-app) .step-row--red {
+  background: var(--error-bg);
+  border-color: #e9a3a3;
+}
+
+:where(.driver-app) .step-row > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+:where(.driver-app) .step-row__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: #fff;
+  border-radius: 14px;
+  color: var(--blue);
+}
+
+:where(.driver-app) .step-row--green .step-row__icon {
+  background: var(--green);
+  color: #fff;
+}
+
+:where(.driver-app) .step-row--red .step-row__icon {
+  color: var(--error);
+}
+
+:where(.driver-app) .step-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+:where(.driver-app) .step-row__text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .step-row__text span {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+:where(.driver-app) .step-row--red .badge {
+  background: #fff;
+}
+
+:where(.driver-app) .submit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:where(.driver-app) .consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+:where(.driver-app) .consent input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--blue);
+}
+
+:where(.driver-app) .step-form {
+  gap: 14px;
+}
+
+:where(.driver-app) .step-form__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:where(.driver-app) .step-form__hint,
+:where(.driver-app) .step-form__locked {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .step-form__locked {
+  padding: 11px 14px;
+  background: var(--fill);
+  border-radius: 14px;
+}
+
+:where(.driver-app) .captures {
+  display: grid;
+  gap: 10px;
+}
+
+:where(.driver-app) .captures--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:where(.driver-app) .capture {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--blue-soft);
+  border: 1.5px dashed var(--blue);
+  border-radius: var(--radius);
+}
+
+:where(.driver-app) label.capture {
+  cursor: pointer;
+}
+
+:where(.driver-app) .capture--added {
+  background: var(--fill);
+  border: 1.5px solid var(--border);
+}
+
+:where(.driver-app) .capture img,
+:where(.driver-app) .capture__empty {
+  width: 100%;
+  height: 130px;
+}
+
+:where(.driver-app) .capture img {
+  object-fit: contain;
+  background: #17181c;
+}
+
+:where(.driver-app) .captures:not(.captures--pair) .capture img,
+:where(.driver-app) .captures:not(.captures--pair) .capture__empty {
+  height: 230px;
+}
+
+:where(.driver-app) .capture__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .capture__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 9px 12px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .capture__label em {
+  color: var(--blue);
+  font-style: normal;
+}
+
+:where(.driver-app) .tips {
+  padding: 12px 16px 12px 32px;
+  background: var(--fill);
+  border-radius: var(--radius);
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.6;
+  list-style: disc;
+}
+
+:where(.driver-app) .details {
+  flex-shrink: 0;
+  margin-bottom: 16px;
+  padding: 4px 16px;
+}
+
+:where(.driver-app) .details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+
+:where(.driver-app) .details div + div {
+  border-top: 1px solid var(--border);
+}
+
+:where(.driver-app) .details dt {
+  flex-shrink: 0;
+  color: var(--subtle);
+  font-weight: 500;
+}
+
+:where(.driver-app) .details dd {
+  min-width: 0;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+:where(.driver-app) .art-panel .art-panel__note {
+  margin: 6px 0;
+  color: #a11d1d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ---------- Pay and earnings ---------- */
+:where(.driver-app) .pay div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 3px 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .pay dt {
+  color: var(--subtle);
+}
+
+:where(.driver-app) .pay dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:where(.driver-app) .pay .pay__total {
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .pay__total dt {
+  color: var(--ink);
+}
+
+:where(.driver-app) .earning {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 14px 16px;
+}
+
+:where(.driver-app) .job-detail .earning {
+  margin-top: 0;
+}
+
+:where(.driver-app) .earning h2 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .earning__note {
+  margin-top: 8px;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .owed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 13px 15px;
+  background: var(--success-bg);
+  border-radius: var(--radius);
+  color: var(--success-ink);
+}
+
+:where(.driver-app) .owed div {
+  flex: 1;
+}
+
+:where(.driver-app) .owed h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .owed p {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .owed strong {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .offer .offer__earn {
+  margin-top: 10px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+:where(.driver-app) .offer__earn strong {
+  font-size: 16px;
+}
+
+/* ---------- Live location ---------- */
+:where(.driver-app) .live-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px;
+  background: var(--amber-bg);
+  border-radius: var(--radius);
+  color: var(--amber-ink);
+  font-size: 13px;
+}
+
+:where(.driver-app) .live-status span {
+  font-weight: 500;
+}
+
+:where(.driver-app) .live-status--on {
+  background: #e3f4ec;
+  color: #0b5c44;
+}
+
+:where(.driver-app) .offer__timer {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .live-customer {
+  color: #0b5c44;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .current-loc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 14px 16px;
+}
+
+:where(.driver-app) .current-loc-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:where(.driver-app) .current-loc-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .current-loc-card__line {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+:where(.driver-app) .current-loc-card__meta {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .text-button {
+  background: none;
+  border: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .button--soft {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+:where(.driver-app) .auth__legal {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+:where(.driver-app) .driver-profile-links {
+  padding: 0 16px;
+}
+
+:where(.driver-app) .driver-profile-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  text-decoration: none;
+  color: inherit;
+}
+
+:where(.driver-app) .driver-profile-link + .driver-profile-link {
+  border-top: 1px solid var(--hair);
+}
+
+:where(.driver-app) .driver-profile-link__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+:where(.driver-app) .driver-profile-link__text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+:where(.driver-app) .driver-profile-link__text strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .driver-profile-link__text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+:where(.driver-app) .driver-support-view {
+  padding: 16px 18px 28px;
+  display: grid;
+  gap: 14px;
+}
+
+:where(.driver-app) .driver-support-stack {
+  display: grid;
+  gap: 12px;
+}
+
+:where(.driver-app) .driver-support-hero {
+  padding: 16px;
+  display: grid;
+  gap: 6px;
+}
+
+:where(.driver-app) .driver-support-hero h2,
+:where(.driver-app) .driver-support-terms h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+:where(.driver-app) .driver-support-actions {
+  display: grid;
+  gap: 10px;
+}
+
+:where(.driver-app) .driver-support-action {
+  padding: 13px 15px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: inherit;
+}
+
+:where(.driver-app) .driver-support-action span {
+  display: grid;
+  gap: 2px;
+}
+
+:where(.driver-app) .driver-support-action small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .driver-support-action strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .driver-support-action__icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+:where(.driver-app) .driver-support-faq-list {
+  padding: 0 16px;
+}
+
+:where(.driver-app) .driver-support-faq-item {
+  padding: 14px 0;
+}
+
+:where(.driver-app) .driver-support-faq-item + .driver-support-faq-item {
+  border-top: 1px solid var(--hair);
+}
+
+:where(.driver-app) .driver-support-faq-item h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .driver-support-faq-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:where(.driver-app) .driver-support-terms {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+:where(.driver-app) .driver-policies {
+  display: grid;
+  gap: 16px;
+}
+
+:where(.driver-app) .driver-policies__support {
+  background: var(--bg);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+:where(.driver-app) .driver-policies__support h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+:where(.driver-app) .driver-policies__links {
+  display: grid;
+  gap: 8px;
+}
+
+:where(.driver-app) .driver-policies__links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-decoration: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+:where(.driver-app) .driver-policies__links span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+:where(.driver-app) .driver-policies__note {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .driver-policies__block h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .driver-policies__block p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-line;
+}

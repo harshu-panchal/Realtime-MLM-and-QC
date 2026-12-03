@@ -1,0 +1,35 @@
+/* Shared by the user, driver and admin apps, so it uses no app variables. */
+:where(.driver-app) .live-map {
+  position: relative;
+  flex-shrink: 0;
+  height: 220px;
+  overflow: hidden;
+  background: #eef1f6;
+  border-radius: 16px;
+}
+
+:where(.driver-app) .live-map--tall {
+  height: min(70vh, 620px);
+}
+
+:where(.driver-app) .live-map__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+:where(.driver-app) .live-map__loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .live-map__missing {
+  padding: 14px;
+  background: #eef1f6;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+}

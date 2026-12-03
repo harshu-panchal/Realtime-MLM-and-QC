@@ -1,0 +1,15 @@
+/* Undoes this project's global and Tailwind base styles, which the screens do not expect. */
+.driver-app {
+  min-height: 100dvh;
+  font-size: 16px;
+  line-height: normal;
+}
+
+:where(.driver-app) :where(img, svg) {
+  display: inline;
+  vertical-align: baseline;
+}
+
+:where(.driver-app) :where(h1, h2, h3, h4, b, strong) {
+  font-weight: bold;
+}

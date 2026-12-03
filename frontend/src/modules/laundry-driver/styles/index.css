@@ -1,0 +1,857 @@
+/* Same colours, type and shapes as the customer app, so the two feel like one product. */
+.driver-app {
+  --blue: #0a55f0;
+  --blue-soft: #e8f0ff;
+  --ink: #101012;
+  --muted: #7c7f87;
+  --subtle: #62656d;
+  --fill: #f4f4f6;
+  --fill-strong: #ececee;
+  --border: #e3e3e7;
+  --card-border: #ececef;
+  --surface: #fff;
+  --green: #0b6b52;
+  --success-bg: #def5ec;
+  --success-ink: #0b5a47;
+  --amber-bg: #fdf0d3;
+  --amber-ink: #7a4d05;
+  --error: #c62828;
+  --error-bg: #fde8e8;
+  --radius: 18px;
+  --hero: linear-gradient(150deg, #0433c2 0%, #0a55f0 60%, #2f7bff 100%);
+  --hero-fade: linear-gradient(180deg, #0433c2 0%, #0b55ee 32%, #5b9bff 58%, #cfe2ff 82%, #fff 100%);
+  --ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --spring: cubic-bezier(0.22, 1.4, 0.4, 1);
+
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(.driver-app, .driver-app *) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.driver-app {
+  background: #e6e8ee;
+}
+
+:where(.driver-app) button,
+:where(.driver-app) input,
+:where(.driver-app) select,
+:where(.driver-app) textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.driver-app) button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.driver-app) button:disabled {
+  cursor: not-allowed;
+}
+
+:where(.driver-app) a {
+  color: var(--blue);
+  text-decoration: none;
+}
+
+:where(.driver-app) ul {
+  list-style: none;
+}
+
+:where(.driver-app) :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+:where(.driver-app) .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- App shell ---------- */
+:where(.driver-app) .app {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 40px rgb(16 16 18 / 8%);
+}
+
+:where(.driver-app) .screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+  view-transition-name: screen;
+}
+
+:where(.driver-app) .screen__form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:where(.driver-app) .screen__scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+:where(.driver-app) .screen__scroll > * {
+  flex-shrink: 0;
+}
+
+:where(.driver-app) .screen__footer {
+  padding: 14px 20px calc(18px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--card-border);
+}
+
+/* ---------- Page transitions ---------- */
+html:has(.driver-app)::view-transition-old(root) {
+  display: none;
+}
+
+html:has(.driver-app)::view-transition-new(root) {
+  animation: none;
+}
+
+html:has(.driver-app)::view-transition-group(screen) {
+  overflow: clip;
+  animation-duration: 340ms;
+}
+
+html:has(.driver-app)::view-transition-old(screen),
+html:has(.driver-app)::view-transition-new(screen) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+  mix-blend-mode: normal;
+  /* Longhands: the minifier turns a nameless `animation` shorthand into `none`. */
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease);
+  animation-fill-mode: both;
+}
+
+html[data-nav='forward']::view-transition-old(screen) {
+  animation-name: push-away;
+}
+
+html[data-nav='forward']::view-transition-new(screen) {
+  animation-name: push-in;
+}
+
+html[data-nav='back']::view-transition-old(screen) {
+  z-index: 1;
+  animation-name: pop-away;
+}
+
+html[data-nav='back']::view-transition-new(screen) {
+  animation-name: pop-in;
+}
+
+html[data-nav='fade']::view-transition-old(screen) {
+  animation: 160ms ease both fade-out;
+}
+
+html[data-nav='fade']::view-transition-new(screen) {
+  animation: 300ms ease 60ms both rise-in;
+}
+
+@keyframes push-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes push-away {
+  to {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+@keyframes pop-away {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- Shared motion ---------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* Children arrive one after another. `backwards` leaves `transform` free afterwards. */
+:where(.driver-app) .stagger > * {
+  animation: rise-in 380ms var(--ease) backwards;
+}
+
+:where(.driver-app) .stagger > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+:where(.driver-app) .stagger > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+:where(.driver-app) .stagger > :nth-child(4) {
+  animation-delay: 180ms;
+}
+
+:where(.driver-app) .stagger > :nth-child(5) {
+  animation-delay: 240ms;
+}
+
+:where(.driver-app) .stagger > :nth-child(n + 6) {
+  animation-delay: 300ms;
+}
+
+/* ---------- Buttons ---------- */
+:where(.driver-app) .button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    background-color 220ms ease,
+    color 220ms ease;
+}
+
+:where(.driver-app) .button--primary,
+:where(.driver-app) .button--ink {
+  background: var(--ink);
+  color: #fff;
+}
+
+:where(.driver-app) .button--ink,
+:where(.driver-app) .button--large {
+  width: 100%;
+  min-height: 55px;
+  font-size: 15px;
+}
+
+:where(.driver-app) .button--blue {
+  background: var(--blue);
+  color: #fff;
+}
+
+:where(.driver-app) .button--soft {
+  background: var(--fill-strong);
+  color: var(--ink);
+}
+
+:where(.driver-app) .button--outline {
+  background: #fff;
+  border-color: var(--border);
+  color: var(--ink);
+}
+
+:where(.driver-app) .button:disabled,
+:where(.driver-app) .button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+
+:where(.driver-app) .button--large:disabled {
+  background: var(--fill-strong);
+  color: var(--subtle);
+  opacity: 1;
+}
+
+/* A small bounce when the last missing step is filled in. */
+:where(.driver-app) .button--large:not(:disabled) {
+  animation: ready 420ms var(--spring);
+}
+
+@keyframes ready {
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+:where(.driver-app) .button:active:not(:disabled),
+:where(.driver-app) button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+:where(.driver-app) .text-button {
+  background: none;
+  border: 0;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ---------- Shared pieces ---------- */
+:where(.driver-app) .logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+
+:where(.driver-app) .card {
+  background: var(--fill);
+  border-radius: 22px;
+}
+
+:where(.driver-app) .card__title {
+  padding: 16px 16px 0;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+:where(.driver-app) .card__text {
+  padding: 4px 16px 16px;
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .banner {
+  padding: 14px 16px;
+  background: var(--amber-bg);
+  border-radius: var(--radius);
+  color: var(--amber-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .banner h2 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .banner p {
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+:where(.driver-app) .badge {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .badge--blue {
+  background: var(--blue-soft);
+  color: #12408f;
+}
+
+:where(.driver-app) .badge--green {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+:where(.driver-app) .badge--amber {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+
+:where(.driver-app) .badge--red {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+:where(.driver-app) .badge--grey {
+  background: var(--fill-strong);
+  color: var(--subtle);
+}
+
+:where(.driver-app) .avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--blue-soft);
+  border-radius: 50%;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .avatar--large {
+  width: 60px;
+  height: 60px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 20px;
+}
+
+:where(.driver-app) .section-title {
+  margin: 18px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .page-title {
+  margin-bottom: 16px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+:where(.driver-app) .empty {
+  padding: 24px 12px;
+  color: var(--subtle);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+:where(.driver-app) .field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:where(.driver-app) .field input,
+:where(.driver-app) .field select,
+:where(.driver-app) .field textarea {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  background: var(--fill);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: 16px;
+  font-weight: 500;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+:where(.driver-app) .field textarea {
+  height: auto;
+  padding-block: 14px;
+  line-height: 1.45;
+  resize: none;
+}
+
+:where(.driver-app) .field input:focus,
+:where(.driver-app) .field textarea:focus {
+  background: #fff;
+  border-color: var(--blue);
+}
+
+:where(.driver-app) .field input::placeholder {
+  color: var(--muted);
+}
+
+:where(.driver-app) .field input[readonly],
+:where(.driver-app) .field input:disabled,
+:where(.driver-app) .field textarea:disabled,
+:where(.driver-app) .field select:disabled {
+  background: var(--fill);
+  border-color: transparent;
+  color: var(--subtle);
+}
+
+:where(.driver-app) .form-error {
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 600;
+  animation: shake 360ms ease;
+}
+
+/* ---------- Loading ---------- */
+:where(.driver-app) .load-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+}
+
+:where(.driver-app) .screen__scroll > .load-state {
+  padding: 0;
+}
+
+:where(.driver-app) .load-state--error {
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--subtle);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+:where(.driver-app) .skeleton {
+  flex-shrink: 0;
+  height: 88px;
+  background: linear-gradient(100deg, var(--fill) 40%, #fafafb 50%, var(--fill) 60%) 100% 0 / 300%
+    100%;
+  border-radius: 22px;
+  animation: shimmer 1.4s linear infinite;
+}
+
+:where(.driver-app) .skeleton--tall {
+  height: 140px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ---------- Detail header ---------- */
+:where(.driver-app) .header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: calc(18px + env(safe-area-inset-top)) 20px 14px;
+  background: #fff;
+  border-bottom: 1px solid var(--card-border);
+}
+
+:where(.driver-app) .header__back {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--fill);
+  border: 0;
+  border-radius: 50%;
+}
+
+:where(.driver-app) .header h1 {
+  font-size: 18.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:where(.driver-app) .header p {
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- Tab bar ---------- */
+/* A white bar level with the page. The selected tab's icon lifts into a circle
+   that sits in a notch, and both slide along when the tab changes. */
+:where(.driver-app) .tabbar {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0 10px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  view-transition-name: tabbar;
+}
+
+/* Room under the page so the raised circle never hides the last item. */
+:where(.driver-app) .app:has(> .tabbar) .screen__scroll {
+  padding-bottom: 34px;
+}
+
+:where(.driver-app) .tabbar__bar {
+  /* Keeps the notch of the first and last tab clear of the rounded corners. */
+  --inset: 26px;
+  --slide: 420ms cubic-bezier(0.34, 1.25, 0.5, 1);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  height: 62px;
+  padding: 0 var(--inset);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 6px 18px rgb(16 16 18 / 10%);
+}
+
+/* As wide as one tab, so moving it by 100% moves it exactly one tab. */
+:where(.driver-app) .tabbar__cursor {
+  position: absolute;
+  top: 0;
+  left: var(--inset);
+  width: calc((100% - 2 * var(--inset)) / var(--tabs));
+  height: 0;
+  transform: translateX(calc(var(--active) * 100%));
+  transition: transform var(--slide);
+}
+
+/* The first path hides the straight top line, the second draws the curve. */
+:where(.driver-app) .tabbar__notch {
+  position: absolute;
+  top: -1px;
+  left: calc(50% - 39px);
+}
+
+:where(.driver-app) .tabbar__notch path:first-child {
+  fill: #fff;
+}
+
+:where(.driver-app) .tabbar__notch path:last-child {
+  fill: none;
+  stroke: var(--border);
+}
+
+:where(.driver-app) .tabbar__bubble {
+  position: absolute;
+  top: -21px;
+  left: calc(50% - 21px);
+  width: 42px;
+  height: 42px;
+  background: #fff;
+  border: 1px solid var(--card-border);
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(10 85 240 / 18%);
+}
+
+:where(.driver-app) .tabbar a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 11px;
+  border-radius: 14px;
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.driver-app) .tabbar__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transition:
+    transform var(--slide),
+    color 200ms ease;
+}
+
+:where(.driver-app) .tabbar__icon svg {
+  fill: transparent;
+  transition: fill 200ms ease;
+}
+
+:where(.driver-app) .tabbar a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 11px padding + half the icon: this puts the icon in the middle of the circle. */
+:where(.driver-app) .tabbar a[aria-current='page'] .tabbar__icon {
+  color: var(--blue);
+  transform: translateY(-23px);
+}
+
+:where(.driver-app) .tabbar a[aria-current='page'] svg {
+  fill: #c9dbff;
+}
+
+/* The old picture of the bar would show a second circle while the new one
+   slides, so it is only kept when the bar is leaving the screen. */
+html:has(.driver-app)::view-transition-old(tabbar) {
+  display: none;
+}
+
+html:has(.driver-app)::view-transition-old(tabbar):only-child {
+  display: block;
+}
+
+html:has(.driver-app)::view-transition-new(tabbar) {
+  animation: none;
+}
+
+/* ---------- Bottom sheet ---------- */
+:where(.driver-app) .sheet {
+  width: 100%;
+  max-width: 420px;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: #fff;
+  color: var(--ink);
+}
+
+:where(.driver-app) .sheet[open] {
+  animation: sheet-up 280ms var(--ease);
+}
+
+:where(.driver-app) .sheet::backdrop {
+  background: rgb(15 27 51 / 45%);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+:where(.driver-app) .sheet__body {
+  padding: 20px 20px calc(22px + env(safe-area-inset-bottom));
+}
+
+:where(.driver-app) .sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+:where(.driver-app) .sheet__head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:where(.driver-app) .choices .button {
+  justify-content: flex-start;
+  min-height: 52px;
+  background: var(--fill);
+  border-color: transparent;
+}
+
+/* ---------- Toast and spinner ---------- */
+:where(.driver-app) .toast-region {
+  position: fixed;
+  right: 0;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 20px;
+  pointer-events: none;
+}
+
+:where(.driver-app) .toast {
+  padding: 12px 18px;
+  background: var(--ink);
+  border-radius: 14px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(15 27 51 / 25%);
+  animation: toast-in 380ms var(--spring);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.9);
+  }
+}
+
+:where(.driver-app) .spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgb(255 255 255 / 35%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+:where(.driver-app) .button--large:disabled .spinner {
+  border-color: rgb(16 16 18 / 18%);
+  border-top-color: var(--ink);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(.driver-app, .driver-app *),
+  :where(.driver-app) *::before,
+  :where(.driver-app) *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+
+  :where(.driver-app) .skeleton {
+    animation: none !important;
+  }
+
+  :where(.driver-app) .spinner {
+    animation-duration: 700ms !important;
+  }
+}
