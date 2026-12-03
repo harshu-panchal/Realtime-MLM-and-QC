@@ -32,6 +32,7 @@ const CategoryProductsPage = lazy(() => import('../../modules/customer/pages/Cat
 const CategorySellersPage = lazy(() => import('../../modules/customer/pages/CategorySellersPage'));
 const SellerStorefrontPage = lazy(() => import('../../modules/customer/pages/SellerStorefrontPage'));
 const SellerCategoryProductsPage = lazy(() => import('../../modules/customer/pages/SellerCategoryProductsPage'));
+const QuickCategoryBrowsePage = lazy(() => import('../../modules/customer/pages/QuickCategoryBrowsePage'));
 const WishlistPage = lazy(() => import('../../modules/customer/pages/WishlistPage'));
 const OffersPage = lazy(() => import('../../modules/customer/pages/OffersPage'));
 const ShopByStorePage = lazy(() => import('../../modules/customer/pages/ShopByStorePage'));
@@ -192,6 +193,8 @@ const AppRouter = () => {
                         { path: 'categories', element: <CategoriesPage /> },
                         { path: 'category/:categoryName', element: <CategoryProductsPage /> },
                         { path: 'category/:categoryId/sellers', element: <CategorySellersPage /> },
+                        { path: 'quick/browse/:headerId', element: <QuickCategoryBrowsePage /> },
+                        { path: 'quick/browse/:headerId/:categoryId', element: <QuickCategoryBrowsePage /> },
                         { path: 'quick/seller/:sellerId', element: <SellerStorefrontPage /> },
                         { path: 'quick/seller/:sellerId/category/:categoryId', element: <SellerCategoryProductsPage /> },
                         { path: 'product/:id', element: <ProductDetailPage /> },

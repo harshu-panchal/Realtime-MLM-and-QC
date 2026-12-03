@@ -39,7 +39,7 @@ import { useTranslation } from "@core/context/LanguageContext";
 
 const ORANGE_ACCENT = "#FF8200";
 
-function CategoryNavColumn({
+export function CategoryNavColumn({
   cat,
   isActive,
   categoryAccent,
@@ -158,6 +158,7 @@ const MainLocationHeader = ({
   categories = [],
   activeCategory,
   onCategorySelect,
+  showCategoryNav = true,
 }) => {
   const { scrollY } = useScroll();
   const { t, language, setLanguage, languages } = useTranslation();
@@ -611,7 +612,7 @@ const MainLocationHeader = ({
 
           {/* Categories Navigation Row (Shop All mode only — Quick mode uses the
               category grid below the hero banner instead) */}
-          {mode === COMMERCE_MODES.SHOP_ALL && (
+          {mode === COMMERCE_MODES.SHOP_ALL && showCategoryNav && (
             <div className="relative w-full overflow-visible">
               {/* Scroll arrows: desktop only */}
               {showLeftArrow && (
