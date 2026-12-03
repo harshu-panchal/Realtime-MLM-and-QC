@@ -271,7 +271,7 @@ const MlmPoolManagement = () => {
               </div>
             </div>
             <p className="text-xs text-slate-300 mt-2 max-w-xl leading-relaxed">
-              Based on collections (÷ {summary.pairValue || 3.60} per ID). Har week generate hui IDs ka total aggregate hokar Section B aur cumulative counter me track hota hai. Nodes with completed pairs are in{" "}
+              Based on collections (÷ {summary.pairValue || 3.60} per ID). The total of IDs generated each week is aggregated and tracked in Section B and the cumulative counter. Nodes with completed pairs are in{" "}
               <span className="text-emerald-400 font-bold">Section B</span>, and waiting volumes remain in{" "}
               <span className="text-amber-400 font-bold">Section A</span>.
             </p>
