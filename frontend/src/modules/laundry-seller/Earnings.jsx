@@ -20,12 +20,12 @@ export default function Earnings({ request }) {
     load()
   }, [load])
 
-  if (!data) return <p className={error ? 'ls-error' : 'ls-muted'}>{error || 'Loading…'}</p>
+  if (!data) return <p className={error ? 'ls-alert' : 'ls-muted'}>{error || 'Loading…'}</p>
   const { owed } = data
 
   return (
     <>
-      {error && <p className="ls-error">{error}</p>}
+      {error && <p className="ls-alert">{error}</p>}
       <section className="ls-hero">
         <span>To be paid to you</span>
         <strong>{rupees(owed.amount)}</strong>

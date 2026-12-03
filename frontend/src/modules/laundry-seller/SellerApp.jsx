@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
-import ShopForm from './ShopForm.jsx'
+import Auth from './Auth.jsx'
+import Onboarding from './Onboarding.jsx'
 import Dashboard from './Dashboard.jsx'
-import Documents from './Documents.jsx'
+import '@fontsource-variable/inter'
 import './seller.css'
 
 const TOKEN_KEY = 'laundry-seller-token'
@@ -23,89 +24,6 @@ function writeToken(token) {
   } catch {
     // Ignored, see above.
   }
-}
-
-const STATUS_TEXT = {
-  pending: ['Waiting for approval', 'The admin is checking your shop. You can add categories once it is approved.'],
-  rejected: ['Not approved', 'Correct the details below and send them again.'],
-  blocked: ['Shop blocked', 'Customers cannot see your shop. Contact support.'],
-}
-
-function Auth({ onSignedIn }) {
-  const [register, setRegister] = useState(false)
-  const [form, setForm] = useState({ ownerName: '', phone: '', otp: '' })
-  const [sent, setSent] = useState(false)
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const bind = (name) => ({
-    value: form[name],
-    onChange: (e) => {
-      setForm((f) => ({ ...f, [name]: e.target.value }))
-      setMessage('')
-    },
-  })
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setBusy(true)
-    setMessage('')
-    try {
-      if (!sent) {
-        const data = await api('/auth/otp', { method: 'POST', body: { phone: form.phone } })
-        setSent(true)
-        if (data.demoOtp) setMessage(`Demo OTP: ${data.demoOtp}`)
-      } else {
-        const data = await api(register ? '/auth/register' : '/auth/login', { method: 'POST', body: form })
-        onSignedIn(data)
-        return
-      }
-    } catch (err) {
-      setMessage(err.message)
-    }
-    setBusy(false)
-  }
-
-  return (
-    <main className="ls-page">
-      <h1>Laundry seller</h1>
-      <p className="ls-muted">{register ? 'Register your laundry shop.' : 'Log in to your shop.'}</p>
-      <form className="ls-card ls-form" onSubmit={submit}>
-        {register && (
-          <label>
-            Your name
-            <input required minLength={2} maxLength={60} {...bind('ownerName')} />
-          </label>
-        )}
-        <label>
-          Mobile number
-          <input required type="tel" inputMode="numeric" maxLength={14} {...bind('phone')} />
-        </label>
-        {sent && (
-          <label>
-            4-digit OTP
-            <input required autoFocus inputMode="numeric" pattern="\d{4}" maxLength={4} {...bind('otp')} />
-          </label>
-        )}
-        {message && <p role="status">{message}</p>}
-        <button type="submit" className="ls-primary" disabled={busy}>
-          {!sent ? 'Send OTP' : register ? 'Register' : 'Log in'}
-        </button>
-      </form>
-      <button
-        type="button"
-        className="ls-link"
-        onClick={() => {
-          setRegister(!register)
-          setSent(false)
-          setMessage('')
-          setForm((f) => ({ ...f, otp: '' }))
-        }}
-      >
-        {register ? 'Already registered? Log in' : 'New shop? Register'}
-      </button>
-    </main>
-  )
 }
 
 /** The laundry shop owner's app, shown under /laundaryseller. It has its own login. */
@@ -177,60 +95,27 @@ export default function SellerApp() {
   }
 
   const shop = data?.shop
-  const [title, note] = STATUS_TEXT[shop?.status] ?? []
 
   let body
   if (!token) body = <Auth onSignedIn={signedIn} />
   else if (!shop) {
     body = (
-      <main className="ls-page">
-        <p>{error || 'Loading…'}</p>
+      <main className="ls-center">
+        {!error && <span className="ls-spinner" role="status" aria-label="Loading" />}
         {error && (
-          <button type="button" className="ls-primary" onClick={reload}>
-            Try again
-          </button>
+          <>
+            <p>{error}</p>
+            <button type="button" className="ls-primary" onClick={reload}>
+              Try again
+            </button>
+          </>
         )}
       </main>
     )
   } else if (shop.status === 'approved') {
     body = <Dashboard data={data} act={act} request={request} error={error} onLogout={logout} />
   } else {
-    body = (
-      <main className="ls-page">
-        <header className="ls-header">
-          <div>
-            <h1>{shop.name || 'Your laundry shop'}</h1>
-            <p className="ls-muted">{shop.zone ? `Zone: ${shop.zone}` : shop.phone}</p>
-          </div>
-          <button type="button" className="ls-link" onClick={logout}>
-            Log out
-          </button>
-        </header>
-        {error && (
-          <p className="ls-error" role="alert">
-            {error}
-          </p>
-        )}
-        {title && (
-          <section className="ls-card">
-            <h2>{title}</h2>
-            <p>{note}</p>
-            {shop.note && <p className="ls-error">Reason: {shop.note}</p>}
-            {shop.status !== 'blocked' && (
-              <button type="button" className="ls-link" onClick={reload}>
-                Check again
-              </button>
-            )}
-          </section>
-        )}
-        {shop.status !== 'blocked' && (
-          <>
-            <Documents shop={shop} act={act} />
-            <ShopForm shop={shop} act={act} />
-          </>
-        )}
-      </main>
-    )
+    body = <Onboarding shop={shop} act={act} error={error} onReload={reload} onLogout={logout} />
   }
 
   // data-lenis-prevent: the screens scroll themselves.

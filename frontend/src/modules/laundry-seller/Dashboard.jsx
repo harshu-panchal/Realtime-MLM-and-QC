@@ -55,7 +55,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
 
       <main className="ls-page">
         {error && (
-          <p className="ls-error" role="alert">
+          <p className="ls-alert" role="alert">
             {error}
           </p>
         )}
@@ -282,7 +282,14 @@ function Category({ category, pricingModels, serviceTypes, act }) {
   )
 }
 
+const dayLabel = (day) =>
+  day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '–'
+
+const DELIVERED = 6
+const isDone = (order) => order.status === 'Cancelled' || order.stage === DELIVERED
+
 function Orders({ request }) {
+  const [done, setDone] = useState(false)
   const [state, setState] = useState({ orders: null, error: '' })
 
   const load = useCallback(async () => {
@@ -310,31 +317,61 @@ function Orders({ request }) {
   }, [load])
 
   const { orders, error } = state
+  const shown = orders?.filter((order) => isDone(order) === done)
   return (
     <>
-      {error && <p className="ls-error">{error}</p>}
-      {!orders && !error && <p className="ls-muted">Loading…</p>}
-      {orders?.length === 0 && (
+      <div className="ls-segment" role="group" aria-label="Orders">
+        {[
+          [false, 'Active'],
+          [true, 'Completed'],
+        ].map(([value, label]) => (
+          <button key={label} type="button" aria-pressed={done === value} onClick={() => setDone(value)}>
+            {label}
+            {orders && ` (${orders.filter((o) => isDone(o) === value).length})`}
+          </button>
+        ))}
+      </div>
+      {error && <p className="ls-alert">{error}</p>}
+      {!orders && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
+      {shown?.length === 0 && (
         <div className="ls-card ls-empty">
           <ClipboardList size={32} />
-          <p>No orders yet.</p>
+          <p>{done ? 'No completed orders yet.' : 'No active orders right now.'}</p>
         </div>
       )}
-      {orders?.map((order) => (
+      {shown?.map((order) => (
         <section key={order.code} className="ls-card">
           <div className="ls-line">
-            <h2>#{order.code}</h2>
+            <div>
+              <h2>#{order.code}</h2>
+              <span className="ls-muted">{order.customerName}</span>
+            </div>
+            <span className={`ls-badge ls-badge--${order.status === 'Cancelled' ? 'red' : order.stage === DELIVERED ? 'green' : 'blue'}`}>
+              {order.status}
+            </span>
+          </div>
+          {order.status !== 'Cancelled' && (
+            <div className="ls-progress" aria-hidden="true">
+              {Array.from({ length: DELIVERED + 1 }, (_, i) => (
+                <span key={i} className={i <= order.stage ? 'is-done' : undefined} />
+              ))}
+            </div>
+          )}
+          <ul className="ls-lines">
+            {order.items.map((item) => (
+              <li key={item.name} className="ls-line">
+                <span>{item.name}</span>
+                <span className="ls-muted">× {item.qty}</span>
+              </li>
+            ))}
+          </ul>
+          {order.instructions && <p className="ls-note">“{order.instructions}”</p>}
+          <div className="ls-line ls-divided">
+            <span className="ls-muted">
+              Pickup {dayLabel(order.pickupDay)} · Delivery {dayLabel(order.deliveryDay)}
+            </span>
             <strong>₹{order.subtotal}</strong>
           </div>
-          <div className="ls-line">
-            <span>{order.customerName}</span>
-            <span className="ls-badge ls-badge--blue">{order.status}</span>
-          </div>
-          <p>{order.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}</p>
-          <p className="ls-muted">
-            Pickup {order.pickupDay} · Delivery {order.deliveryDay}
-          </p>
-          {order.instructions && <p className="ls-muted">“{order.instructions}”</p>}
           {order.next && (
             <button type="button" className="ls-primary" onClick={() => advance(order)}>
               {order.next}

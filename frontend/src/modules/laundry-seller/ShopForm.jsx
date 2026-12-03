@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LocateFixed } from 'lucide-react'
 import { hasMapsKey } from '../laundry-admin/maps/maps.js'
 import LocationPicker from '../laundry-admin/maps/LocationPicker.jsx'
 
@@ -55,9 +56,11 @@ export default function ShopForm({ shop, act }) {
         Shop name
         <input required minLength={2} maxLength={60} {...bind('name')} />
       </label>
-      <button type="button" className="ls-soft" onClick={locate}>
-        Use my current location
-      </button>
+      {!hasMapsKey && (
+        <button type="button" className="ls-soft" onClick={locate}>
+          <LocateFixed size={16} /> Use my current location
+        </button>
+      )}
       {hasMapsKey && (
         <LocationPicker
           key={mapKey}
@@ -65,16 +68,19 @@ export default function ShopForm({ shop, act }) {
           onPick={({ location, line }) => change({ ...location, ...(line && { address: line.slice(0, 200) }) })}
         />
       )}
-      <div className="ls-row">
-        <label>
-          Latitude
-          <input required type="number" step="any" min={-90} max={90} {...bind('lat')} />
-        </label>
-        <label>
-          Longitude
-          <input required type="number" step="any" min={-180} max={180} {...bind('lng')} />
-        </label>
-      </div>
+      <details className="ls-coords" open={!hasMapsKey}>
+        <summary>{pinned ? 'Location pinned · edit coordinates' : 'Enter coordinates'}</summary>
+        <div className="ls-row">
+          <label>
+            Latitude
+            <input type="number" step="any" min={-90} max={90} {...bind('lat')} />
+          </label>
+          <label>
+            Longitude
+            <input type="number" step="any" min={-180} max={180} {...bind('lng')} />
+          </label>
+        </div>
+      </details>
       <label>
         Shop address
         <input required minLength={5} maxLength={200} {...bind('address')} />
@@ -83,7 +89,11 @@ export default function ShopForm({ shop, act }) {
         GSTIN (optional)
         <input maxLength={15} {...bind('gstin')} />
       </label>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p className="ls-info" role="status">
+          {message}
+        </p>
+      )}
       <button type="submit" className="ls-primary" disabled={busy}>
         {shop.status === 'pending' ? 'Update details' : shop.status === 'approved' ? 'Save' : 'Send for approval'}
       </button>

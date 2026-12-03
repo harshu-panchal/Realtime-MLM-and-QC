@@ -1,3 +1,5 @@
+import { CircleCheck, FileUp, Upload } from 'lucide-react'
+
 /** The papers the admin checks before approving a shop. */
 export default function Documents({ shop, act }) {
   const upload = (type) => async (event) => {
@@ -18,22 +20,28 @@ export default function Documents({ shop, act }) {
 
   return (
     <section className="ls-card">
-      <h2>Documents</h2>
-      <p className="ls-muted">JPG, PNG, WEBP or PDF, up to 10 MB each.</p>
+      <div>
+        <h2>Documents</h2>
+        <p className="ls-muted">JPG, PNG, WEBP or PDF, up to 10 MB each.</p>
+      </div>
       {shop.documents.map((doc) => (
-        <label key={doc.type} className="ls-line">
-          <span>
-            <strong>
-              {doc.label}
-              {!doc.required && ' (optional)'}
-            </strong>
-            <br />
-            <span className="ls-muted">{doc.uploadedAt ? 'Uploaded' : 'Not uploaded'}</span>
+        <label key={doc.type} className={`ls-upload${doc.uploadedAt ? ' is-done' : ''}`}>
+          <span className="ls-upload__icon">{doc.uploadedAt ? <CircleCheck size={20} /> : <FileUp size={20} />}</span>
+          <span className="ls-upload__text">
+            <strong>{doc.label}</strong>
+            <span className="ls-muted">
+              {doc.uploadedAt ? 'Uploaded' : doc.required ? 'Required' : 'Optional'}
+            </span>
           </span>
-          <span className="ls-soft">
-            {doc.uploadedAt ? 'Replace' : 'Upload'}
-            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={upload(doc.type)} />
+          <span className="ls-upload__action">
+            <Upload size={14} /> {doc.uploadedAt ? 'Replace' : 'Upload'}
           </span>
+          <input
+            type="file"
+            className="ls-sr"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={upload(doc.type)}
+          />
         </label>
       ))}
     </section>
