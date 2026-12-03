@@ -3,6 +3,7 @@ import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Trash2, Us
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
 import Avatar from './Avatar.jsx'
+import Select from './Select.jsx'
 
 const TABS = [
   ['catalog', 'Categories', LayoutGrid],
@@ -71,21 +72,6 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
   )
 }
 
-function TypeSelect({ serviceTypes, ...props }) {
-  return (
-    <select required aria-label="Service type" {...props}>
-      <option value="" disabled>
-        Service type
-      </option>
-      {Object.entries(serviceTypes).map(([id, label]) => (
-        <option key={id} value={id}>
-          {label}
-        </option>
-      ))}
-    </select>
-  )
-}
-
 function Catalog({ shop, pricingModels, serviceTypes, act }) {
   const [name, setName] = useState('')
   const [type, setType] = useState('')
@@ -139,12 +125,12 @@ function Catalog({ shop, pricingModels, serviceTypes, act }) {
               onChange={(e) => setName(e.target.value)}
             />
           </label>
-          <label>
+          <div className="ls-field">
             Service type
-            <TypeSelect serviceTypes={serviceTypes} value={type} onChange={(e) => setType(e.target.value)} />
-          </label>
+            <Select label="Service type" placeholder="Choose a type" options={serviceTypes} value={type} onChange={setType} />
+          </div>
           <p className="ls-muted">Offers for this service type apply to the category.</p>
-          <button type="submit" className="ls-primary">
+          <button type="submit" className="ls-primary" disabled={!type}>
             Add category
           </button>
         </form>
@@ -209,10 +195,12 @@ function Category({ category, pricingModels, serviceTypes, act }) {
           <Trash2 size={17} />
         </button>
       </div>
-      <TypeSelect
-        serviceTypes={serviceTypes}
+      <Select
+        label="Service type"
+        placeholder="Choose a service type"
+        options={serviceTypes}
         value={category.type}
-        onChange={(e) => act(path, { method: 'PATCH', body: { type: e.target.value } })}
+        onChange={(value) => act(path, { method: 'PATCH', body: { type: value } })}
       />
       <ul>
         {category.items.map((entry) => (
@@ -257,13 +245,12 @@ function Category({ category, pricingModels, serviceTypes, act }) {
           <input required minLength={2} maxLength={60} aria-label="Item name" placeholder="Item name" {...bind('name')} />
           <div className="ls-row">
             <input required type="number" min={1} max={100000} step={1} aria-label="Price" placeholder="Price ₹" {...bind('price')} />
-            <select aria-label="Pricing" {...bind('pricingModel')}>
-              {Object.entries(pricingModels).map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <Select
+              label="Pricing"
+              options={pricingModels}
+              value={item.pricingModel}
+              onChange={(pricingModel) => setItem((i) => ({ ...i, pricingModel }))}
+            />
           </div>
           <div className="ls-row">
             <button type="button" className="ls-ghost" onClick={() => setAdding(false)}>

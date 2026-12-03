@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Select from './Select.jsx'
 
 /** Where the admin sends this shop's money. */
 export default function PayTo({ shop, act }) {
@@ -18,13 +19,15 @@ export default function PayTo({ shop, act }) {
   return (
     <form className="ls-card ls-form" onSubmit={save}>
       <h2>Where to pay you</h2>
-      <label>
+      <div className="ls-field">
         Method
-        <select value={payTo.method} onChange={(e) => change({ method: e.target.value })}>
-          <option value="upi">UPI</option>
-          <option value="bank">Bank account</option>
-        </select>
-      </label>
+        <Select
+          label="Method"
+          options={{ upi: 'UPI', bank: 'Bank account' }}
+          value={payTo.method}
+          onChange={(method) => change({ method })}
+        />
+      </div>
       <label>
         {payTo.method === 'upi' ? 'UPI ID' : 'Account number and IFSC'}
         <input
