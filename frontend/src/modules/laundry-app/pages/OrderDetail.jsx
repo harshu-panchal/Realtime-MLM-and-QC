@@ -93,6 +93,7 @@ function Order({ order, reload, onBack }) {
         {isCancelled && (
           <p className="banner banner--red">
             This order was cancelled.
+            {order.cancelReason && ` The shop could not take it: ${order.cancelReason}.`}
             {order.refunded > 0 && ` ${formatRupees(order.refunded)} was added to your wallet.`}
           </p>
         )}

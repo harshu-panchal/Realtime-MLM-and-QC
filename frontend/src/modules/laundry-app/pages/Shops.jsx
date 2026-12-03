@@ -37,6 +37,12 @@ export default function Shops() {
         ) : data.shops.length === 0 ? (
           <div className="empty">
             <p>{finding ? 'Looking for shops…' : 'No partner shops serve this address yet.'}</p>
+            {/* Offered only where there is no shop to choose. */}
+            {!finding && (
+              <button type="button" className="outline-button" onClick={() => open(null)}>
+                Use Realtime standard laundry
+              </button>
+            )}
           </div>
         ) : (
           <ul className="shop-list">

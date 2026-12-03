@@ -5,7 +5,8 @@ const { Shop, ShopSession, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../..
 const { ShopPayout } = require('../../models/ShopPayout');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
-const { setStage } = require('../../services/orders');
+const { setStage, cancelOrder } = require('../../services/orders');
+const { Job } = require('../../models/Job');
 const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
 const { upload } = require('../../middleware/upload');
 const { photoPath } = require('../../services/shops');
@@ -49,6 +50,7 @@ async function view(shop) {
       id: category.id,
       name: category.name,
       type: category.type ?? '',
+      days: category.days,
       items: category.items.map((item) => ({
         id: item.id,
         name: item.name,
@@ -264,7 +266,11 @@ router.post('/categories', async (req, res) => {
 });
 
 router.patch('/categories/:category', async (req, res) => {
-  findCategory(req).type = readType(req.body?.type);
+  const category = findCategory(req);
+  if (req.body?.type !== undefined) category.type = readType(req.body.type);
+  if (req.body?.days !== undefined) {
+    category.days = parseWholeNumber(req.body.days, { label: 'Delivery days', min: 1, max: 14 });
+  }
   await req.shop.save();
   await respond(res, req.shop);
 });
@@ -304,22 +310,59 @@ router.delete('/categories/:category/items/:item', async (req, res) => {
   await respond(res, req.shop);
 });
 
-// What a shop may do to an order, by the stage it is at.
-const NEXT_STEPS = {
-  [STAGE.PICKED_UP]: { to: STAGE.PROCESSING, label: 'Start washing' },
-  [STAGE.PROCESSING]: { to: STAGE.READY, label: 'Mark ready for delivery' },
+const STEPS = {
+  receive: 'Confirm clothes received',
+  wash: 'Start washing',
+  ready: 'Mark ready for delivery',
+  handover: 'Handed to delivery driver',
 };
 
-/** `from` is the stage the shop was looking at, so a stale tap changes nothing. */
-router.post('/orders/:code/advance', async (req, res) => {
+/** The delivery trip a driver has accepted for the order. */
+const deliveryDriver = (codes) => Job.find({ orderId: { $in: codes }, type: 'delivery', status: 'assigned' });
+
+/** The one thing the shop can do with an order now, or null. */
+function nextStep(order, withDriver) {
+  if (order.cancelled) return null;
+  if (order.stage === STAGE.PICKED_UP) return order.shopReceivedAt ? 'wash' : 'receive';
+  if (order.stage === STAGE.PROCESSING) return 'ready';
+  const waiting = order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY;
+  return waiting && !order.shopHandedAt && withDriver ? 'handover' : null;
+}
+
+const canReject = (order) => !order.cancelled && order.stage < STAGE.PICKED_UP;
+
+async function findShopOrder(req) {
   requireApproved(req);
   const order = await Order.findOne({ code: text(req.params.code), 'shop.id': req.shop._id });
   if (!order) throw new HttpError(404, 'Order not found');
-  const step = NEXT_STEPS[order.stage];
-  if (!step || order.cancelled || req.body?.from !== order.stage) {
-    throw new HttpError(409, 'This order has changed. Refresh and try again.');
+  return order;
+}
+
+const stale = () => new HttpError(409, 'This order has changed. Refresh and try again.');
+
+/** `step` is what the shop saw, so a stale tap changes nothing. */
+router.post('/orders/:code/advance', async (req, res) => {
+  const order = await findShopOrder(req);
+  const step = nextStep(order, (await deliveryDriver([order.code])).length > 0);
+  if (!step || req.body?.step !== step) throw stale();
+
+  if (step === 'wash') await setStage(order, STAGE.PROCESSING);
+  else if (step === 'ready') await setStage(order, STAGE.READY);
+  else {
+    const field = step === 'receive' ? 'shopReceivedAt' : 'shopHandedAt';
+    await Order.updateOne({ _id: order._id }, { [field]: new Date() });
   }
-  await setStage(order, step.to);
+  res.status(204).end();
+});
+
+/** Turning an order down cancels it and returns anything paid, before pickup only. */
+router.post('/orders/:code/reject', async (req, res) => {
+  const order = await findShopOrder(req);
+  const reason = text(req.body?.reason);
+  if (reason.length < 3 || reason.length > 200) throw new HttpError(400, 'Enter a reason');
+  if (!canReject(order)) throw stale();
+  await cancelOrder(order);
+  await Order.updateOne({ _id: order._id }, { cancelReason: reason });
   res.status(204).end();
 });
 
@@ -338,12 +381,16 @@ router.get('/earnings', async (req, res) => {
 /** Orders booked from this shop. The hand-over codes and customer phone stay private. */
 router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
+  const driving = new Set((await deliveryDriver(orders.map((o) => o.code))).map((job) => job.orderId));
   res.json({
     orders: orders.map((order) => ({
       code: order.code,
       status: order.cancelled ? 'Cancelled' : STAGES[order.stage],
       stage: order.stage,
-      next: order.cancelled ? null : (NEXT_STEPS[order.stage]?.label ?? null),
+      step: nextStep(order, driving.has(order.code)),
+      next: STEPS[nextStep(order, driving.has(order.code))] ?? null,
+      canReject: canReject(order),
+      received: Boolean(order.shopReceivedAt),
       customerName: order.customerName,
       items: order.items.map(({ name, qty, unit }) => ({ name, qty, unit })),
       subtotal: order.subtotal,

@@ -26,6 +26,8 @@ const categorySchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 40 },
   // The general service type this is, which offers are targeted by.
   type: { type: String, enum: Object.keys(SERVICE_CATEGORIES) },
+  // Days from pickup to delivery.
+  days: { type: Number, default: 2, min: 1, max: 14 },
   items: [itemSchema],
 });
 

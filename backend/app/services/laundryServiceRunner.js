@@ -42,7 +42,11 @@ function serviceEnv(port) {
   const env = { ...process.env };
   const ownFile = path.join(BACKEND_DIR, ".env");
   const own = fs.existsSync(ownFile) ? Object.keys(dotenv.parse(fs.readFileSync(ownFile))) : [];
-  for (const name of [...own, "MONGODB_URI", "MONGO_URI", "UPLOAD_DIR"]) delete env[name];
+  // The payment gateway account is the same for both services.
+  const shared = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"];
+  for (const name of [...own, "MONGODB_URI", "MONGO_URI", "UPLOAD_DIR"]) {
+    if (!shared.includes(name)) delete env[name];
+  }
   return { ...env, PORT: String(port), ADMIN_GATEWAY_KEY: process.env.LAUNDRY_GATEWAY_KEY };
 }
 

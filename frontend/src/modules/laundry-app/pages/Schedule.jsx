@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
 import { describePosition, getPosition, metresBetween } from '../api/geo.js'
-import { formatRupees, getSchedule, priceCart } from '../utils/utils.js'
+import { formatRupees, getSchedule, priceCart, turnaroundDays } from '../utils/utils.js'
 import AreaNote from '../components/AreaNote.jsx'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -80,7 +80,8 @@ export default function Schedule() {
 
   if (emptyCart) return <Redirect to="/home" />
 
-  const { days, slots, date, slot } = getSchedule(booking, area.slots)
+  const turnaround = turnaroundDays(booking.cart, catalog.services)
+  const { days, slots, date, slot } = getSchedule(booking, area.slots, turnaround)
   const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
 
   const review = () => {
@@ -159,7 +160,8 @@ export default function Schedule() {
         </div>
 
         <p className="delivery-note">
-          <strong>Estimated delivery:</strong> 2 days after pickup, in the same time slot
+          <strong>Estimated delivery:</strong> {turnaround} {turnaround === 1 ? 'day' : 'days'} after pickup, in the same time
+          slot
         </p>
 
         <label className="section-title" htmlFor="instructions">

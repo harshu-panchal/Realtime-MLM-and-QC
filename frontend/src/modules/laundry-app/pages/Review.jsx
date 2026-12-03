@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
+import { payWithRazorpay } from '../api/razorpay.js'
 import { PAYMENT_METHODS } from '../data/data.js'
-import { formatRupees, getSchedule, longDate, priceCart } from '../utils/utils.js'
+import { formatRupees, getSchedule, longDate, priceCart, turnaroundDays } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
 import AreaNote from '../components/AreaNote.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -110,7 +111,7 @@ export default function Review() {
 
   if (!cart.count) return <Redirect to="/home" />
 
-  const { date, slot, deliveryDate } = getSchedule(booking, area.slots)
+  const { date, slot, deliveryDate } = getSchedule(booking, area.slots, turnaroundDays(booking.cart, catalog.services))
   if (!address || !slot) return <Redirect to="/schedule" />
 
   const bill = quote.data?.bill
@@ -185,6 +186,11 @@ export default function Review() {
           navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
           return
         }
+        // A real gateway opens its own window; without one the payment is simulated here.
+        if (res.paymentSession.keyId) {
+          await payOnline(res.paymentSession)
+          return
+        }
         setGatewaySession(res.paymentSession)
         setPlacing(false)
         return
@@ -199,6 +205,29 @@ export default function Review() {
       loadOffers()
       wallet.reload()
     }
+  }
+
+  const payOnline = async (session) => {
+    const reference = { paymentSessionId: session.id, gatewayOrderId: session.gatewayOrderId }
+    let paid = null
+    try {
+      paid = await payWithRazorpay(session, customer)
+      if (paid) {
+        const res = await request('/payments/verify', { method: 'POST', body: { ...reference, ...paid } })
+        navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+        return
+      }
+      await request('/payments/fail', { method: 'POST', body: { ...reference, reason: 'Payment window closed' } })
+      setError('Payment was cancelled. Nothing was charged.')
+    } catch (err) {
+      // Release the hold only if no money was taken.
+      if (!paid) await request('/payments/fail', { method: 'POST', body: reference }).catch(() => {})
+      setError(err.message)
+    }
+    setPlacing(false)
+    loadQuote()
+    loadOffers()
+    wallet.reload()
   }
 
   const completeOnlinePayment = async () => {

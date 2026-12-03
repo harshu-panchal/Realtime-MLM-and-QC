@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Trash2, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
 import Avatar from './Avatar.jsx'
 import Select from './Select.jsx'
+import useOrders from './useOrders.js'
+
+const DAY_OPTIONS = Object.fromEntries(
+  [1, 2, 3, 4, 5, 7, 10, 14].map((n) => [String(n), `Delivery in ${n} ${n === 1 ? 'day' : 'days'}`]),
+)
 
 const TABS = [
   ['catalog', 'Categories', LayoutGrid],
@@ -15,6 +20,8 @@ const TABS = [
 export default function Dashboard({ data, act, request, error, onLogout }) {
   const [tab, setTab] = useState('catalog')
   const { shop, pricingModels, serviceTypes } = data
+  // Watched on every section, so a new order is noticed wherever the owner is.
+  const orders = useOrders(request, tab === 'orders')
 
   return (
     <div className="ls-shell">
@@ -50,6 +57,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
                 <Icon size={24} strokeWidth={1.8} />
               </span>
               {label}
+              {id === 'orders' && orders.unseen > 0 && <b className="ls-count">{orders.unseen}</b>}
             </button>
           ))}
         </div>
@@ -64,7 +72,12 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
         {tab === 'catalog' && (
           <Catalog shop={shop} pricingModels={pricingModels} serviceTypes={serviceTypes} act={act} />
         )}
-        {tab === 'orders' && <Orders request={request} />}
+        {orders.unseen > 0 && tab !== 'orders' && (
+          <button type="button" className="ls-info ls-newbar" onClick={() => setTab('orders')}>
+            {orders.unseen} new {orders.unseen === 1 ? 'order' : 'orders'}. Tap to view.
+          </button>
+        )}
+        {tab === 'orders' && <Orders request={request} {...orders} />}
         {tab === 'earnings' && <Earnings request={request} />}
         {tab === 'profile' && <Profile shop={shop} act={act} onLogout={onLogout} />}
       </main>
@@ -202,6 +215,12 @@ function Category({ category, pricingModels, serviceTypes, act }) {
         value={category.type}
         onChange={(value) => act(path, { method: 'PATCH', body: { type: value } })}
       />
+      <Select
+        label="Delivery time"
+        options={DAY_OPTIONS}
+        value={String(category.days)}
+        onChange={(days) => act(path, { method: 'PATCH', body: { days: Number(days) } })}
+      />
       <ul>
         {category.items.map((entry) => (
           <li key={entry.id} className="ls-line ls-divided">
@@ -276,38 +295,36 @@ const dayLabel = (day) =>
 const DELIVERED = 6
 const isDone = (order) => order.status === 'Cancelled' || order.stage === DELIVERED
 
-function Orders({ request }) {
+function Orders({ request, orders, error, load }) {
   const [done, setDone] = useState(false)
-  const [state, setState] = useState({ orders: null, error: '' })
+  const [permission, setPermission] = useState(() => window.Notification?.permission)
 
-  const load = useCallback(async () => {
+  const send = async (order, action, body) => {
     try {
-      const { orders } = await request('/orders')
-      setState({ orders, error: '' })
-    } catch (err) {
-      setState((s) => ({ ...s, error: err.message }))
-    }
-  }, [request])
-
-  const advance = async (order) => {
-    try {
-      await request(`/orders/${order.code}/advance`, { method: 'POST', body: { from: order.stage } })
+      await request(`/orders/${order.code}/${action}`, { method: 'POST', body })
     } catch (err) {
       window.alert(err.message)
     }
     load()
   }
+  const advance = (order) => send(order, 'advance', { step: order.step })
+  const reject = (order) => {
+    const reason = window.prompt(`Why are you rejecting #${order.code}? The customer sees this.`)
+    if (reason !== null) send(order, 'reject', { reason })
+  }
 
-  useEffect(() => {
-    load()
-    const timer = setInterval(load, 20_000)
-    return () => clearInterval(timer)
-  }, [load])
-
-  const { orders, error } = state
   const shown = orders?.filter((order) => isDone(order) === done)
   return (
     <>
+      {permission === 'default' && (
+        <button
+          type="button"
+          className="ls-soft"
+          onClick={async () => setPermission(await window.Notification.requestPermission())}
+        >
+          Turn on order notifications
+        </button>
+      )}
       <div className="ls-segment" role="group" aria-label="Orders">
         {[
           [false, 'Active'],
@@ -363,6 +380,11 @@ function Orders({ request }) {
           {order.next && (
             <button type="button" className="ls-primary" onClick={() => advance(order)}>
               {order.next}
+            </button>
+          )}
+          {order.canReject && (
+            <button type="button" className="ls-ghost ls-reject" onClick={() => reject(order)}>
+              Reject order
             </button>
           )}
         </section>

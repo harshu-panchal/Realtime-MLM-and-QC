@@ -162,6 +162,11 @@ const cashUpdate = (cashStatus, collected) => ({
 router.post('/:id/complete', upload.single('photo'), async (req, res) => {
   const job = await findAssignedJob(req);
 
+  if (job.type === 'delivery' && job.shop?.name) {
+    const order = await Order.findOne({ code: job.orderId }).select('shopHandedAt');
+    if (!order?.shopHandedAt) throw new HttpError(409, 'Ask the shop to confirm it handed you the clothes');
+  }
+
   // Validate everything else first so a typo elsewhere does not use up an OTP attempt.
   const details = job.type === 'pickup' ? readPickupCount(req.body) : readCash(job, req.body);
   checkFile(req.file);

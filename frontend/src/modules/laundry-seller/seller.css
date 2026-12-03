@@ -406,3 +406,8 @@ img.ls-avatar { object-fit: cover; }
 .ls-select__list button:hover { background: var(--field); }
 .ls-select__list button[aria-pressed='true'] { background: var(--blue-soft); color: #0433c2; font-weight: 700; }
 .ls-row > .ls-select { align-self: flex-start; }
+
+/* New orders */
+.ls-count { position: absolute; top: 6px; right: calc(50% - 22px); z-index: 1; min-width: 18px; padding: 0 5px; border-radius: 99px; background: #e5383b; color: #fff; font-size: 11px; line-height: 18px; }
+.ls-newbar { width: 100%; font-weight: 700; text-align: left; }
+.ls-reject { color: #b42318; }

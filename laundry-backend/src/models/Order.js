@@ -115,6 +115,11 @@ const orderSchema = new mongoose.Schema({
     type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),
     default: undefined,
   },
+  // When the partner shop got the clothes, and when it gave them to the delivery driver.
+  shopReceivedAt: Date,
+  shopHandedAt: Date,
+  // Why the shop turned the order down.
+  cancelReason: String,
   // Set once the shop has been paid for this order.
   shopPayout: { type: mongoose.Schema.Types.ObjectId, ref: 'ShopPayout', default: null },
   service: { type: String, required: true },

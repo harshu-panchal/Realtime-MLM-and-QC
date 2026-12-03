@@ -161,6 +161,7 @@ function view(order, slots) {
     area: order.area,
     zone: order.zone?.name ?? null,
     shop: order.shop?.id ? { id: String(order.shop.id), name: order.shop.name } : null,
+    cancelReason: order.cancelReason || null,
     outsideZone: order.outsideZone,
     driverName: order.driverName,
     // Only the code for the next hand-over is shown.

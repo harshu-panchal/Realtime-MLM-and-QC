@@ -81,7 +81,11 @@ export function orderStatus(order) {
 }
 
 /** Resolves the pickup day and time, skipping slots that have already started. */
-export function getSchedule(booking, openSlots, now = new Date()) {
+/** Days from pickup to delivery: the slowest item in the basket decides. */
+export const turnaroundDays = (cart, services) =>
+  Math.max(0, ...services.filter((s) => cart[s.id] > 0).map((s) => s.days ?? DELIVERY_DAYS)) || DELIVERY_DAYS
+
+export function getSchedule(booking, openSlots, turnaround = DELIVERY_DAYS, now = new Date()) {
   const today = toISODate(now)
   const pad = (n) => String(n).padStart(2, '0')
   const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`
@@ -107,7 +111,7 @@ export function getSchedule(booking, openSlots, now = new Date()) {
     slots,
     date: day?.date,
     slot,
-    deliveryDate: day && addDays(day.date, DELIVERY_DAYS),
+    deliveryDate: day && addDays(day.date, turnaround),
   }
 }
 

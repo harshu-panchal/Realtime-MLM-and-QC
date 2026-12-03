@@ -18,6 +18,7 @@ const shopServices = (shop) =>
       category: category.id,
       categoryName: category.name,
       serviceType: category.type,
+      days: category.days,
       name: item.name,
       unit: item.pricingModel,
       price: item.price,

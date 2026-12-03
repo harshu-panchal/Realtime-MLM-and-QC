@@ -20,6 +20,7 @@ const {
 const { activeZones, placeIn, rulesFor } = require('./zones');
 const { hasPoint } = require('./distance');
 const { shopServices, openShop, assertServes } = require('./shops');
+const razorpay = require('./razorpay');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
@@ -54,6 +55,7 @@ async function readItems(input, { session, shop } = {}) {
           name: s.name,
           category: s.categoryName,
           serviceType: s.serviceType,
+          days: s.days,
           pricingModel: s.unit,
           price: s.price,
         }))
@@ -67,6 +69,7 @@ async function readItems(input, { session, shop } = {}) {
     name: s.name,
     category: s.category,
     serviceType: s.serviceType,
+    days: s.days,
     unit: s.pricingModel,
     qty: quantities.get(s.id),
     price: s.price,
@@ -157,7 +160,7 @@ async function quote(
 const findAddress = (customer, id) =>
   customer.addresses.id(mongoose.isValidObjectId(id) ? id : null);
 
-function readSchedule(body, slots) {
+function readSchedule(body, slots, days_ = DELIVERY_AFTER_DAYS) {
   const today = dayKey();
   const day = text(body?.pickupDay);
   const days = Array.from({ length: PICKUP_DAYS }, (_, i) => addDays(today, i));
@@ -166,7 +169,7 @@ function readSchedule(body, slots) {
   if (atTime(day, slot.start) <= new Date()) {
     throw new HttpError(409, 'That pickup time has passed. Choose another.');
   }
-  return { pickupDay: day, pickupSlot: slot.id, deliveryDay: addDays(day, DELIVERY_AFTER_DAYS) };
+  return { pickupDay: day, pickupSlot: slot.id, deliveryDay: addDays(day, days_) };
 }
 
 /** "FF-1057". Starts after the highest number already in use. */
@@ -246,7 +249,9 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     throw new HttpError(409, 'Cash on delivery is not available');
   }
 
-  const schedule = readSchedule(body, rules.slots);
+  // The slowest item sets the delivery day.
+  const turnaround = Math.max(...items.map((item) => item.days ?? DELIVERY_AFTER_DAYS));
+  const schedule = readSchedule(body, rules.slots, turnaround);
   const couponCode = text(body?.couponCode);
   const removeOffer = body?.removeOffer === true;
   const useWallet = Boolean(body?.useWallet) || method === 'wallet';
@@ -417,6 +422,10 @@ async function placeOrder(customer, body) {
  * - Does NOT confirm redemption or create a dispatchable Order until payment verification succeeds
  */
 async function initiateOnlineOrder(customer, body) {
+  const live = razorpay.isConfigured();
+  if (!live && process.env.NODE_ENV === 'production') {
+    throw new HttpError(503, 'Online payment is not available. Choose another method.');
+  }
   await expireStaleReservations();
 
   const session = await mongoose.startSession();
@@ -530,15 +539,30 @@ async function initiateOnlineOrder(customer, body) {
           walletDeduction: ps.walletDeduction,
           currency: ps.currency,
           expiresAt: ps.expiresAt,
-          // Provided for sandbox/gateway checkout verification; production gateways use webhook secret
-          demoPaymentId: samplePaymentId,
-          demoSignature: signPaymentPayload(ps.gatewayOrderId, samplePaymentId),
+          // Without a gateway, the app can complete a simulated payment.
+          ...(!live && {
+            demoPaymentId: samplePaymentId,
+            demoSignature: signPaymentPayload(ps.gatewayOrderId, samplePaymentId),
+          }),
         },
         bill,
       };
     });
   } finally {
     await session.endSession();
+  }
+
+  if (live && !result.completedImmediately) {
+    const { id, amount, gatewayOrderId } = result.paymentSession;
+    try {
+      const realOrderId = await razorpay.createGatewayOrder(amount, gatewayOrderId);
+      await PaymentSession.updateOne({ _id: id }, { gatewayOrderId: realOrderId });
+      Object.assign(result.paymentSession, { gatewayOrderId: realOrderId, keyId: razorpay.keyId() });
+    } catch (err) {
+      // Releases the offer and wallet money held for this attempt.
+      await failOnlinePayment(customer, { paymentSessionId: id, reason: 'Gateway unavailable' });
+      throw err;
+    }
   }
 
   return result;
@@ -552,7 +576,10 @@ async function initiateOnlineOrder(customer, body) {
 async function verifyOnlinePayment(customer, body) {
   const gatewayOrderId = text(body?.gatewayOrderId);
   const paymentSessionId = text(body?.paymentSessionId);
-  const gatewayPaymentId = text(body?.gatewayPaymentId) || `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  const live = razorpay.isConfigured();
+  if (!live && process.env.NODE_ENV === 'production') throw new HttpError(503, 'Online payment is not available');
+  const gatewayPaymentId =
+    text(body?.gatewayPaymentId) || (live ? '' : `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`);
   const signature = text(body?.signature);
 
   if (!gatewayOrderId && !paymentSessionId) {
@@ -571,20 +598,26 @@ async function verifyOnlinePayment(customer, body) {
     const order = await Order.findOne({ code: existing.orderCode, customer: customer._id });
     if (order) return { order, duplicate: true };
   }
-  if (existing.status === 'failed' || existing.status === 'expired') {
-    throw new HttpError(409, 'This payment session has already failed or expired');
-  }
-
-  if (signature && !verifyPaymentSignature(existing.gatewayOrderId, gatewayPaymentId, signature)) {
+  if (live) {
+    // Only the gateway's own signature proves that money was paid.
+    if (!razorpay.isSigned(existing.gatewayOrderId, gatewayPaymentId, signature)) {
+      throw new HttpError(400, 'The payment could not be verified');
+    }
+  } else if (signature && !verifyPaymentSignature(existing.gatewayOrderId, gatewayPaymentId, signature)) {
     throw new HttpError(400, 'Invalid payment verification signature');
   }
-  if (process.env.PAYMENT_STRICT_SIGNATURE === 'true' && !signature) {
-    throw new HttpError(400, 'Missing payment verification signature');
-  }
 
-  if (existing.expiresAt <= new Date()) {
+  const closed = existing.status === 'failed' || existing.status === 'expired';
+  if (closed || existing.expiresAt <= new Date()) {
     await expireStaleReservations();
-    throw new HttpError(409, 'Payment session expired. Your coupon reservation has been released.');
+    // Money paid too late for the order goes to the wallet, once.
+    if (live) await refundLatePayment(existing, gatewayPaymentId);
+    throw new HttpError(
+      409,
+      live
+        ? 'The payment session had ended. Your payment has been added to your wallet.'
+        : 'This payment session has already failed or expired',
+    );
   }
 
   const code = await nextOrderCode();
@@ -647,6 +680,27 @@ async function verifyOnlinePayment(customer, body) {
   }
 
   return { order: finalOrder, duplicate };
+}
+
+async function refundLatePayment(paymentSession, gatewayPaymentId) {
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const claimed = await PaymentSession.findOneAndUpdate(
+        { _id: paymentSession._id, status: { $ne: 'succeeded' }, gatewayPaymentId: '' },
+        { gatewayPaymentId },
+        { session },
+      );
+      if (!claimed) return;
+      await moveMoney(
+        claimed.customer,
+        { type: 'refund', title: 'Late payment', detail: claimed.gatewayOrderId, amount: claimed.amount },
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
 }
 
 /** Releases reserved coupon usage and refunds wallet hold when an online payment fails/cancels. */
