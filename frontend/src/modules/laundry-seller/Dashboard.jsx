@@ -30,12 +30,27 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
       </header>
 
       <nav className="ls-nav" aria-label="Sections">
-        {TABS.map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
-            <Icon size={20} />
-            {label}
-          </button>
-        ))}
+        {/* The two variables tell the CSS where to slide the notch and circle. */}
+        <div
+          className="ls-nav__bar"
+          style={{ '--tabs': TABS.length, '--active': TABS.findIndex(([id]) => id === tab) }}
+        >
+          <span className="ls-nav__cursor" aria-hidden="true">
+            <svg className="ls-nav__notch" width="78" height="28" viewBox="0 0 78 28">
+              <path d="M0 0H78V.5C70 .5 65.5 4 64 9.5C61 20 51.5 27.5 39 27.5S17 20 14 9.5C12.5 4 8 .5 0 .5Z" />
+              <path d="M0 .5C8 .5 12.5 4 14 9.5C17 20 26.5 27.5 39 27.5S61 20 64 9.5C65.5 4 70 .5 78 .5" />
+            </svg>
+            <span className="ls-nav__bubble" />
+          </span>
+          {TABS.map(([id, label, Icon]) => (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+              <span className="ls-nav__icon">
+                <Icon size={24} strokeWidth={1.8} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
       </nav>
 
       <main className="ls-page">

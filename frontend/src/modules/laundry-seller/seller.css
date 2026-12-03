@@ -89,7 +89,7 @@ section.ls-card,
 
 
 /* The approved shop's app: top bar, sections and navbar. */
-.ls-shell { min-height: 100%; padding-bottom: 76px; }
+.ls-shell { min-height: 100%; padding-bottom: 96px; }
 
 .ls-topbar {
   position: sticky;
@@ -128,35 +128,89 @@ section.ls-card,
 
 .ls-avatar--large { width: 60px; height: 60px; font-size: 25px; }
 
+/* The same tab bar as the customer app: a notch and circle slide to the open tab. */
 .ls-nav {
   position: fixed;
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  display: flex;
   width: 100%;
   max-width: 560px;
+  padding: 0 10px calc(12px + env(safe-area-inset-bottom));
   background: #fff;
-  border-top: 1px solid #e3e9f4;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-  box-shadow: 0 -6px 20px rgb(15 27 51 / 6%);
+}
+
+.ls-nav__bar {
+  --inset: 26px;
+  --slide: 420ms cubic-bezier(0.34, 1.25, 0.5, 1);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  height: 62px;
+  padding: 0 var(--inset);
+  background: #fff;
+  border: 1px solid #e3e3e7;
+  border-radius: 20px;
+  box-shadow: 0 6px 18px rgb(16 16 18 / 10%);
+}
+
+.ls-nav__cursor {
+  position: absolute;
+  top: 0;
+  left: var(--inset);
+  width: calc((100% - 2 * var(--inset)) / var(--tabs));
+  height: 0;
+  transform: translateX(calc(var(--active) * 100%));
+  transition: transform var(--slide);
+}
+
+.ls-nav__notch { position: absolute; top: -1px; left: calc(50% - 39px); }
+.ls-nav__notch path:first-child { fill: #fff; }
+.ls-nav__notch path:last-child { fill: none; stroke: #e3e3e7; }
+
+.ls-nav__bubble {
+  position: absolute;
+  top: -21px;
+  left: calc(50% - 21px);
+  width: 42px;
+  height: 42px;
+  background: #fff;
+  border: 1px solid #ececef;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(10 85 240 / 18%);
 }
 
 .ls-nav button {
-  flex: 1;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 7px 0;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #6b7794;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 11px;
+  border-radius: 14px;
+  color: #62656d;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.ls-nav button[aria-current='page'] { color: #1750d6; background: #e7effd; }
+.ls-nav__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transition: transform var(--slide), color 200ms ease;
+}
+
+.ls-nav__icon svg { fill: transparent; transition: fill 200ms ease; }
+.ls-nav button[aria-current='page'] { color: #101012; font-weight: 700; }
+
+/* 11px padding + half the icon: this puts the icon in the middle of the circle. */
+.ls-nav button[aria-current='page'] .ls-nav__icon { color: #0a55f0; transform: translateY(-23px); }
+.ls-nav button[aria-current='page'] svg { fill: #c9dbff; }
 
 .ls-badge {
   display: inline-block;
