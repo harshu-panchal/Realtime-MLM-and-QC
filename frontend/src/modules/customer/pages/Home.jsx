@@ -637,7 +637,7 @@ const Home = () => {
                   key: "laundry",
                   name: "Laundry",
                   icon: <LaundryBasket className="h-full w-full" />,
-                  onClick: () => navigate("/laundry/home"),
+                  onClick: () => navigate("/laundry"),
                 },
               ]}
             />

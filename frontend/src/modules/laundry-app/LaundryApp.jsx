@@ -4,6 +4,7 @@ import { StoreProvider, useStore } from './context/store.jsx'
 import { ToastProvider } from './components/Toast.jsx'
 import TabBar, { TABS } from './components/TabBar.jsx'
 import LoadState from './components/LoadState.jsx'
+import Shops from './pages/Shops.jsx'
 import Home from './pages/Home.jsx'
 import Items from './pages/Items.jsx'
 import Schedule from './pages/Schedule.jsx'
@@ -19,6 +20,7 @@ import Support from './pages/Support.jsx'
 import './styles/laundry.css'
 
 const ROUTES = {
+  '/shops': Shops,
   '/home': Home,
   '/items': Items,
   '/schedule': Schedule,
@@ -39,7 +41,8 @@ function Screens() {
   const [, orderId, invoice] = pathname.match(/^\/orders\/([\w-]+)(\/invoice)?$/) ?? []
   const detail = orderId ? (invoice ? Invoice : OrderDetail) : null
   const Page = detail ?? ROUTES[pathname]
-  if (!Page) return <Redirect to="/home" />
+  // Laundry opens on the list of shops.
+  if (!Page) return <Redirect to={pathname === '/' ? '/shops' : '/home'} />
 
   // Screens wait for the profile and price list.
   if (!(customer && catalog)) {

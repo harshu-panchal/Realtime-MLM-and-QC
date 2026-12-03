@@ -18,14 +18,16 @@ const SERVICES = [
 ]
 
 export default function Home() {
-  const { navigate, exit } = useRouter()
-  const { customer, actions } = useStore()
+  const { navigate } = useRouter()
+  const { customer, catalog, booking, actions } = useStore()
+  // The chosen partner shop, once its price list has arrived.
+  const shop = booking.shopId && catalog.shop?.id === booking.shopId ? catalog.shop : null
   const orders = useResource('/orders', { interval: 15_000 })
   const wallet = useResource('/wallet')
   const referrals = useResource('/referrals')
   const offersRes = useResource('/offers/available')
   const address = useDefaultAddress()
-  const shops = useResource(`/shops?addressId=${address?.id ?? ''}`).data?.shops ?? []
+
   const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
 
@@ -34,22 +36,25 @@ export default function Home() {
   const team = referrals.data
   const activeOffers = offersRes.data?.applicable ?? []
 
-  // The general price list.
-  const book = (category) =>
-    navigate('/items', {
-      onUpdate: () => {
-        actions.chooseShop(null)
-        actions.setBooking({ category })
-      },
-    })
-  const bookShop = (shopId) => navigate('/items', { onUpdate: () => actions.chooseShop(shopId) })
+  // A shop has its own categories, so a general one is matched by service type.
+  const book = (category) => {
+    const own = shop && catalog.shopCategories.find((c) => c.id === category || c.type === category)
+    navigate('/items', { onUpdate: () => actions.setBooking({ category: shop ? (own?.id ?? null) : category }) })
+  }
+  const services = shop
+    ? catalog.shopCategories.map((c) => ({
+        label: c.label,
+        icon: SERVICES.find((s) => s.category === c.type)?.icon ?? 'washer',
+        category: c.id,
+      }))
+    : SERVICES
 
   return (
     <main className="screen home">
       <div className="screen__scroll">
         <div className="home__hero">
           <header className="home__header">
-            <button type="button" className="home__bell home__back" aria-label="Back to shop" onClick={exit}>
+            <button type="button" className="home__bell home__back" aria-label="All laundry shops" onClick={() => navigate('/shops')}>
               <Icon name="back" />
             </button>
             <div>
@@ -106,42 +111,20 @@ export default function Home() {
         </div>
 
         <div className="section-head">
-          <h2>Book a service</h2>
-          <button type="button" className="text-button" onClick={() => book('wash-iron')}>
-            Price list
+          <h2>{shop ? shop.name : 'Book a service'}</h2>
+          <button type="button" className="text-button" onClick={() => navigate('/shops')}>
+            Change shop
           </button>
         </div>
 
         <div className="services">
-          {SERVICES.map((service) => (
-            <button type="button" key={service.label} onClick={() => book(service.category)}>
+          {services.map((service) => (
+            <button type="button" key={service.category} onClick={() => book(service.category)}>
               <Icon name={service.icon} size={26} />
               {service.label}
             </button>
           ))}
         </div>
-
-        {shops.length > 0 && (
-          <>
-            <div className="section-head">
-              <h2>Laundry shops near you</h2>
-            </div>
-            <ul className="items">
-              {shops.map((shop) => (
-                <li key={shop.id} className="card item">
-                  <div>
-                    <h2>{shop.name}</h2>
-                    <p className="item__price">{shop.categories.join(' · ')}</p>
-                    <p className="muted">{shop.address}</p>
-                  </div>
-                  <button type="button" className="item__add" onClick={() => bookShop(shop.id)}>
-                    View
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
 
         <Banners onSelect={book} />
 
