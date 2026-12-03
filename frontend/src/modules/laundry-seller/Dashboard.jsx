@@ -1,56 +1,57 @@
 import { useCallback, useEffect, useState } from 'react'
-import ShopForm from './ShopForm.jsx'
-import Documents from './Documents.jsx'
+import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Trash2, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
+import Profile from './Profile.jsx'
 
 const TABS = [
-  ['catalog', 'Categories'],
-  ['orders', 'Orders'],
-  ['earnings', 'Earnings'],
-  ['shop', 'Shop'],
+  ['catalog', 'Categories', LayoutGrid],
+  ['orders', 'Orders', ClipboardList],
+  ['earnings', 'Earnings', Wallet],
+  ['profile', 'Profile', UserRound],
 ]
 
-export default function Dashboard({ data, act, request }) {
+export default function Dashboard({ data, act, request, error, onLogout }) {
   const [tab, setTab] = useState('catalog')
   const { shop, pricingModels, serviceTypes } = data
 
   return (
-    <>
-      <nav className="ls-tabs">
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+    <div className="ls-shell">
+      <header className="ls-topbar">
+        <div className="ls-topbar__in">
+          <button type="button" className="ls-avatar" aria-label="Open profile" onClick={() => setTab('profile')}>
+            {shop.name.charAt(0)}
+          </button>
+          <div className="ls-topbar__name">
+            <h1>{shop.name}</h1>
+            <p>{shop.zone ? `Zone: ${shop.zone}` : shop.phone}</p>
+          </div>
+          <span className={`ls-badge ls-badge--${shop.open ? 'green' : 'grey'}`}>{shop.open ? 'Open' : 'Closed'}</span>
+        </div>
+      </header>
+
+      <nav className="ls-nav" aria-label="Sections">
+        {TABS.map(([id, label, Icon]) => (
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+            <Icon size={20} />
             {label}
           </button>
         ))}
       </nav>
-      {tab === 'catalog' && (
-        <Catalog shop={shop} pricingModels={pricingModels} serviceTypes={serviceTypes} act={act} />
-      )}
-      {tab === 'orders' && <Orders request={request} />}
-      {tab === 'earnings' && <Earnings shop={shop} act={act} request={request} />}
-      {tab === 'shop' && (
-        <>
-          <section className="ls-card ls-line">
-            <div>
-              <strong>{shop.open ? 'Taking orders' : 'Closed'}</strong>
-              <p className="ls-muted">
-                {shop.open ? 'Customers in your zone can book you.' : 'Customers do not see your shop.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="ls-soft"
-              onClick={() => act('/me/open', { method: 'PATCH', body: { open: !shop.open } })}
-            >
-              {shop.open ? 'Close shop' : 'Open shop'}
-            </button>
-          </section>
-          <p className="ls-muted">Changing the shop name or location sends it for approval again.</p>
-          <ShopForm shop={shop} act={act} />
-          <Documents shop={shop} act={act} />
-        </>
-      )}
-    </>
+
+      <main className="ls-page">
+        {error && (
+          <p className="ls-error" role="alert">
+            {error}
+          </p>
+        )}
+        {tab === 'catalog' && (
+          <Catalog shop={shop} pricingModels={pricingModels} serviceTypes={serviceTypes} act={act} />
+        )}
+        {tab === 'orders' && <Orders request={request} />}
+        {tab === 'earnings' && <Earnings request={request} />}
+        {tab === 'profile' && <Profile shop={shop} act={act} onLogout={onLogout} />}
+      </main>
+    </div>
   )
 }
 
@@ -72,35 +73,71 @@ function TypeSelect({ serviceTypes, ...props }) {
 function Catalog({ shop, pricingModels, serviceTypes, act }) {
   const [name, setName] = useState('')
   const [type, setType] = useState('')
+  const [adding, setAdding] = useState(false)
 
   const addCategory = async (event) => {
     event.preventDefault()
     if (await act('/categories', { method: 'POST', body: { name, type } })) {
       setName('')
       setType('')
+      setAdding(false)
     }
   }
 
+  const items = shop.categories.flatMap((c) => c.items)
+
   return (
     <>
-      <form className="ls-card ls-form" onSubmit={addCategory}>
-        <input
-          required
-          minLength={2}
-          maxLength={40}
-          aria-label="New category name"
-          placeholder="New category, e.g. Dry clean"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <TypeSelect serviceTypes={serviceTypes} value={type} onChange={(e) => setType(e.target.value)} />
-        <p className="ls-muted">Offers for this service type apply to the category.</p>
-        <button type="submit" className="ls-primary">
-          Add category
+      <div className="ls-stats ls-stats--three">
+        {[
+          ['Categories', shop.categories.length],
+          ['Items', items.length],
+          ['On sale', items.filter((i) => i.available).length],
+        ].map(([label, value]) => (
+          <div key={label} className="ls-card">
+            <strong>{value}</strong>
+            <span className="ls-muted">{label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="ls-line">
+        <h2>Your menu</h2>
+        <button type="button" className={adding ? 'ls-soft' : 'ls-primary'} onClick={() => setAdding(!adding)}>
+          {adding ? <X size={16} /> : <Plus size={16} />}
+          {adding ? 'Cancel' : 'Category'}
         </button>
-      </form>
+      </div>
+
+      {adding && (
+        <form className="ls-card ls-form" onSubmit={addCategory}>
+          <label>
+            Category name
+            <input
+              required
+              autoFocus
+              minLength={2}
+              maxLength={40}
+              placeholder="e.g. Curtains"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            Service type
+            <TypeSelect serviceTypes={serviceTypes} value={type} onChange={(e) => setType(e.target.value)} />
+          </label>
+          <p className="ls-muted">Offers for this service type apply to the category.</p>
+          <button type="submit" className="ls-primary">
+            Add category
+          </button>
+        </form>
+      )}
       {shop.categories.length === 0 && (
-        <p className="ls-muted">Add a category and its items. Customers see your shop once it has an item on sale.</p>
+        <div className="ls-card ls-empty">
+          <Shirt size={32} />
+          <p>Add a category and its items. Customers see your shop once it has an item on sale.</p>
+        </div>
       )}
       {shop.categories.map((category) => (
         <Category
@@ -119,6 +156,7 @@ const EMPTY_ITEM = { name: '', price: '', pricingModel: 'piece' }
 
 function Category({ category, pricingModels, serviceTypes, act }) {
   const [item, setItem] = useState(EMPTY_ITEM)
+  const [adding, setAdding] = useState(category.items.length === 0)
   const path = `/categories/${category.id}`
   const bind = (field) => ({
     value: item[field],
@@ -138,15 +176,21 @@ function Category({ category, pricingModels, serviceTypes, act }) {
   return (
     <section className="ls-card">
       <div className="ls-line">
-        <h2>{category.name}</h2>
+        <div>
+          <h2>{category.name}</h2>
+          <span className="ls-muted">
+            {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
+          </span>
+        </div>
         <button
           type="button"
-          className="ls-link ls-danger"
+          className="ls-icon ls-icon--danger"
+          aria-label={`Remove ${category.name}`}
           onClick={() => {
             if (window.confirm(`Remove ${category.name} and its items?`)) act(path, { method: 'DELETE' })
           }}
         >
-          Remove
+          <Trash2 size={17} />
         </button>
       </div>
       <TypeSelect
@@ -156,54 +200,69 @@ function Category({ category, pricingModels, serviceTypes, act }) {
       />
       <ul>
         {category.items.map((entry) => (
-          <li key={entry.id} className="ls-line">
+          <li key={entry.id} className="ls-line ls-divided">
             <div>
               <strong>{entry.name}</strong>
               <p className="ls-muted">
-                ₹{entry.price} · {pricingModels[entry.pricingModel]}
-                {!entry.available && ' · Not on sale'}
+                <span className="ls-price">₹{entry.price}</span> · {pricingModels[entry.pricingModel]}
               </p>
+              {!entry.available && <span className="ls-badge ls-badge--grey">Not on sale</span>}
             </div>
             <div className="ls-actions">
-              <button type="button" className="ls-link" onClick={() => editPrice(entry)}>
-                Price
+              <button type="button" className="ls-icon" aria-label={`Change price of ${entry.name}`} onClick={() => editPrice(entry)}>
+                <Pencil size={16} />
               </button>
               <button
                 type="button"
-                className="ls-link"
+                className="ls-icon"
+                aria-label={`${entry.available ? 'Pause' : 'Resume'} ${entry.name}`}
                 onClick={() =>
                   act(`${path}/items/${entry.id}`, { method: 'PATCH', body: { available: !entry.available } })
                 }
               >
-                {entry.available ? 'Pause' : 'Resume'}
+                {entry.available ? <Pause size={16} /> : <Play size={16} />}
               </button>
               <button
                 type="button"
-                className="ls-link ls-danger"
-                onClick={() => act(`${path}/items/${entry.id}`, { method: 'DELETE' })}
+                className="ls-icon ls-icon--danger"
+                aria-label={`Delete ${entry.name}`}
+                onClick={() => {
+                  if (window.confirm(`Delete ${entry.name}?`)) act(`${path}/items/${entry.id}`, { method: 'DELETE' })
+                }}
               >
-                Delete
+                <Trash2 size={16} />
               </button>
             </div>
           </li>
         ))}
       </ul>
-      <form className="ls-form" onSubmit={addItem}>
-        <input required minLength={2} maxLength={60} aria-label="Item name" placeholder="Item name" {...bind('name')} />
-        <div className="ls-row">
-          <input required type="number" min={1} max={100000} step={1} aria-label="Price" placeholder="Price ₹" {...bind('price')} />
-          <select aria-label="Pricing" {...bind('pricingModel')}>
-            {Object.entries(pricingModels).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="ls-soft">
-          Add item
+      {adding ? (
+        <form className="ls-form ls-additem" onSubmit={addItem}>
+          <input required minLength={2} maxLength={60} aria-label="Item name" placeholder="Item name" {...bind('name')} />
+          <div className="ls-row">
+            <input required type="number" min={1} max={100000} step={1} aria-label="Price" placeholder="Price ₹" {...bind('price')} />
+            <select aria-label="Pricing" {...bind('pricingModel')}>
+              {Object.entries(pricingModels).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="ls-row">
+            <button type="button" className="ls-ghost" onClick={() => setAdding(false)}>
+              Close
+            </button>
+            <button type="submit" className="ls-primary">
+              Add item
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" className="ls-soft" onClick={() => setAdding(true)}>
+          <Plus size={16} /> Add item
         </button>
-      </form>
+      )}
     </section>
   )
 }
@@ -240,16 +299,22 @@ function Orders({ request }) {
     <>
       {error && <p className="ls-error">{error}</p>}
       {!orders && !error && <p className="ls-muted">Loading…</p>}
-      {orders?.length === 0 && <p className="ls-muted">No orders yet.</p>}
+      {orders?.length === 0 && (
+        <div className="ls-card ls-empty">
+          <ClipboardList size={32} />
+          <p>No orders yet.</p>
+        </div>
+      )}
       {orders?.map((order) => (
         <section key={order.code} className="ls-card">
           <div className="ls-line">
             <h2>#{order.code}</h2>
             <strong>₹{order.subtotal}</strong>
           </div>
-          <p>
-            {order.status} · {order.customerName}
-          </p>
+          <div className="ls-line">
+            <span>{order.customerName}</span>
+            <span className="ls-badge ls-badge--blue">{order.status}</span>
+          </div>
           <p>{order.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}</p>
           <p className="ls-muted">
             Pickup {order.pickupDay} · Delivery {order.deliveryDay}

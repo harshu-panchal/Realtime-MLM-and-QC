@@ -192,6 +192,8 @@ export default function SellerApp() {
         )}
       </main>
     )
+  } else if (shop.status === 'approved') {
+    body = <Dashboard data={data} act={act} request={request} error={error} onLogout={logout} />
   } else {
     body = (
       <main className="ls-page">
@@ -221,15 +223,11 @@ export default function SellerApp() {
             )}
           </section>
         )}
-        {shop.status === 'approved' ? (
-          <Dashboard data={data} act={act} request={request} />
-        ) : (
-          shop.status !== 'blocked' && (
-            <>
-              <Documents shop={shop} act={act} />
-              <ShopForm shop={shop} act={act} />
-            </>
-          )
+        {shop.status !== 'blocked' && (
+          <>
+            <Documents shop={shop} act={act} />
+            <ShopForm shop={shop} act={act} />
+          </>
         )}
       </main>
     )

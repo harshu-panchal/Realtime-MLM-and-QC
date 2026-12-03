@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Wallet } from 'lucide-react'
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
 
-export default function Earnings({ shop, act, request }) {
+export default function Earnings({ request }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
-  const [payTo, setPayTo] = useState(shop.payTo ?? { method: 'upi', account: '' })
-  const [saved, setSaved] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -21,71 +20,62 @@ export default function Earnings({ shop, act, request }) {
     load()
   }, [load])
 
-  const change = (patch) => {
-    setPayTo((p) => ({ ...p, ...patch }))
-    setSaved(false)
-  }
-
-  const save = async (event) => {
-    event.preventDefault()
-    setSaved(await act('/me/payto', { method: 'PUT', body: payTo }))
-  }
+  if (!data) return <p className={error ? 'ls-error' : 'ls-muted'}>{error || 'Loading…'}</p>
+  const { owed } = data
 
   return (
     <>
       {error && <p className="ls-error">{error}</p>}
-      {data && (
+      <section className="ls-hero">
+        <span>To be paid to you</span>
+        <strong>{rupees(owed.amount)}</strong>
+        <span>{owed.orders} delivered orders</span>
+      </section>
+      <div className="ls-stats">
+        <div className="ls-card">
+          <span className="ls-muted">Item total</span>
+          <strong>{rupees(owed.gross)}</strong>
+        </div>
+        <div className="ls-card">
+          <span className="ls-muted">Commission{owed.commissionGst > 0 && ' + GST'}</span>
+          <strong>{rupees(Math.round((owed.commission + owed.commissionGst) * 100) / 100)}</strong>
+        </div>
+      </div>
+
+      {data.orders.length > 0 && (
         <section className="ls-card">
-          <h2>To be paid to you: {rupees(data.owed.amount)}</h2>
-          <p className="ls-muted">
-            {data.owed.orders} delivered orders · items {rupees(data.owed.gross)} · commission{' '}
-            {rupees(data.owed.commission)}
-            {data.owed.commissionGst > 0 && ` · GST on commission ${rupees(data.owed.commissionGst)}`}
-          </p>
+          <h2>Unpaid orders</h2>
           {data.orders.map((order) => (
-            <div key={order.code} className="ls-line">
+            <div key={order.code} className="ls-line ls-divided">
               <span>
-                #{order.code} <span className="ls-muted">({order.rate}% commission)</span>
+                <strong>#{order.code}</strong>
+                <span className="ls-muted"> · {order.rate}% commission</span>
               </span>
               <strong>{rupees(order.net)}</strong>
             </div>
           ))}
         </section>
       )}
-      <form className="ls-card ls-form" onSubmit={save}>
-        <h2>Where to pay you</h2>
-        <select aria-label="Payment method" value={payTo.method} onChange={(e) => change({ method: e.target.value })}>
-          <option value="upi">UPI</option>
-          <option value="bank">Bank account</option>
-        </select>
-        <input
-          required
-          minLength={5}
-          maxLength={100}
-          aria-label="Account"
-          placeholder={payTo.method === 'upi' ? 'UPI ID' : 'Account number and IFSC'}
-          value={payTo.account}
-          onChange={(e) => change({ account: e.target.value })}
-        />
-        <button type="submit" className="ls-primary">
-          {saved ? 'Saved' : 'Save'}
-        </button>
-      </form>
-      {data?.payouts.length > 0 && (
-        <section className="ls-card">
-          <h2>Past payments</h2>
-          {data.payouts.map((p) => (
-            <div key={p.id} className="ls-line">
-              <span>
-                {new Date(p.at).toLocaleDateString('en-IN')} · {p.orders} orders
-                <br />
-                <span className="ls-muted">Ref: {p.reference}</span>
-              </span>
-              <strong>{rupees(p.amount)}</strong>
-            </div>
-          ))}
-        </section>
-      )}
+
+      <section className="ls-card">
+        <h2>Past payments</h2>
+        {data.payouts.length === 0 && (
+          <div className="ls-empty">
+            <Wallet size={28} />
+            <p>No payments yet.</p>
+          </div>
+        )}
+        {data.payouts.map((p) => (
+          <div key={p.id} className="ls-line ls-divided">
+            <span>
+              {new Date(p.at).toLocaleDateString('en-IN')} · {p.orders} orders
+              <br />
+              <span className="ls-muted">Ref: {p.reference}</span>
+            </span>
+            <strong>{rupees(p.amount)}</strong>
+          </div>
+        ))}
+      </section>
     </>
   )
 }
