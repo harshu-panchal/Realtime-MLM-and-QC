@@ -13,6 +13,8 @@ const EMPTY_BOOKING = {
   category: 'wash-iron',
   cart: {},
   addressId: null,
+  // The partner shop being booked; null for the general price list.
+  shopId: null,
   // True once the customer picks an address, so it is not detected again.
   addressChosen: false,
   date: null,
@@ -91,16 +93,33 @@ export function StoreProvider({ children }) {
     [token],
   )
 
+  /** The price list of the chosen shop, or the general one. */
+  const loadCatalog = useCallback(async () => {
+    const { shopId } = booking
+    if (shopId) {
+      try {
+        return await request(`/catalog?shopId=${encodeURIComponent(shopId)}`)
+      } catch (err) {
+        // The shop has closed since it was chosen.
+        if (err.status !== 409) throw err
+        setBookingState((b) => ({ ...b, shopId: null, cart: {} }))
+      }
+    }
+    return request('/catalog')
+    // Only a change of shop needs a different list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, booking.shopId])
+
   /** The profile and price list that every screen needs. */
   const reload = useCallback(async () => {
     setAccount((a) => ({ ...a, error: null }))
     try {
-      const [, catalog] = await Promise.all([request('/me'), request('/catalog')])
+      const [, catalog] = await Promise.all([request('/me'), loadCatalog()])
       setAccount((a) => ({ ...a, catalog }))
     } catch (error) {
       setAccount((a) => ({ ...a, error }))
     }
-  }, [request])
+  }, [request, loadCatalog])
 
   useEffect(() => {
     if (token) reload()
@@ -117,7 +136,7 @@ export function StoreProvider({ children }) {
         method: 'POST',
         body: { line: fields.line, area: fields.area, location },
       })
-      const catalog = await request('/catalog')
+      const catalog = await loadCatalog()
       setAccount((a) => ({ ...a, catalog }))
       setLocationState({
         status: 'ready',
@@ -137,7 +156,7 @@ export function StoreProvider({ children }) {
     } finally {
       locatingRef.current = false
     }
-  }, [token, request])
+  }, [token, request, loadCatalog])
 
   // Auto-fetch the customer's current location once their account loads.
   useEffect(() => {
@@ -171,6 +190,11 @@ export function StoreProvider({ children }) {
           return { ...b, cart }
         }),
       clearBooking: () => setBookingState(EMPTY_BOOKING),
+      // Each shop has its own items, so changing shop empties the basket.
+      chooseShop: (shopId) =>
+        setBookingState((b) =>
+          b.shopId === shopId ? b : { ...b, shopId, cart: {}, category: null, couponCode: '' },
+        ),
       refreshLocation,
     }),
     [refreshLocation],

@@ -9,6 +9,7 @@ const { getSettings } = require('../models/Settings');
 const offerService = require('../services/offerService');
 const { readItems, quote, findAddress } = require('../services/checkout');
 const { activeZones, placeIn, rulesFor } = require('../services/zones');
+const { openShop } = require('../services/shops');
 const { UPLOAD_ROOT } = require('../utils/files');
 const { toCsv } = require('../utils/csv');
 const { requireId } = require('../utils/query');
@@ -201,7 +202,8 @@ async function getAvailableOffers(req, res) {
     try {
       const parsed = typeof req.query.items === 'string' ? JSON.parse(req.query.items) : req.query.items;
       if (Array.isArray(parsed) && parsed.length > 0) {
-        items = await readItems(parsed);
+        const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
+        items = await readItems(parsed, { shop });
       }
     } catch {
       throw new HttpError(400, 'Invalid basket items filter');
@@ -239,6 +241,7 @@ async function validateOffer(req, res) {
   const address = findAddress(req.customer, req.body?.addressId);
   const result = await quote(req.customer, req.body?.items, address, {
     couponCode,
+    shopId: text(req.body?.shopId),
     useWallet: Boolean(req.body?.useWallet),
     paymentMethod: text(req.body?.payment) || 'cod',
     strictCoupon: true,
@@ -280,6 +283,7 @@ async function previewOffer(req, res) {
 
   const result = await quote(req.customer, req.body?.items, address, {
     couponCode,
+    shopId: text(req.body?.shopId),
     removeOffer,
     useWallet,
     paymentMethod,

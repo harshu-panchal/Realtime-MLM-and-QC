@@ -1,0 +1,140 @@
+/** Partner shops: approving them, their commission and paying them. */
+const express = require('express');
+const { Shop, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../../models/Shop');
+const { ShopPayout } = require('../../models/ShopPayout');
+const { getSettings } = require('../../models/Settings');
+const { activeZones, zoneAt } = require('../../services/zones');
+const { totals, owedOrders, payShop } = require('../../services/shopEarnings');
+const { sendUpload } = require('../../utils/sendUpload');
+const { requireId } = require('../../utils/query');
+const { HttpError, text } = require('../../utils/http');
+
+const router = express.Router();
+
+async function respond(res, status = 200) {
+  const [shops, zones, settings, owed, payouts] = await Promise.all([
+    // Drafts have not asked for approval yet.
+    Shop.find({ status: { $ne: 'draft' } }).sort({ submittedAt: -1 }),
+    activeZones(),
+    getSettings(),
+    owedOrders({}),
+    ShopPayout.find().sort({ at: -1 }).limit(100).populate('shop', 'name'),
+  ]);
+  res.status(status).json({
+    commissionRate: settings.shopCommissionRate,
+    documentTypes: SHOP_DOCUMENTS,
+    shops: shops.map((shop) => ({
+      id: shop.id,
+      name: shop.name,
+      ownerName: shop.ownerName,
+      phone: shop.phone,
+      address: shop.address,
+      gstin: shop.gstin,
+      location: shop.location,
+      zone: zoneAt(zones, shop.location)?.name ?? null,
+      status: shop.status,
+      note: shop.note,
+      open: shop.open,
+      commissionRate: shop.commissionRate,
+      payTo: shop.payTo ? { method: shop.payTo.method, account: shop.payTo.account } : null,
+      documents: Object.keys(SHOP_DOCUMENTS).filter((type) => shop.documents?.[type]?.file),
+      owed: totals(owed.filter((order) => String(order.shop.id) === shop.id)),
+      categories: shop.categories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        items: c.items.map((i) => ({ id: i.id, name: i.name, price: i.price, pricingModel: i.pricingModel })),
+      })),
+    })),
+    payouts: payouts.map((p) => ({
+      id: p.id,
+      shopName: p.shop?.name ?? 'Removed shop',
+      orders: p.orders,
+      amount: p.amount,
+      reference: p.reference,
+      at: p.at,
+    })),
+  });
+}
+
+async function findShop(id) {
+  const shop = await Shop.findById(requireId(id, 'Shop'));
+  if (!shop) throw new HttpError(404, 'Shop not found');
+  return shop;
+}
+
+function readRate(value) {
+  const rate = Math.round(Number(value) * 100) / 100;
+  if (text(value) === '' || !(rate >= 0 && rate <= 100)) throw new HttpError(400, 'Commission must be 0 to 100');
+  return rate;
+}
+
+router.get('/', (_req, res) => respond(res));
+
+// Applies to orders booked from now on.
+router.put('/commission', async (req, res) => {
+  const settings = await getSettings();
+  settings.shopCommissionRate = readRate(req.body?.rate);
+  await settings.save();
+  await respond(res);
+});
+
+/** A shop's own rate; empty returns it to the general one. */
+router.put('/:id/commission', async (req, res) => {
+  const shop = await findShop(req.params.id);
+  shop.commissionRate = text(req.body?.rate) === '' ? null : readRate(req.body.rate);
+  await shop.save();
+  await respond(res);
+});
+
+router.get('/:id/documents/:type', async (req, res) => {
+  const shop = await findShop(req.params.id);
+  const { type } = req.params;
+  const file = Object.hasOwn(SHOP_DOCUMENTS, type) && shop.documents?.[type]?.file;
+  if (!file) throw new HttpError(404, 'This document has not been uploaded');
+  await sendUpload(res, file);
+});
+
+router.post('/:id/payout', async (req, res) => {
+  const shop = await findShop(req.params.id);
+  const reference = text(req.body?.reference);
+  if (reference.length < 3 || reference.length > 60) {
+    throw new HttpError(400, 'Enter the payment reference (3 to 60 characters)');
+  }
+  const expected = Number(req.body?.expected);
+  if (!Number.isFinite(expected)) throw new HttpError(400, 'Invalid request');
+  await payShop(shop, { expected, reference, paidBy: req.admin.email });
+  await respond(res, 201);
+});
+
+// What each decision leaves the shop as, and which shops it applies to.
+const DECISIONS = {
+  approve: { to: 'approved', from: ['pending', 'rejected', 'blocked'] },
+  reject: { to: 'rejected', from: ['pending'], needsReason: true },
+  block: { to: 'blocked', from: ['approved'], needsReason: true },
+};
+
+router.post('/:id/:decision', async (req, res) => {
+  const decision = Object.hasOwn(DECISIONS, req.params.decision) && DECISIONS[req.params.decision];
+  if (!decision) throw new HttpError(404, 'Not found');
+  const note = text(req.body?.reason);
+  if (decision.needsReason && (note.length < 3 || note.length > 200)) throw new HttpError(400, 'Enter a reason');
+
+  const current = await findShop(req.params.id);
+  if (decision.to === 'approved' && REQUIRED_DOCUMENTS.some((type) => !current.documents?.[type]?.file)) {
+    throw new HttpError(409, 'This shop has not uploaded all its documents');
+  }
+  const shop = await Shop.findOneAndUpdate(
+    // Details changed since they were read must be looked at again.
+    { _id: current._id, status: { $in: decision.from }, updatedAt: current.updatedAt },
+    {
+      status: decision.to,
+      note: decision.needsReason ? note : '',
+      decidedAt: new Date(),
+      decidedBy: req.admin.email,
+    },
+  );
+  if (!shop) throw new HttpError(409, 'This shop has changed. Refresh and try again.');
+  await respond(res);
+});
+
+module.exports = router;

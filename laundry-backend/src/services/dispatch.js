@@ -73,7 +73,7 @@ function plan(order, leg, history, context, { immediate = false } = {}) {
     return manual('The address has no map pin. Assign a driver yourself.');
   }
   const zone = order.zone?.id ? zones.find((z) => z._id.equals(order.zone.id)) : null;
-  const { billing } = rulesFor(settings, zone);
+  const { billing } = rulesFor(settings, zone, order.shop);
   if (!billing.driver[`${leg}PerKm`]) return manual(`Set the ${leg} rate per km first.`);
   if (!hasPoint(billing.shop)) return manual('Set the shop location first.');
 

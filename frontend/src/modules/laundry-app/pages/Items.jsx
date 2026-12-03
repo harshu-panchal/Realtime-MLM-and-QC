@@ -23,7 +23,11 @@ export default function Items() {
     reload()
   }, [reload])
 
-  const sold = CATEGORIES.filter((c) => catalog.services.some((s) => s.category === c.id))
+  const sold = (catalog.shopCategories ?? CATEGORIES).filter((c) =>
+    catalog.services.some((s) => s.category === c.id),
+  )
+  // The list for a newly chosen shop is still on its way.
+  const switching = (catalog.shop?.id ?? null) !== (booking.shopId ?? null)
   const category = sold.find((c) => c.id === booking.category) ?? sold[0]
   const { count, subtotal } = priceCart(booking.cart, catalog.services)
   const short = area.minOrder - subtotal
@@ -36,7 +40,8 @@ export default function Items() {
   useEffect(() => {
     if (!category?.id) return
     let cancelled = false
-    request(`/offers/available?category=${encodeURIComponent(category.id)}&onlyRelevant=true`)
+    // A shop's category is matched to offers by its service type.
+    request(`/offers/available?category=${encodeURIComponent(category.type ?? category.id)}&onlyRelevant=true`)
       .then((res) => {
         if (cancelled) return
         const all = [...(res?.applicable ?? []), ...(res?.nonApplicable ?? [])]
@@ -50,11 +55,11 @@ export default function Items() {
     return () => {
       cancelled = true
     }
-  }, [category?.id, request])
+  }, [category?.id, category?.type, request])
 
   return (
     <main className="screen">
-      <FlowHeader title="Choose items" step={1} fallback="/home" />
+      <FlowHeader title="Choose items" subtitle={catalog.shop?.name} step={1} fallback="/home" />
 
       <div className="chips" role="group" aria-label="Service type">
         {sold.map((c) => (
@@ -71,13 +76,15 @@ export default function Items() {
       </div>
 
       <div className="screen__scroll">
-        {!category ? (
+        {switching ? (
+          <p className="muted">Loading the price list…</p>
+        ) : !category ? (
           <div className="empty">
             <p>No services are available right now. Please check back soon.</p>
           </div>
         ) : (
           <>
-            <p className="muted items__note">{category.note}</p>
+            {category.note && <p className="muted items__note">{category.note}</p>}
             {categoryOffers.length > 0 && (
               <section className="service-offers" aria-label={`Offers for ${category.label}`}>
                 <div className="service-offers__head">

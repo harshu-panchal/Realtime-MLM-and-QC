@@ -43,6 +43,7 @@ app.use('/api', async (_req, _res, next) => {
 });
 
 app.use('/api/driver', driverRoutes);
+app.use('/api/seller', require('./src/routes/seller'));
 app.use('/api/admin', adminRoutes);
 app.use('/api/customer', require('./src/routes/customer'));
 app.use('/api/offers', customerOfferRouter);

@@ -1,0 +1,247 @@
+import { useState } from 'react'
+import { useAction, useResource } from '../hooks/hooks.js'
+import Modal, { FormModal } from '../components/Modal.jsx'
+import FileViewer from '../components/FileViewer.jsx'
+import { formatRupees, shortDate } from '../utils/utils.js'
+import { Badge, Chips, LoadState, PageHeader, Stale, Table } from '../components/ui.jsx'
+
+const STATUSES = {
+  pending: ['Waiting', 'amber'],
+  approved: ['Approved', 'green'],
+  rejected: ['Rejected', 'red'],
+  blocked: ['Blocked', 'grey'],
+}
+
+const FILTERS = [['all', 'All'], ...Object.entries(STATUSES).map(([id, [label]]) => [id, label])]
+
+export default function Shops() {
+  const { data, error, reload, replace } = useResource('/shops', { interval: 15_000 })
+  const [run, busy] = useAction()
+  const [filter, setFilter] = useState('all')
+  const [viewing, setViewing] = useState(null)
+  // The shop being rejected or blocked, while the reason is typed.
+  const [refusing, setRefusing] = useState(null)
+  // { type: 'rate' | 'ownRate' | 'pay', shop }
+  const [money, setMoney] = useState(null)
+  const [file, setFile] = useState(null)
+
+  if (!data) return <LoadState error={error} onRetry={reload} />
+
+  const shops = data.shops.filter((shop) => filter === 'all' || shop.status === filter)
+  const viewed = data.shops.find((shop) => shop.id === viewing)
+
+  const decide = async (shop, decision, reason) => {
+    const result = await run(`/shops/${shop.id}/${decision}`, {
+      body: { reason },
+      message: `${shop.name}: ${decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'blocked'}`,
+    })
+    if (result) {
+      replace(result)
+      setRefusing(null)
+    }
+  }
+
+  const saveMoney = async (values) => {
+    const { type, shop } = money
+    const result =
+      type === 'pay'
+        ? await run(`/shops/${shop.id}/payout`, {
+            body: { reference: values.reference, expected: shop.owed.amount },
+            message: 'Payment recorded',
+          })
+        : await run(type === 'rate' ? '/shops/commission' : `/shops/${shop.id}/commission`, {
+            method: 'PUT',
+            body: { rate: values.rate },
+            message: 'Commission saved',
+          })
+    if (result) {
+      replace(result)
+      setMoney(null)
+    }
+  }
+
+  const rateField = (value, label) => ({ name: 'rate', label, type: 'number', min: 0, max: 100, step: '0.01', value })
+
+  return (
+    <>
+      <PageHeader title="Partner shops" subtitle="Laundry shops that registered. Approved shops are shown to customers in their zone.">
+        <button type="button" className="button button--outline" onClick={() => setMoney({ type: 'rate' })}>
+          Commission: {data.commissionRate}%
+        </button>
+      </PageHeader>
+      <Stale error={error} />
+      <Chips label="Shop status" options={FILTERS} value={filter} onChange={setFilter} />
+      <Table columns={['Shop', 'Owner', 'Zone', 'Status', 'Commission', 'Owed', '']} empty="No shops here yet. Shops register at /laundaryseller.">
+        {shops.map((shop) => (
+          <tr key={shop.id}>
+            <td>
+              <strong>{shop.name}</strong>
+              <br />
+              {shop.address}
+            </td>
+            <td>
+              {shop.ownerName}
+              <br />
+              {shop.phone}
+            </td>
+            <td>{shop.zone ?? 'Outside zones'}</td>
+            <td title={shop.note}>
+              <Badge tone={STATUSES[shop.status][1]}>{STATUSES[shop.status][0]}</Badge>
+            </td>
+            <td>
+              <button type="button" className="text-button" onClick={() => setMoney({ type: 'ownRate', shop })}>
+                {shop.commissionRate ?? data.commissionRate}%{shop.commissionRate === null && ' (general)'}
+              </button>
+            </td>
+            <td>
+              {formatRupees(shop.owed.amount)}
+              {shop.owed.amount > 0 && (
+                <>
+                  <br />
+                  <button type="button" className="text-button" onClick={() => setMoney({ type: 'pay', shop })}>
+                    Record payment
+                  </button>
+                </>
+              )}
+            </td>
+            <td>
+              <button type="button" className="text-button" onClick={() => setViewing(shop.id)}>
+                View
+              </button>{' '}
+              {shop.status !== 'approved' && (
+                <button type="button" className="button button--blue" disabled={busy} onClick={() => decide(shop, 'approve')}>
+                  Approve
+                </button>
+              )}{' '}
+              {shop.status === 'pending' && (
+                <button type="button" className="button button--soft" onClick={() => setRefusing({ shop, decision: 'reject' })}>
+                  Reject
+                </button>
+              )}
+              {shop.status === 'approved' && (
+                <button type="button" className="button button--danger" onClick={() => setRefusing({ shop, decision: 'block' })}>
+                  Block
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </Table>
+
+      {data.payouts.length > 0 && (
+        <>
+          <h2>Payments to shops</h2>
+          <Table columns={['Date', 'Shop', 'Orders', 'Amount', 'Reference']} empty="">
+            {data.payouts.map((p) => (
+              <tr key={p.id}>
+                <td>{shortDate(p.at)}</td>
+                <td>{p.shopName}</td>
+                <td>{p.orders}</td>
+                <td>{formatRupees(p.amount)}</td>
+                <td>{p.reference}</td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
+
+      {money?.type === 'pay' && (
+        <FormModal
+          title={`Pay ${money.shop.name} ${formatRupees(money.shop.owed.amount)}`}
+          fields={[
+            {
+              name: 'reference',
+              label: money.shop.payTo
+                ? `Send it by ${money.shop.payTo.method.toUpperCase()} to ${money.shop.payTo.account}, then enter the reference`
+                : 'The shop has not added payment details. Enter the payment reference',
+              minLength: 3,
+              maxLength: 60,
+            },
+          ]}
+          submitLabel="Record payment"
+          busy={busy}
+          onSubmit={saveMoney}
+          onClose={() => setMoney(null)}
+        />
+      )}
+      {money?.type === 'rate' && (
+        <FormModal
+          title="Commission for all shops"
+          fields={[rateField(data.commissionRate, 'Percent of item total, for new orders')]}
+          submitLabel="Save"
+          busy={busy}
+          onSubmit={saveMoney}
+          onClose={() => setMoney(null)}
+        />
+      )}
+      {money?.type === 'ownRate' && (
+        <FormModal
+          title={`Commission for ${money.shop.name}`}
+          fields={[
+            {
+              ...rateField(money.shop.commissionRate ?? '', 'Percent (leave empty for the general rate)'),
+              required: false,
+            },
+          ]}
+          submitLabel="Save"
+          busy={busy}
+          onSubmit={saveMoney}
+          onClose={() => setMoney(null)}
+        />
+      )}
+      {file && <FileViewer title={file.title} path={file.path} onClose={() => setFile(null)} />}
+
+      {viewed && !file && (
+        <Modal title={viewed.name} onClose={() => setViewing(null)}>
+          <p>
+            {viewed.address}
+            {viewed.gstin && ` · GSTIN ${viewed.gstin}`}
+          </p>
+          {viewed.location && (
+            <p>
+              <a
+                className="link"
+                href={`https://www.google.com/maps/search/?api=1&query=${viewed.location.lat},${viewed.location.lng}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open location on the map
+              </a>
+            </p>
+          )}
+          <h3>Documents</h3>
+          {viewed.documents.length === 0 && <p>None uploaded.</p>}
+          {viewed.documents.map((type) => (
+            <p key={type}>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setFile({ title: data.documentTypes[type], path: `/shops/${viewed.id}/documents/${type}` })}
+              >
+                {data.documentTypes[type]}
+              </button>
+            </p>
+          ))}
+          {viewed.categories.length === 0 && <p>No categories added yet.</p>}
+          {viewed.categories.map((category) => (
+            <div key={category.id}>
+              <h3>{category.name}</h3>
+              <p>{category.items.map((i) => `${i.name} ₹${i.price}`).join(', ') || 'No items'}</p>
+            </div>
+          ))}
+        </Modal>
+      )}
+
+      {refusing && (
+        <FormModal
+          title={`${refusing.decision === 'reject' ? 'Reject' : 'Block'} ${refusing.shop.name}`}
+          fields={[{ name: 'reason', label: 'Reason (the shop sees this)', minLength: 3, maxLength: 200 }]}
+          submitLabel={refusing.decision === 'reject' ? 'Reject' : 'Block'}
+          busy={busy}
+          onSubmit={({ reason }) => decide(refusing.shop, refusing.decision, reason)}
+          onClose={() => setRefusing(null)}
+        />
+      )}
+    </>
+  )
+}

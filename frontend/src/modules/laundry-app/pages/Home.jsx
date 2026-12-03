@@ -25,6 +25,7 @@ export default function Home() {
   const referrals = useResource('/referrals')
   const offersRes = useResource('/offers/available')
   const address = useDefaultAddress()
+  const shops = useResource(`/shops?addressId=${address?.id ?? ''}`).data?.shops ?? []
   const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
 
@@ -33,7 +34,15 @@ export default function Home() {
   const team = referrals.data
   const activeOffers = offersRes.data?.applicable ?? []
 
-  const book = (category) => navigate('/items', { onUpdate: () => actions.setBooking({ category }) })
+  // The general price list.
+  const book = (category) =>
+    navigate('/items', {
+      onUpdate: () => {
+        actions.chooseShop(null)
+        actions.setBooking({ category })
+      },
+    })
+  const bookShop = (shopId) => navigate('/items', { onUpdate: () => actions.chooseShop(shopId) })
 
   return (
     <main className="screen home">
@@ -111,6 +120,28 @@ export default function Home() {
             </button>
           ))}
         </div>
+
+        {shops.length > 0 && (
+          <>
+            <div className="section-head">
+              <h2>Laundry shops near you</h2>
+            </div>
+            <ul className="items">
+              {shops.map((shop) => (
+                <li key={shop.id} className="card item">
+                  <div>
+                    <h2>{shop.name}</h2>
+                    <p className="item__price">{shop.categories.join(' · ')}</p>
+                    <p className="muted">{shop.address}</p>
+                  </div>
+                  <button type="button" className="item__add" onClick={() => bookShop(shop.id)}>
+                    View
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
 
         <Banners onSelect={book} />
 

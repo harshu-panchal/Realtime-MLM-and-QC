@@ -26,6 +26,8 @@ const itemSchema = new mongoose.Schema(
     serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
     name: String,
     category: String,
+    // For a partner shop's item: the general service type of its category.
+    serviceType: String,
     unit: String,
     qty: Number,
     price: Number,
@@ -92,11 +94,29 @@ const orderSchema = new mongoose.Schema({
   // The service zone of the address when the order was placed.
   zone: { type: new mongoose.Schema({ id: mongoose.Schema.Types.ObjectId, name: String }, { _id: false }) },
   outsideZone: { type: Boolean, default: false },
+  // The partner shop booked, with where it was then. Absent for general bookings.
+  shop: {
+    type: new mongoose.Schema(
+      {
+        id: mongoose.Schema.Types.ObjectId,
+        name: String,
+        address: String,
+        lat: Number,
+        lng: Number,
+        commissionRate: Number,
+        commissionGstRate: Number,
+      },
+      { _id: false },
+    ),
+    default: undefined,
+  },
   // The customer's live position, shared with the driver during a trip.
   liveLocation: {
     type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),
     default: undefined,
   },
+  // Set once the shop has been paid for this order.
+  shopPayout: { type: mongoose.Schema.Types.ObjectId, ref: 'ShopPayout', default: null },
   service: { type: String, required: true },
   pieces: { type: Number, required: true },
   items: [itemSchema],

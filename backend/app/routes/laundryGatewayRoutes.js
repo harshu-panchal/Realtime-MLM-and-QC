@@ -143,6 +143,20 @@ laundryDriverGateway.use((req, res) => {
   return forward(req, res, url, authorization ? { authorization } : {});
 });
 
+/**
+ * /api/laundry-seller/* → the laundry service's /api/seller/*. Like drivers,
+ * laundry shops log in at the laundry service itself.
+ */
+export const laundrySellerGateway = express.Router();
+
+laundrySellerGateway.use((req, res) => {
+  const root = serviceUrl("/api/seller/").pathname;
+  const url = serviceUrl(`/api/seller${req.url}`);
+  if (!url.pathname.startsWith(root)) return fail(res, 404, "Not found");
+  const { authorization } = req.headers;
+  return forward(req, res, url, authorization ? { authorization } : {});
+});
+
 /** Banner and offer pictures. Public, because <img> tags cannot send a login. */
 export const laundryMediaGateway = express.Router();
 

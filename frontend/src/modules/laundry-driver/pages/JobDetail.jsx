@@ -156,6 +156,14 @@ function ContactCard({ job, customerLive }) {
           Call customer
         </a>
       </div>
+      {job.shop && (
+        <p className="card__text">
+          {job.type === 'pickup' ? 'Take the clothes to' : 'Collect the clothes from'}{' '}
+          <a href={mapsUrl({ address: job.shop.address, location: job.shop }, null)} target="_blank" rel="noreferrer">
+            {job.shop.name}, {job.shop.address}
+          </a>
+        </p>
+      )}
     </section>
   )
 }

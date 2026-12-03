@@ -16,6 +16,7 @@ router.use('/offers', adminOfferRouter);
 router.use('/banners', require('./banners'));
 router.use('/billing', require('./billing'));
 router.use('/zones', require('./zones'));
+router.use('/shops', require('./shops'));
 router.use('/live', require('./live'));
 router.use('/referrals', require('./referrals'));
 router.use('/finance', require('./finance'));

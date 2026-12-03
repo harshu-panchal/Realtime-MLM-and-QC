@@ -547,7 +547,7 @@ function evaluateServiceEligibility(offer, items) {
     : items.filter((item) => {
         const sid = String(item.serviceId);
         if (serviceSet.has(sid)) return true;
-        if (categorySet.has(item.category)) return true;
+        if (categorySet.has(item.serviceType || item.category)) return true;
         if (item.unit === 'pack' && packageSet.has(sid)) return true;
         if (item.unit === 'piece' && garmentSet.has(sid)) return true;
         // Also allow direct match if admin picked a package/garment ID regardless of unit label

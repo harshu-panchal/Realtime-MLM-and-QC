@@ -39,12 +39,13 @@ export default function Offers() {
         )
       }
       if (booking.addressId) params.set('addressId', booking.addressId)
+      if (booking.shopId) params.set('shopId', booking.shopId)
       const data = await request(`/offers/available?${params}`)
       setState({ data, error: null })
     } catch (err) {
       setState({ data: null, error: err })
     }
-  }, [hasCart, cart.lines, booking.addressId, request])
+  }, [hasCart, cart.lines, booking.addressId, booking.shopId, request])
 
   useEffect(() => {
     load()
@@ -69,7 +70,7 @@ export default function Offers() {
       const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
       const res = await request('/offers/validate', {
         method: 'POST',
-        body: { couponCode: code, items, addressId: booking.addressId },
+        body: { couponCode: code, items, addressId: booking.addressId, shopId: booking.shopId },
       })
       actions.setBooking({ couponCode: res.offer.code || code, removeOffer: false })
       showToast(`Applied ${res.offer.code || res.offer.name}!`)

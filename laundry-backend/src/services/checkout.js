@@ -19,6 +19,7 @@ const {
 } = require('./offerService');
 const { activeZones, placeIn, rulesFor } = require('./zones');
 const { hasPoint } = require('./distance');
+const { shopServices, openShop, assertServes } = require('./shops');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
@@ -30,7 +31,7 @@ const FIRST_ORDER_NUMBER = 1000;
 const PAYMENT_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'freshfold-gateway-dev-secret';
 
 /** Prices come from the catalogue; the app only says which items and how many. */
-async function readItems(input, { session } = {}) {
+async function readItems(input, { session, shop } = {}) {
   if (!Array.isArray(input) || !input.length || input.length > MAX_LINES) {
     throw new HttpError(400, 'Add items to your order');
   }
@@ -43,10 +44,20 @@ async function readItems(input, { session } = {}) {
     quantities.set(String(line.id), (quantities.get(String(line.id)) ?? 0) + qty);
   }
 
-  const services = await Service.find({
-    _id: { $in: [...quantities.keys()] },
-    available: true,
-  }).session(session ?? null);
+  // A partner shop sells from its own list.
+  const services = shop
+    ? shopServices(shop)
+        .filter((s) => quantities.has(s.id))
+        .map((s) => ({
+          _id: s.id,
+          id: s.id,
+          name: s.name,
+          category: s.categoryName,
+          serviceType: s.serviceType,
+          pricingModel: s.unit,
+          price: s.price,
+        }))
+    : await Service.find({ _id: { $in: [...quantities.keys()] }, available: true }).session(session ?? null);
 
   if (services.length !== quantities.size) {
     throw new HttpError(409, 'An item is no longer available. Review your basket.');
@@ -55,6 +66,7 @@ async function readItems(input, { session } = {}) {
     serviceId: s._id,
     name: s.name,
     category: s.category,
+    serviceType: s.serviceType,
     unit: s.pricingModel,
     qty: quantities.get(s.id),
     price: s.price,
@@ -70,10 +82,11 @@ async function quote(
   customer,
   input,
   address,
-  { couponCode = '', removeOffer = false, useWallet = false, paymentMethod = 'cod', strictCoupon = false } = {},
+  { couponCode = '', removeOffer = false, useWallet = false, paymentMethod = 'cod', strictCoupon = false, shopId = '' } = {},
 ) {
   await expireStaleReservations();
-  const items = await readItems(input);
+  const shop = shopId ? await openShop(shopId) : null;
+  const items = await readItems(input, { shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
   const [freshCustomer, settings, zones] = await Promise.all([
     Customer.findById(customer._id).select('walletBalance joinedAt'),
@@ -81,6 +94,7 @@ async function quote(
     activeZones(),
   ]);
   const { zone, outside } = address ? placeIn(zones, address.location) : { zone: null, outside: false };
+  if (shop && address) assertServes(shop, zones, zone);
   const rules = rulesFor(settings, zone);
 
   let resolvedOffer = null;
@@ -167,7 +181,7 @@ async function nextOrderCode() {
 
 function serviceName(items) {
   const categories = [...new Set(items.map((item) => item.category))];
-  return categories.length > 1 ? 'Mixed services' : SERVICE_CATEGORIES[categories[0]];
+  return categories.length > 1 ? 'Mixed services' : SERVICE_CATEGORIES[categories[0]] ?? categories[0];
 }
 
 const otp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
@@ -203,7 +217,8 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   );
   if (!freshCustomer) throw new HttpError(404, 'Customer not found');
 
-  const items = await readItems(body?.items, { session });
+  const shop = text(body?.shopId) ? await openShop(text(body.shopId), { session }) : null;
+  const items = await readItems(body?.items, { session, shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
   const [settings, zones] = await Promise.all([
     getSettings(),
@@ -221,6 +236,8 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
         : 'Add a map pin to this address so we can confirm we serve it.',
     );
   }
+
+  if (shop) assertServes(shop, zones, zone);
 
   if (subtotal < rules.minOrder) {
     throw new HttpError(400, `The minimum order is ₹${rules.minOrder}`);
@@ -300,6 +317,17 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     location: address.location,
     zone: zone ? { id: zone._id, name: zone.name } : undefined,
     outsideZone: outside,
+    shop: shop
+      ? {
+          id: shop._id,
+          name: shop.name,
+          address: shop.address,
+          lat: shop.location.lat,
+          lng: shop.location.lng,
+          commissionRate: shop.commissionRate ?? settings.shopCommissionRate,
+          commissionGstRate: settings.billing.gst.enabled ? settings.billing.gst.feeRate : 0,
+        }
+      : undefined,
     service: serviceName(annotatedItems),
     pieces: annotatedItems.reduce((sum, item) => sum + item.qty, 0),
     items: annotatedItems,

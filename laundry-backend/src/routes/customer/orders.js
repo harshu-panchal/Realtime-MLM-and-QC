@@ -7,6 +7,7 @@ const { getSettings } = require('../../models/Settings');
 const { quote, placeOrder, findAddress } = require('../../services/checkout');
 const { activeZones, placeIn, rulesFor } = require('../../services/zones');
 const { hasPoint } = require('../../services/distance');
+const { shopServices, summary, shopsIn, openShop } = require('../../services/shops');
 const { isFresh, readPoint } = require('../../services/location');
 const { dayKey } = require('../../utils/time');
 const { cancelOrder } = require('../../services/orders');
@@ -20,7 +21,17 @@ const router = express.Router();
 const openSlots = (slots) =>
   slots.filter((s) => s.open).map(({ id, label, start }) => ({ id, label, start }));
 
+/** Partner shops in the zone of one of the customer's addresses. */
+router.get('/shops', async (req, res) => {
+  const address = findAddress(req.customer, req.query.addressId);
+  const zones = await activeZones();
+  const { zone } = placeIn(zones, address?.location);
+  res.json({ shops: (await shopsIn(zones, zone)).map(summary) });
+});
+
+// With ?shopId, the price list is that shop's own.
 router.get('/catalog', async (req, res) => {
+  const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
   const [services, settings, zones] = await Promise.all([
     Service.find({ available: true }).sort({ _id: 1 }),
     getSettings(),
@@ -41,15 +52,18 @@ router.get('/catalog', async (req, res) => {
       },
     ];
   });
+  const list = shop
+    ? shopServices(shop)
+    : services.map((s) => ({ id: s.id, category: s.category, name: s.name, unit: s.pricingModel, price: s.price }));
+  // A shop's categories are its own, so their names go with the list.
+  const shopCategories =
+    shop &&
+    [...new Map(list.map((s) => [s.category, { id: s.category, label: s.categoryName, type: s.serviceType }])).values()];
   res.json({
-    categories: SERVICE_CATEGORIES,
-    services: services.map((s) => ({
-      id: s.id,
-      category: s.category,
-      name: s.name,
-      unit: s.pricingModel,
-      price: s.price,
-    })),
+    categories: shop ? Object.fromEntries(shopCategories.map((c) => [c.id, c.label])) : SERVICE_CATEGORIES,
+    shop: shop ? summary(shop) : null,
+    ...(shop && { shopCategories }),
+    services: list,
     slots: openSlots(settings.slots),
     rules: {
       minOrder: settings.orderRules.minOrder,
@@ -79,6 +93,7 @@ router.post('/quote', async (req, res) => {
       useWallet: Boolean(req.body?.useWallet),
       paymentMethod: text(req.body?.payment) || 'cod',
       strictCoupon: req.body?.strictCoupon === true,
+      shopId: text(req.body?.shopId),
     },
   );
   res.json({
@@ -145,6 +160,7 @@ function view(order, slots) {
     address: order.address,
     area: order.area,
     zone: order.zone?.name ?? null,
+    shop: order.shop?.id ? { id: String(order.shop.id), name: order.shop.name } : null,
     outsideZone: order.outsideZone,
     driverName: order.driverName,
     // Only the code for the next hand-over is shown.

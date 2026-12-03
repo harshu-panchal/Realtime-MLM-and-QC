@@ -54,6 +54,7 @@ export default function Review() {
       const items = cart.lines.map(({ id, qty }) => ({ id, qty }))
       const body = {
         items,
+        shopId: booking.shopId,
         addressId: booking.addressId,
         couponCode: booking.couponCode || '',
         removeOffer: Boolean(booking.removeOffer),
@@ -71,6 +72,7 @@ export default function Review() {
     }
   }, [
     cart,
+    booking.shopId,
     booking.addressId,
     booking.couponCode,
     booking.removeOffer,
@@ -86,6 +88,7 @@ export default function Review() {
       const params = new URLSearchParams({
         items: JSON.stringify(cart.lines.map(({ id, qty }) => ({ id, qty }))),
         ...(booking.addressId ? { addressId: booking.addressId } : {}),
+        ...(booking.shopId ? { shopId: booking.shopId } : {}),
       })
       const res = await request(`/offers/available?${params}`)
       setOffersState({
@@ -96,7 +99,7 @@ export default function Review() {
     } catch {
       // Non-blocking for checkout
     }
-  }, [cart, booking.addressId, request])
+  }, [cart, booking.addressId, booking.shopId, request])
 
   useEffect(() => {
     if (cart.count) {
@@ -135,6 +138,7 @@ export default function Review() {
         body: {
           couponCode: code,
           items,
+          shopId: booking.shopId,
           addressId: address.id,
           useWallet: Boolean(booking.useWallet),
           payment: effectivePayment,
@@ -162,6 +166,7 @@ export default function Review() {
     setError('')
     const payload = {
       items: cart.lines.map(({ id, qty }) => ({ id, qty })),
+      shopId: booking.shopId,
       addressId: address.id,
       pickupDay: date,
       slot: slot.id,

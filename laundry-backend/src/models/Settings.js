@@ -173,6 +173,8 @@ const settingsSchema = new mongoose.Schema({
     // Where trip distances are measured from.
     shop: { address: String, lat: Number, lng: Number },
   },
+  // The platform's share of a partner shop's item total, in percent.
+  shopCommissionRate: { type: Number, default: 0, min: 0, max: 100 },
   // Automatic assignment of trips to drivers by live location.
   dispatch: {
     enabled: { type: Boolean, default: true },

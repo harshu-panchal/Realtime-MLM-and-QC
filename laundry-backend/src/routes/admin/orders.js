@@ -61,7 +61,7 @@ async function driverChoices(order, drivers, statsFor) {
     orderZone(order),
   ]);
   const target =
-    orders.legFor(order) === 'delivery' ? rulesFor(settings, zone).billing.shop : order.location;
+    orders.legFor(order) === 'delivery' ? rulesFor(settings, zone, order.shop).billing.shop : order.location;
 
   return drivers
     .filter((driver) => !licenceExpiry(driver).expired && servesZone(zone, driver))
@@ -96,6 +96,7 @@ const summary = (order, covered) => ({
   cancelled: order.cancelled,
   driverName: shownDriver(order, covered),
   zone: order.zone?.name ?? '',
+  shop: order.shop?.name ?? '',
   outsideZone: order.outsideZone,
 });
 

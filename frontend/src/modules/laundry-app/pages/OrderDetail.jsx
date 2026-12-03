@@ -62,7 +62,12 @@ function Order({ order, reload, onBack }) {
 
   const bookAgain = () => {
     const cart = Object.fromEntries(order.items.filter((i) => i.id).map((i) => [i.id, i.qty]))
-    navigate('/items', { onUpdate: () => actions.setBooking({ cart }) })
+    navigate('/items', {
+      onUpdate: () => {
+        actions.chooseShop(order.shop?.id ?? null)
+        actions.setBooking({ cart })
+      },
+    })
   }
 
   return (

@@ -47,7 +47,7 @@ function placeIn(zones, location) {
 }
 
 /** The general settings with a zone's own values laid over them. */
-function rulesFor(settings, zone) {
+function rulesFor(settings, zone, vendor) {
   const { billing, orderRules, slots } = settings.toObject();
   const driver = { ...billing.driver };
   for (const key of ['pickupPerKm', 'deliveryPerKm']) driver[key] = zone?.[key] ?? driver[key];
@@ -57,7 +57,12 @@ function rulesFor(settings, zone) {
       ...billing,
       deliveryFee: zone?.deliveryFee ?? billing.deliveryFee,
       driver,
-      shop: hasPoint(zone?.shop) ? zone.shop.toObject() : billing.shop,
+      // Trips for a partner shop's order start at that shop.
+      shop: hasPoint(vendor)
+        ? { address: vendor.address, lat: vendor.lat, lng: vendor.lng }
+        : hasPoint(zone?.shop)
+          ? zone.shop.toObject()
+          : billing.shop,
     },
     minOrder: zone?.minOrder ?? orderRules.minOrder,
     codEnabled: orderRules.codEnabled,

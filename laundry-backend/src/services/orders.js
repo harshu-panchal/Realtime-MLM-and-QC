@@ -71,7 +71,7 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
     getSettings(),
     order.zone?.id ? Zone.findById(order.zone.id) : null,
   ]);
-  const { billing } = rulesFor(settings, zone);
+  const { billing } = rulesFor(settings, zone, order.shop);
   const { slots, dispatch } = settings;
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
   const isPickup = leg === 'pickup';
@@ -110,6 +110,9 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
       auto,
       offerExpiresAt: auto ? new Date(Date.now() + dispatch.offerSeconds * 1000) : undefined,
       zoneName: order.zone?.name,
+      shop: order.shop?.name
+        ? { name: order.shop.name, address: order.shop.address, lat: order.shop.lat, lng: order.shop.lng }
+        : undefined,
       ...nextDue(isPickup ? slot.end : DELIVERY_BY, isPickup ? order.pickupDay : order.deliveryDay),
       slotLabel: isPickup ? slot.label : '',
       customer: {

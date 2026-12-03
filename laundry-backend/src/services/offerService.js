@@ -11,6 +11,7 @@ const { OfferAuditLog } = require('../models/OfferAuditLog');
 const { PaymentSession } = require('../models/PaymentSession');
 const { Order, STAGE } = require('../models/Order');
 const { Service, SERVICE_CATEGORIES } = require('../models/Catalog');
+const { Shop } = require('../models/Shop');
 const { Customer } = require('../models/Customer');
 const { getSettings } = require('../models/Settings');
 const { moveMoney } = require('./wallet');
@@ -61,7 +62,7 @@ async function loadCustomerStats(customerId, { session } = {}) {
     if (!lastOrderAt || order.placedAt > lastOrderAt) lastOrderAt = order.placedAt;
     for (const item of order.items ?? []) {
       if (item.serviceId) bookedServiceIds.add(String(item.serviceId));
-      if (item.category) bookedCategories.add(item.category);
+      if (item.category) bookedCategories.add(item.serviceType || item.category);
     }
   }
 
@@ -1102,6 +1103,22 @@ async function adminListOffers(query = {}) {
     Offer.find(filter).sort({ createdAt: -1 }),
     Service.find().sort({ _id: 1 }).select('name category pricingModel price available'),
   ]);
+  // Partner shops' items can be targeted too, listed under their service type.
+  const shops = await Shop.find({ status: 'approved' }).sort({ name: 1 });
+  for (const shop of shops) {
+    for (const category of shop.categories.filter((c) => c.type)) {
+      for (const item of category.items) {
+        services.push({
+          id: item.id,
+          name: `${shop.name}: ${item.name}`,
+          category: category.type,
+          pricingModel: item.pricingModel,
+          price: item.price,
+          available: item.available,
+        });
+      }
+    }
+  }
   const serviceMap = new Map(services.map((s) => [s.id, s]));
 
   let mapped = allOffers.map((o) => offerToAdminView(o, serviceMap, now));

@@ -29,6 +29,11 @@ const jobSchema = new mongoose.Schema(
       note: { type: String, default: '' },
       location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
     },
+    // The partner shop where the clothes are cleaned, if the order was booked with one.
+    shop: {
+      type: new mongoose.Schema({ name: String, address: String, lat: Number, lng: Number }, { _id: false }),
+      default: undefined,
+    },
     // One way between the shop and the customer.
     distanceKm: Number,
     distanceSource: { type: String, enum: ['road', 'estimate', 'admin'] },
@@ -99,6 +104,9 @@ jobSchema.methods.toClient = function toClient() {
       location: location ? { lat: location.lat, lng: location.lng } : null,
     },
     zoneName: this.zoneName ?? '',
+    shop: this.shop?.name
+      ? { name: this.shop.name, address: this.shop.address, lat: this.shop.lat, lng: this.shop.lng }
+      : null,
     offerExpiresAt: this.status === 'offered' ? (this.offerExpiresAt ?? null) : null,
     distanceKm: this.distanceKm,
     service: this.service,

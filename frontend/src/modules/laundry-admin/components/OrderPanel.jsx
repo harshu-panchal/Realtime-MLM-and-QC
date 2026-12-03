@@ -63,6 +63,7 @@ export default function OrderPanel({ code, onChange }) {
         <p className="panel__sub">
           {order.customerName} · {order.area}
           {order.zone && ` · Zone: ${order.zone}`}
+          {order.shop && ` · Shop: ${order.shop}`}
         </p>
       </div>
 
