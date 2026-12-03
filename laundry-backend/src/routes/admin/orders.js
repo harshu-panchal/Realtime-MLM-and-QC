@@ -8,7 +8,7 @@ const { driverStats } = require('../../services/driverStats');
 const { Zone } = require('../../models/Zone');
 const { getSettings } = require('../../models/Settings');
 const dispatch = require('../../services/dispatch');
-const { rulesFor } = require('../../services/zones');
+const { rulesFor, contains: inZone } = require('../../services/zones');
 const { hasPoint, straightLineKm } = require('../../services/distance');
 const { isFresh } = require('../../services/location');
 const { licenceExpiry } = require('../../services/verification');
@@ -45,20 +45,26 @@ async function listFilter(filter) {
   }
 }
 
+const orderZone = (order) => (order.zone?.id ? Zone.findById(order.zone.id) : null);
+
+/** An order in a zone can only go to a driver standing in it right now. */
+const servesZone = (zone, driver) =>
+  !zone || (isFresh(driver.location) && inZone(zone.boundary, driver.location));
+
 /**
- * Online drivers, nearest first. The distance is to where the next trip starts:
+ * Online drivers in the order's zone, nearest first. The distance is to where the next trip starts:
  * the customer for a pickup, the shop for a delivery.
  */
 async function driverChoices(order, drivers, statsFor) {
   const [settings, zone] = await Promise.all([
     getSettings(),
-    order.zone?.id ? Zone.findById(order.zone.id) : null,
+    orderZone(order),
   ]);
   const target =
     orders.legFor(order) === 'delivery' ? rulesFor(settings, zone).billing.shop : order.location;
 
   return drivers
-    .filter((driver) => !licenceExpiry(driver).expired)
+    .filter((driver) => !licenceExpiry(driver).expired && servesZone(zone, driver))
     .map((driver) => ({
       id: driver.id,
       name: driver.name,
@@ -195,6 +201,10 @@ router.post('/:code/assign', async (req, res) => {
   if (!driver.online) throw new HttpError(409, 'This driver is offline');
   if (licenceExpiry(driver).expired) {
     throw new HttpError(409, "This driver's licence has expired");
+  }
+  const zone = await orderZone(order);
+  if (!servesZone(zone, driver)) {
+    throw new HttpError(409, `This driver is not in ${zone.name} right now`);
   }
   await orders.assignDriver(order, driver, { distanceKm: typedDistance(req.body?.distanceKm) });
   await respond(res, order.code);

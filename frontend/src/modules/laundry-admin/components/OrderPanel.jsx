@@ -50,7 +50,9 @@ export default function OrderPanel({ code, onChange }) {
   else if (!order.leg) assignHint = 'A delivery driver can be assigned once it is ready for delivery.'
   else if (order.openJob?.status === 'offered') assignHint = 'Waiting for the driver to accept.'
   else if (order.openJob) assignHint = `The driver accepted this ${order.openJob.type}.`
-  else if (!order.drivers.length) assignHint = 'No driver is online right now.'
+  else if (!order.drivers.length) {
+    assignHint = order.zone ? `No online driver is in ${order.zone} right now.` : 'No driver is online right now.'
+  }
 
   const sendToNearest = () => act('dispatch', {}, 'Request sent to the nearest driver')
 
@@ -158,7 +160,7 @@ export default function OrderPanel({ code, onChange }) {
           disabled={!order.leg || !order.drivers.length}
           onChange={(e) => setDriverId(e.target.value)}
         >
-          {!order.drivers.length && <option value="">No drivers online</option>}
+          {!order.drivers.length && <option value="">{order.zone ? 'No drivers in this zone' : 'No drivers online'}</option>}
           {order.drivers.map((driver) => (
             <option key={driver.id} value={driver.id}>
               {driver.name} · {driver.km === null ? 'location unknown' : `${driver.km} km away`} ·{' '}
