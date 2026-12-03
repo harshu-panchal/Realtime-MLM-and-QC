@@ -6,7 +6,7 @@ export default function AreaNote({ area }) {
         {area.pinned
           ? 'This address is outside our service areas.'
           : 'This address has no map pin, so we cannot confirm your area.'}{' '}
-        You can still order; our team will confirm your pickup.
+        {area.pinned ? 'Choose another address to book.' : 'Add a map pin to book.'}
       </p>
     )
   }

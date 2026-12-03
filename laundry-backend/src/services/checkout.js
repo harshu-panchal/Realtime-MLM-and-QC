@@ -18,6 +18,7 @@ const {
   expireStaleReservations,
 } = require('./offerService');
 const { activeZones, placeIn, rulesFor } = require('./zones');
+const { hasPoint } = require('./distance');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
@@ -210,6 +211,16 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   ]);
   const { zone, outside } = placeIn(zones, address.location);
   const rules = rulesFor(settings, zone);
+
+  // Once zones exist, only addresses inside one can be booked.
+  if (outside) {
+    throw new HttpError(
+      409,
+      hasPoint(address.location)
+        ? 'We do not serve this area yet. Choose another address.'
+        : 'Add a map pin to this address so we can confirm we serve it.',
+    );
+  }
 
   if (subtotal < rules.minOrder) {
     throw new HttpError(400, `The minimum order is ₹${rules.minOrder}`);

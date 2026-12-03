@@ -109,7 +109,7 @@ export default function AddressForm({ onSaved }) {
         <p className={check.zone ? 'note' : 'note note--warn'} role="status">
           {check.zone
             ? `We serve this area: ${check.zone}`
-            : 'This spot is outside our service areas. You can still order; our team will confirm.'}
+            : 'This spot is outside our service areas, so pickups cannot be booked here yet.'}
         </p>
       )}
       <label>

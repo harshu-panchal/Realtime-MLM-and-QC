@@ -109,8 +109,8 @@ function Settings({ settings, busy, onSave }) {
     >
       <h2>Automatic assignment</h2>
       <p className="hint">
-        Each trip is offered to the nearest online driver who is in the order&apos;s zone or inside the
-        search radius. If they decline or do not answer, the next nearest is asked.
+        Each trip is offered to the nearest online driver inside the order&apos;s zone. The search radius
+        applies only to orders without a zone. If they decline or do not answer, the next nearest is asked.
       </p>
       <label className="check">
         <input

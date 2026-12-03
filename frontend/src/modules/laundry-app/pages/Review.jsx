@@ -400,7 +400,7 @@ export default function Review() {
         <button
           type="button"
           className="primary-button"
-          disabled={placing || !bill || !effectivePayment}
+          disabled={placing || !bill || !effectivePayment || area.outside}
           onClick={placeOrder}
         >
           {placing ? (

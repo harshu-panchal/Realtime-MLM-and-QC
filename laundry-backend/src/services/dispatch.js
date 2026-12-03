@@ -1,6 +1,7 @@
 /**
- * Offers each trip to the nearest driver by live location. A driver qualifies
- * while standing in the order's zone, or within the search radius. If they
+ * Offers each trip to the nearest driver by live location. An order in a zone
+ * goes only to a driver standing in that zone; an order without one goes to a
+ * driver within the search radius. If they
  * decline or do not answer in time, the next nearest is asked.
  */
 const { Order, STAGE } = require('../models/Order');
@@ -99,14 +100,19 @@ function plan(order, leg, history, context, { immediate = false } = {}) {
   const candidates = drivers
     .filter((d) => !refused.has(d.driver.id) && !d.waiting && d.openJobs < MAX_OPEN_JOBS)
     .map((d) => ({ ...d, km: straightLineKm(target, d.driver.location) }))
-    .filter(
-      (d) =>
-        d.km <= settings.dispatch.radiusKm || (zone && contains(zone.boundary, d.driver.location)),
+    // An order in a zone goes only to drivers inside it; the radius is for orders without one.
+    .filter((d) =>
+      zone ? contains(zone.boundary, d.driver.location) : d.km <= settings.dispatch.radiusKm,
     )
     .sort((a, b) => a.km - b.km || a.openJobs - b.openJobs);
 
   if (!candidates.length) {
-    return { state: 'searching', message: 'No online driver with a live location is nearby yet.' };
+    return {
+      state: 'searching',
+      message: zone
+        ? `No online driver with a live location is in ${zone.name} yet.`
+        : 'No online driver with a live location is nearby yet.',
+    };
   }
   return { state: 'ready', message: `Asking ${candidates[0].driver.name} next.`, candidates };
 }
