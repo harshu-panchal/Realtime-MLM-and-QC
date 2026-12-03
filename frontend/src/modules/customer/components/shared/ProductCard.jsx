@@ -11,6 +11,25 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useProductDetail } from "../../context/ProductDetailContext";
 import ParticleBurst from "./ParticleBurst";
 import { useVariantSelection } from "../../context/VariantSelectionContext";
+import { useLocation as useAppLocation } from "../../context/LocationContext";
+
+// Delivery time from seller shop distance: up to 3 km = 10 min, after that +3 min per km.
+function getDeliveryMinutes(sellerCoords, userLat, userLng) {
+  if (!Array.isArray(sellerCoords) || sellerCoords.length < 2) return null;
+  const sLng = Number(sellerCoords[0]);
+  const sLat = Number(sellerCoords[1]);
+  const uLat = Number(userLat);
+  const uLng = Number(userLng);
+  if (![sLat, sLng, uLat, uLng].every(Number.isFinite)) return null;
+  if (sLat === 0 && sLng === 0) return null;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(uLat - sLat);
+  const dLng = toRad(uLng - sLng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(sLat)) * Math.cos(toRad(uLat)) * Math.sin(dLng / 2) ** 2;
+  const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  if (km <= 3) return 10;
+  return 10 + Math.ceil(km - 3) * 3;
+}
 
 /**
  * @param {Object} props
@@ -35,6 +54,17 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
     const [showHeartPopup, setShowHeartPopup] = React.useState(false);
 
     const imageRef = React.useRef(null);
+
+    const { currentLocation } = useAppLocation();
+    const deliveryMinutes = React.useMemo(
+      () =>
+        getDeliveryMinutes(
+          product?.sellerId?.location?.coordinates,
+          currentLocation?.latitude,
+          currentLocation?.longitude,
+        ),
+      [product?.sellerId?.location?.coordinates, currentLocation?.latitude, currentLocation?.longitude],
+    );
 
     const defaultVariant = React.useMemo(() => {
       const variants = Array.isArray(product?.variants) ? product.variants : [];
@@ -241,13 +271,25 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
       return null;
     }, [isStorefront, storefrontPrice]);
 
-    if (isStorefront) {
-      const weightLabel = activeVariant?.name || product.weight || "1 unit";
+    // Card layout (Quick + E-commerce grids): image, then weight | ADD,
+    // then selling price (bold), then name (3 lines, small bold), then delivery time.
+    if (isStorefront || layout !== "list") {
+      const weightLabel = isStorefront
+        ? activeVariant?.name || product.weight || "1 unit"
+        : defaultVariant?.name || product.weight || "1 unit";
       const hasOptions = variantsList.length > 1;
+      const showStepper = quantity > 0 && !(isStorefront && hasOptions);
+      const cardPrice = isStorefront ? storefrontPrice?.price : product.price;
+      const cardMrp = isStorefront ? storefrontPrice?.originalPrice : product.originalPrice;
+      const cardBadge = isStorefront ? storefrontDiscountText : discountText;
+      const cardImage = isStorefront
+        ? activeVariant?.images?.[0] || product.mainImage || product.image || ""
+        : product.mainImage || product.variants?.[0]?.images?.[0] || product.image || "";
+      const addColor = isStorefront ? "#0E7490" : "#FF8200";
 
-      // ADD: products with more than one size open the existing variant sheet ("N options").
+      // ADD: storefront products with more than one size open the existing variant sheet.
       const onAdd = (e) => {
-        if (hasOptions && openVariantSelection) {
+        if (isStorefront && hasOptions && openVariantSelection) {
           e.preventDefault();
           e.stopPropagation();
           openVariantSelection(product);
@@ -258,76 +300,67 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
 
       return (
         <div
-          className={cn("relative flex flex-col bg-white cursor-pointer p-1.5", className)}
+          className={cn(
+            "group relative flex flex-col h-full bg-white cursor-pointer",
+            isStorefront
+              ? "p-1.5"
+              : "rounded-2xl p-2 sm:p-2.5 border border-slate-100 shadow-2xs hover:shadow-md transition-all duration-300",
+            className,
+          )}
           onClick={handleProductClick}
         >
-          {/* Image box: weight at bottom-left, ADD overlapping bottom-right */}
-          <div className="relative w-full aspect-square rounded-xl border border-slate-200 bg-white">
-            <div className="absolute inset-0 rounded-xl overflow-hidden flex items-center justify-center p-3">
-              <img
-                ref={imageRef}
-                src={applyCloudinaryTransform(
-                  activeVariant?.images?.[0] || product.mainImage || product.image || "",
-                )}
-                alt={product.name}
-                loading={priority ? "eager" : "lazy"}
-                fetchPriority={priority ? "high" : "auto"}
-                className="w-full h-full object-contain"
-              />
-            </div>
+          {/* Product image */}
+          <div className="relative w-full aspect-square rounded-xl border border-slate-100 bg-white overflow-hidden flex items-center justify-center p-2">
+            <img
+              ref={imageRef}
+              src={applyCloudinaryTransform(cardImage)}
+              alt={product.name}
+              loading={priority ? "eager" : "lazy"}
+              fetchPriority={priority ? "high" : "auto"}
+              className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+            />
 
-            {/* Delivery time (top-left) */}
-            {product.deliveryTime && (
-              <span className="absolute top-1.5 left-1.5 z-10 bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-sm flex items-center gap-0.5 uppercase tracking-tight">
-                <Clock size={9} className="stroke-[3]" />
-                {product.deliveryTime}
-              </span>
-            )}
-
-            {/* Wishlist (top-right) */}
             <button
               onClick={toggleWishlist}
-              className="absolute top-1.5 right-1.5 z-20 w-6 h-6 rounded-md bg-white/95 shadow-2xs flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
+              className="absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-white/95 shadow-2xs flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
               title="Wishlist"
             >
               <ParticleBurst isActive={showHeartPopup} />
-              <Bookmark size={13} className={cn(isWishlisted ? "text-primary fill-current" : "text-slate-400")} />
+              {isStorefront ? (
+                <Bookmark size={14} className={cn(isWishlisted ? "text-primary fill-current" : "text-slate-400")} />
+              ) : (
+                <Heart size={14} className={cn(isWishlisted ? "text-red-500 fill-current" : "text-slate-400")} />
+              )}
             </button>
+          </div>
 
-            <span className="absolute left-2 bottom-2 text-[11px] font-medium text-slate-600 leading-none">
-              {weightLabel}
-            </span>
-
-            <div
-              className="absolute -bottom-3 right-1.5 z-20"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {quantity > 0 && !hasOptions ? (
-                <div className="h-9 min-w-[72px] flex items-center justify-between rounded-lg bg-[#0E7490] text-white shadow-sm px-0.5">
-                  <button
-                    onClick={handleDecrement}
-                    className="w-7 h-full flex items-center justify-center rounded-md active:bg-cyan-800 transition-colors"
-                  >
+          {/* Weight | ADD */}
+          <div className="mt-2 flex items-center justify-between gap-1.5">
+            <span className="min-w-0 truncate text-[11px] font-semibold text-slate-600">{weightLabel}</span>
+            <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+              {showStepper ? (
+                <div
+                  className="h-8 min-w-[68px] flex items-center justify-between rounded-lg text-white shadow-sm px-0.5"
+                  style={{ backgroundColor: addColor }}
+                >
+                  <button onClick={handleDecrement} className="w-7 h-full flex items-center justify-center rounded-md">
                     <Minus size={14} strokeWidth={2.5} />
                   </button>
                   <span className="font-bold text-[13px]">{quantity}</span>
-                  <button
-                    onClick={handleIncrement}
-                    className="w-7 h-full flex items-center justify-center rounded-md active:bg-cyan-800 transition-colors"
-                  >
+                  <button onClick={handleIncrement} className="w-7 h-full flex items-center justify-center rounded-md">
                     <Plus size={14} strokeWidth={2.5} />
                   </button>
                 </div>
               ) : (
                 <button
                   onClick={onAdd}
-                  className="min-w-[72px] px-3 rounded-lg border border-[#0E7490] bg-white text-[#0E7490] shadow-sm flex flex-col items-center justify-center active:scale-95 transition-all"
-                  style={{ height: hasOptions ? 44 : 36 }}
+                  className="min-w-[68px] px-3 rounded-lg border bg-white shadow-sm flex flex-col items-center justify-center active:scale-95 transition-all"
+                  style={{ borderColor: addColor, color: addColor, height: hasOptions ? 40 : 32 }}
                   title="Add to Cart"
                 >
                   <span className="text-[13px] font-extrabold leading-none tracking-wide">ADD</span>
                   {hasOptions && (
-                    <span className="text-[9.5px] font-semibold text-slate-500 leading-none mt-1">
+                    <span className="text-[9px] font-semibold text-slate-500 leading-none mt-0.5">
                       {variantsList.length} options
                     </span>
                   )}
@@ -336,27 +369,33 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
             </div>
           </div>
 
-          {/* Price, discount, name */}
-          <div className="pt-5 px-0.5">
-            <div className="flex items-baseline gap-1.5 flex-wrap">
-              <span className="font-extrabold text-slate-900 text-[15px] leading-none">
-                ₹{storefrontPrice?.price}
-              </span>
-              {storefrontPrice?.originalPrice > storefrontPrice?.price && (
-                <span className="text-[12px] text-slate-400 line-through leading-none">
-                  ₹{storefrontPrice.originalPrice}
-                </span>
-              )}
-            </div>
-            {storefrontDiscountText && (
-              <p className="text-[12px] font-semibold text-emerald-600 mt-1 leading-none">
-                {storefrontDiscountText.replace("OFF", "off")}
-              </p>
+          {/* Selling price (bold) */}
+          <div className="mt-1.5 flex items-baseline gap-1.5 flex-wrap">
+            <span className="font-extrabold text-slate-900 text-[15px] leading-none">₹{cardPrice}</span>
+            {cardMrp > cardPrice && (
+              <span className="text-[11px] text-slate-400 line-through font-semibold leading-none">₹{cardMrp}</span>
             )}
-            <h4 className="font-semibold text-slate-800 text-[13px] leading-snug line-clamp-2 mt-1.5">
-              {product.name}
-            </h4>
           </div>
+
+          {/* Discount: between price/MRP and name (image stays clear) */}
+          {cardBadge && (
+            <span className="mt-1 self-start inline-flex items-center bg-[#FF8200] text-white font-black text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-md tracking-tight leading-none select-none">
+              {cardBadge}
+            </span>
+          )}
+
+          {/* Name: up to 3 lines, small bold */}
+          <h4 className="mt-1 font-bold text-slate-800 text-[11.5px] sm:text-[12px] leading-snug line-clamp-3">
+            {product.name}
+          </h4>
+
+          {/* Delivery time from seller distance */}
+          {deliveryMinutes != null && (
+            <div className="mt-auto pt-1.5 flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+              <Clock size={11} className="stroke-[2.5]" />
+              {deliveryMinutes} min
+            </div>
+          )}
         </div>
       );
     }

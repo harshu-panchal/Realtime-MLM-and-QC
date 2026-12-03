@@ -9,10 +9,14 @@ import {
   Search,
   Sparkles,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { customerApi } from "../services/customerApi";
 import SellerBannerCarousel from "../components/shared/SellerBannerCarousel";
+import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
+
+const SUB_FALLBACK_IMG = "https://cdn-icons-png.flaticon.com/128/2321/2321801.png";
 
 const FALLBACK_BANNERS = [
   "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1000&q=80",
@@ -32,6 +36,10 @@ const SellerStorefrontPage = () => {
   const [isLoadingMeta, setIsLoadingMeta] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
+  // Main category opened on this page -> its subcategories (from DB) shown below its name.
+  const [openCategoryId, setOpenCategoryId] = useState(null);
+  const [subcategoriesByCat, setSubcategoriesByCat] = useState({});
+  const [loadingSubsFor, setLoadingSubsFor] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +76,41 @@ const SellerStorefrontPage = () => {
   const handleCategoryClick = (cat) => {
     navigate(`/quick/seller/${sellerId}/category/${cat._id}`, {
       state: { categoryName: cat.name, shopName: seller?.shopName },
+    });
+  };
+
+  // Tap a main category name: open its subcategories below it (same page).
+  // If it has no subcategories, open its products page directly (existing flow).
+  const handleCategoryNameClick = (cat) => {
+    const cid = String(cat._id);
+    if (openCategoryId === cid) {
+      setOpenCategoryId(null);
+      return;
+    }
+    const cached = subcategoriesByCat[cid];
+    if (cached) {
+      if (!cached.length) handleCategoryClick(cat);
+      else setOpenCategoryId(cid);
+      return;
+    }
+    setLoadingSubsFor(cid);
+    customerApi
+      .getCategories({ type: "subcategory", parentId: cid, page: 1, limit: 100 })
+      .then((res) => {
+        const result = res.data?.result;
+        const items = Array.isArray(result?.items) ? result.items : [];
+        setSubcategoriesByCat((prev) => ({ ...prev, [cid]: items }));
+        if (!items.length) handleCategoryClick(cat);
+        else setOpenCategoryId(cid);
+      })
+      .catch(() => handleCategoryClick(cat))
+      .finally(() => setLoadingSubsFor(null));
+  };
+
+  // Tap a subcategory: products page of that category with this subcategory selected.
+  const handleSubcategoryClick = (cat, sub) => {
+    navigate(`/quick/seller/${sellerId}/category/${cat._id}`, {
+      state: { categoryName: cat.name, shopName: seller?.shopName, activeSubcategoryId: sub._id },
     });
   };
 
@@ -247,25 +290,57 @@ const SellerStorefrontPage = () => {
                 </div>
               )
             ) : (
-              <div className="grid grid-cols-4 gap-3 pb-4">
-                {filteredCategories.map((cat) => (
-                  <button
-                    key={cat._id}
-                    onClick={() => handleCategoryClick(cat)}
-                    className="flex flex-col items-center gap-1.5"
-                  >
-                    <div className="w-full aspect-square rounded-2xl overflow-hidden flex items-center justify-center border border-slate-200/80 bg-slate-50 shadow-2xs hover:shadow-md transition-all duration-200">
-                      {cat.image ? (
-                        <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-2xl">🛒</span>
+              <div className="pb-4 divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-white">
+                {filteredCategories.map((cat) => {
+                  const cid = String(cat._id);
+                  const isOpen = openCategoryId === cid;
+                  const subs = subcategoriesByCat[cid] || [];
+                  return (
+                    <section key={cid}>
+                      <button
+                        type="button"
+                        onClick={() => handleCategoryNameClick(cat)}
+                        className="w-full flex items-center justify-between gap-2 px-3.5 py-3 text-left"
+                      >
+                        <span className={cn("text-[15px] sm:text-base font-bold truncate", isOpen ? "text-primary" : "text-slate-900")}>
+                          {cat.name}
+                        </span>
+                        {loadingSubsFor === cid ? (
+                          <span className="w-4 h-4 shrink-0 rounded-full border-2 border-slate-300 border-t-transparent animate-spin" />
+                        ) : (
+                          <ChevronDown
+                            size={18}
+                            className={cn("shrink-0 text-slate-500 transition-transform duration-200", isOpen && "rotate-180")}
+                          />
+                        )}
+                      </button>
+                      {isOpen && subs.length > 0 && (
+                        <div className="flex gap-3 overflow-x-auto no-scrollbar px-3.5 pb-3.5 snap-x animate-in fade-in slide-in-from-top-1 duration-200">
+                          {subs.map((sub) => (
+                            <button
+                              key={sub._id}
+                              type="button"
+                              onClick={() => handleSubcategoryClick(cat, sub)}
+                              className="snap-start shrink-0 w-[76px] sm:w-[92px] flex flex-col items-center gap-2 group active:scale-95 transition-transform"
+                            >
+                              <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
+                                <img
+                                  src={applyCloudinaryTransform(sub.image || SUB_FALLBACK_IMG, "f_auto,q_auto,w_300")}
+                                  alt={sub.name}
+                                  loading="lazy"
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                              <span className="w-full text-center text-[12px] font-medium text-slate-800 leading-snug line-clamp-2 break-words">
+                                {sub.name}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       )}
-                    </div>
-                    <span className="text-[10px] font-bold text-slate-700 leading-tight text-center line-clamp-2">
-                      {cat.name}
-                    </span>
-                  </button>
-                ))}
+                    </section>
+                  );
+                })}
               </div>
             )}
           </div>

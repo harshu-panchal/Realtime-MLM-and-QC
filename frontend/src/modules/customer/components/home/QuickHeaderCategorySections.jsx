@@ -37,7 +37,7 @@ export const CategoryCard = ({ name, image, icon, onClick }) => (
   </button>
 );
 
-const QuickHeaderCategorySections = ({ headers = [], onSelect, extraCards = [] }) => {
+const QuickHeaderCategorySections = ({ headers = [], onSelect, extraCards = [], title = "Shop by Header Category" }) => {
   const list = useMemo(
     () =>
       headers.filter((h) => {
@@ -52,7 +52,7 @@ const QuickHeaderCategorySections = ({ headers = [], onSelect, extraCards = [] }
   return (
     <div className="px-4 pt-3">
       <section>
-        <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mb-3">Shop by Header Category</h2>
+        <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mb-3">{title}</h2>
         <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-5">
           {list.map((h) => (
             <CategoryCard

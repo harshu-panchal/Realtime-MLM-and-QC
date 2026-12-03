@@ -1189,7 +1189,7 @@ const ProductManagement = () => {
                             <option value="">Select Main Group</option>
                             {categories.map((h) => (
                               <option key={h._id || h.id} value={h._id || h.id}>
-                                {h.name}
+                                {h.name}{h.businessType === "quick_commerce" ? " (Quick Commerce)" : h.businessType === "ecommerce" ? " (E-Commerce)" : h.businessType === "both" ? " (Quick + E-Commerce)" : ""}
                               </option>
                             ))}
                           </select>

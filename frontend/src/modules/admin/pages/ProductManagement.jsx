@@ -918,7 +918,7 @@ const ProductManagement = () => {
                                                         className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer"
                                                     >
                                                         <option value="">Select Main Group</option>
-                                                        {categories.map(h => <option key={h._id} value={h._id}>{h.name}</option>)}
+                                                        {categories.map(h => <option key={h._id} value={h._id}>{h.name}{h.businessType === "quick_commerce" ? " (Quick Commerce)" : h.businessType === "ecommerce" ? " (E-Commerce)" : h.businessType === "both" ? " (Quick + E-Commerce)" : ""}</option>)}
                                                     </select>
                                                 </div>
                                                 <div className="space-y-1.5 flex flex-col">
