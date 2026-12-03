@@ -73,7 +73,8 @@ function Screens() {
 /** The laundry customer app, shown under /laundry. */
 export default function LaundryApp() {
   return (
-    <div className="laundry-app">
+    // data-lenis-prevent: the screens scroll themselves.
+    <div className="laundry-app" data-lenis-prevent>
       <StoreProvider>
         <ToastProvider>
           <Screens />
