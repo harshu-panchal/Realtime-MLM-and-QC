@@ -479,7 +479,7 @@ const WalletPage = () => {
 
             {/* Wallet to Wallet transfer modal */}
             {isTransferOpen && (
-                <div className="fixed inset-0 z-[100] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !trBusy && setIsTransferOpen(false)}>
+                <div className="fixed inset-0 z-[1000] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !trBusy && setIsTransferOpen(false)}>
                     <form
                         onSubmit={submitTransfer}
                         onClick={(e) => e.stopPropagation()}
@@ -527,7 +527,7 @@ const WalletPage = () => {
 
             {/* Withdraw modal */}
             {isWithdrawOpen && (
-                <div className="fixed inset-0 z-[100] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !isSubmittingWd && setIsWithdrawOpen(false)}>
+                <div className="fixed inset-0 z-[1000] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !isSubmittingWd && setIsWithdrawOpen(false)}>
                     <form
                         onSubmit={submitWithdrawal}
                         onClick={(e) => e.stopPropagation()}
