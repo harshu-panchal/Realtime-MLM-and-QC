@@ -34,6 +34,9 @@ export default function Review() {
   // Kept as it was on arrival: placing the order empties the basket.
   const [cart] = useState(() => priceCart(booking.cart, catalog.services))
 
+  // True if the price list on screen was not the chosen shop's on arrival.
+  const [wrongList] = useState(() => (catalog.shop?.id ?? null) !== (booking.shopId ?? null))
+
   const address = customer.addresses.find((a) => a.id === booking.addressId)
   const area = useArea(address)
 
@@ -103,13 +106,16 @@ export default function Review() {
   }, [cart, booking.addressId, booking.shopId, request])
 
   useEffect(() => {
-    if (cart.count) {
+    if (cart.count && !wrongList && booking.addressId) {
       loadQuote()
       loadOffers()
     }
+    // Only these decide whether to price again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, loadQuote, loadOffers])
 
   if (!cart.count) return <Redirect to="/home" />
+  if (wrongList) return <Redirect to="/items" />
 
   const { date, slot, deliveryDate } = getSchedule(booking, area.slots, turnaroundDays(booking.cart, catalog.services))
   if (!address || !slot) return <Redirect to="/schedule" />
@@ -367,7 +373,14 @@ export default function Review() {
         </section>
 
         {!bill ? (
-          <LoadState error={quote.error} onRetry={loadQuote} />
+          <>
+            <LoadState error={quote.error} onRetry={loadQuote} />
+            {quote.error && (
+              <button type="button" className="outline-button" onClick={() => navigate('/items')}>
+                Review basket
+              </button>
+            )}
+          </>
         ) : (
           <>
             <Bill items={quote.data.items} bill={bill} />

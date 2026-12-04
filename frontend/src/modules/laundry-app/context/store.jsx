@@ -76,6 +76,13 @@ export function StoreProvider({ children }) {
   const [sharing, setSharing] = useState(null)
   const autoLocatedRef = useRef(false)
   const locatingRef = useRef(false)
+  // The shop chosen now, so a slower reply for an earlier one is ignored.
+  const shopRef = useRef(booking.shopId)
+  shopRef.current = booking.shopId
+
+  const keepCatalog = useCallback((catalog) => {
+    if ((catalog.shop?.id ?? null) === (shopRef.current ?? null)) setAccount((a) => ({ ...a, catalog }))
+  }, [])
 
   useEffect(() => {
     write(storageKey, JSON.stringify(booking))
@@ -118,11 +125,11 @@ export function StoreProvider({ children }) {
     setAccount((a) => ({ ...a, error: null }))
     try {
       const [, catalog] = await Promise.all([request('/me'), loadCatalog()])
-      setAccount((a) => ({ ...a, catalog }))
+      keepCatalog(catalog)
     } catch (error) {
       setAccount((a) => ({ ...a, error }))
     }
-  }, [request, loadCatalog])
+  }, [request, loadCatalog, keepCatalog])
 
   useEffect(() => {
     if (token) reload()
@@ -139,8 +146,7 @@ export function StoreProvider({ children }) {
         method: 'POST',
         body: { line: fields.line, area: fields.area, location },
       })
-      const catalog = await loadCatalog()
-      setAccount((a) => ({ ...a, catalog }))
+      keepCatalog(await loadCatalog())
       setLocationState({
         status: 'ready',
         error: '',
@@ -159,7 +165,7 @@ export function StoreProvider({ children }) {
     } finally {
       locatingRef.current = false
     }
-  }, [token, request, loadCatalog])
+  }, [token, request, loadCatalog, keepCatalog])
 
   // Auto-fetch the customer's current location once their account loads.
   useEffect(() => {
