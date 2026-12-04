@@ -22,6 +22,8 @@ const MAX_OPEN_JOBS = 5;
 // A driver who let a request time out is asked again after this long.
 const RETRY_AFTER_MS = 10 * 60 * 1000;
 const BATCH = 200;
+// Deliveries are due in the evening, so their search is timed from the afternoon.
+const DELIVERY_FROM = '15:00';
 
 /** Drivers who could be offered a trip now, with their workload. */
 async function availableDrivers() {
@@ -51,12 +53,13 @@ async function loadContext() {
   return { settings, zones, drivers };
 }
 
-/** When the search for a driver begins: shortly before the pickup time. */
+/** When the search for a driver begins: shortly before the trip's time. */
 function searchStart(order, leg, settings) {
   const day = leg === 'pickup' ? order.pickupDay : order.deliveryDay;
   const slot = settings.slots.find((s) => s.id === order.pickupSlot) ?? settings.slots[0];
-  if (!day || !slot) return order.placedAt;
-  return new Date(atTime(day, slot.start).getTime() - settings.dispatch.leadMinutes * 60_000);
+  const from = leg === 'pickup' ? slot?.start : DELIVERY_FROM;
+  if (!day || !from) return order.placedAt;
+  return new Date(atTime(day, from).getTime() - settings.dispatch.leadMinutes * 60_000);
 }
 
 /**
@@ -165,14 +168,15 @@ async function offerWaitingOrders() {
   if (!context.settings.dispatch.enabled || !context.drivers.length) return;
 
   const busy = await Job.distinct('orderId', { status: { $in: OPEN_JOB } });
-  const orders = await Order.find({
+  const waiting = await Order.find({
     cancelled: false,
     stage: { $in: [STAGE.BOOKED, STAGE.READY] },
     outsideZone: { $ne: true },
     code: { $nin: busy },
-  })
-    .sort({ placedAt: 1 })
-    .limit(BATCH);
+  }).sort({ placedAt: 1 });
+  // Most urgent trip first; orders for the same time keep the order they were placed in.
+  const urgency = (order) => searchStart(order, legFor(order), context.settings).getTime();
+  const orders = waiting.sort((a, b) => urgency(a) - urgency(b)).slice(0, BATCH);
   if (!orders.length) return;
   const history = await historyOf(orders.map((order) => order.code));
 
