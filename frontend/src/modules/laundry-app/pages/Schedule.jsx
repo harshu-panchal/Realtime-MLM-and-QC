@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
 import { describePosition, getPosition, metresBetween } from '../api/geo.js'
-import { formatRupees, getSchedule, priceCart, turnaroundDays } from '../utils/utils.js'
+import { formatRupees, getSchedule, longDate, priceCart, turnaroundDays } from '../utils/utils.js'
 import AreaNote from '../components/AreaNote.jsx'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -11,6 +11,8 @@ import Sheet from '../components/Sheet.jsx'
 
 // A saved address this close counts as where the customer is.
 const SAME_PLACE_METRES = 100
+
+const QUICK_NOTES = ['Use mild detergent', 'Ring the bell', 'Call before arriving', 'No starch', 'Separate whites']
 
 export default function Schedule() {
   const { navigate } = useRouter()
@@ -81,8 +83,15 @@ export default function Schedule() {
   if (emptyCart) return <Redirect to="/home" />
 
   const turnaround = turnaroundDays(booking.cart, catalog.services)
-  const { days, slots, date, slot } = getSchedule(booking, area.slots, turnaround)
+  const { days, slots, date, slot, deliveryDate } = getSchedule(booking, area.slots, turnaround)
   const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
+
+  const notes = booking.instructions.split(', ').filter(Boolean)
+  const toggleNote = (note) => {
+    const next = notes.includes(note) ? notes.filter((n) => n !== note) : [...notes, note]
+    const instructions = next.join(', ')
+    if (instructions.length <= 200) actions.setBooking({ instructions })
+  }
 
   const review = () => {
     // A late detection must not change the address under review.
@@ -160,13 +169,22 @@ export default function Schedule() {
         </div>
 
         <p className="delivery-note">
-          <strong>Estimated delivery:</strong> {turnaround} {turnaround === 1 ? 'day' : 'days'} after pickup, in the same time
-          slot
+          <strong>Estimated delivery:</strong>{' '}
+          {slot && deliveryDate
+            ? `${longDate(deliveryDate)}, ${slot.label}`
+            : `${turnaround} ${turnaround === 1 ? 'day' : 'days'} after pickup`}
         </p>
 
         <label className="section-title" htmlFor="instructions">
           Special instructions
         </label>
+        <div className="quick-notes" role="group" aria-label="Common instructions">
+          {QUICK_NOTES.map((note) => (
+            <button key={note} type="button" aria-pressed={notes.includes(note)} onClick={() => toggleNote(note)}>
+              {note}
+            </button>
+          ))}
+        </div>
         <textarea
           id="instructions"
           className="instructions"

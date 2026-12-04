@@ -1,19 +1,28 @@
+import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { resolveApiBaseUrl } from '@core/api/resolveApiBaseUrl'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
+import Sheet from '../components/Sheet.jsx'
 
 /** The first laundry screen: the shops near the customer. Picking one opens its home. */
 export default function Shops() {
   const { navigate, exit } = useRouter()
-  const { actions, locationState } = useStore()
+  const { actions, booking, locationState } = useStore()
+  // The shop waiting for the customer to agree to empty the basket.
+  const [pending, setPending] = useState(undefined)
   const address = useDefaultAddress()
   const { data, error, reload } = useResource(`/shops?addressId=${address?.id ?? ''}`)
   const finding = locationState.status === 'detecting'
 
   const open = (shopId) => navigate('/home', { onUpdate: () => actions.chooseShop(shopId) })
+  const pick = (shopId) => {
+    const losesBasket = shopId !== booking.shopId && Object.keys(booking.cart).length > 0
+    if (losesBasket) setPending(shopId)
+    else open(shopId)
+  }
 
   return (
     <main className="screen">
@@ -39,7 +48,7 @@ export default function Shops() {
             <p>{finding ? 'Looking for shops…' : 'No partner shops serve this address yet.'}</p>
             {/* Offered only where there is no shop to choose. */}
             {!finding && (
-              <button type="button" className="outline-button" onClick={() => open(null)}>
+              <button type="button" className="outline-button" onClick={() => pick(null)}>
                 Use Realtime standard laundry
               </button>
             )}
@@ -48,7 +57,7 @@ export default function Shops() {
           <ul className="shop-list">
             {data.shops.map((shop) => (
               <li key={shop.id}>
-                <button type="button" className="shop-card" onClick={() => open(shop.id)}>
+                <button type="button" className="shop-card" onClick={() => pick(shop.id)}>
                   {shop.photo ? (
                     <img className="shop-card__logo" src={`${resolveApiBaseUrl()}/laundry-seller${shop.photo}`} alt="" />
                   ) : (
@@ -66,6 +75,20 @@ export default function Shops() {
           </ul>
         )}
       </div>
+
+      <Sheet open={pending !== undefined} title="Change shop?" onClose={() => setPending(undefined)}>
+        <div className="form">
+          <p className="form__hint">
+            Each shop has its own price list, so the items in your basket will be removed.
+          </p>
+          <button type="button" className="primary-button" onClick={() => open(pending)}>
+            Empty basket and continue
+          </button>
+          <button type="button" className="outline-button" onClick={() => setPending(undefined)}>
+            Keep my basket
+          </button>
+        </div>
+      </Sheet>
     </main>
   )
 }

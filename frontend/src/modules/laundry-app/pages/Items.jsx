@@ -5,6 +5,8 @@ import { CATEGORIES } from '../data/data.js'
 import { formatRupees, priceCart } from '../utils/utils.js'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
+import Sheet from '../components/Sheet.jsx'
+import Stepper from '../components/Stepper.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 export default function Items() {
@@ -17,6 +19,7 @@ export default function Items() {
   )
   const activeChip = useRef(null)
   const [categoryOffers, setCategoryOffers] = useState([])
+  const [basketOpen, setBasketOpen] = useState(false)
 
   // Fetches the latest prices each time the list is opened.
   useEffect(() => {
@@ -29,7 +32,10 @@ export default function Items() {
   // The list for a newly chosen shop is still on its way.
   const switching = (catalog.shop?.id ?? null) !== (booking.shopId ?? null)
   const category = sold.find((c) => c.id === booking.category) ?? sold[0]
-  const { count, subtotal } = priceCart(booking.cart, catalog.services)
+  const { lines, count, subtotal } = priceCart(booking.cart, catalog.services)
+  // How many pieces are in the basket from one category.
+  const picked = (id) =>
+    catalog.services.reduce((sum, s) => sum + (s.category === id ? (booking.cart[s.id] ?? 0) : 0), 0)
   const short = area.minOrder - subtotal
 
   useEffect(() => {
@@ -71,6 +77,7 @@ export default function Items() {
             onClick={() => actions.setBooking({ category: c.id })}
           >
             {c.label}
+            {picked(c.id) > 0 && <span className="chips__count">{picked(c.id)}</span>}
           </button>
         ))}
       </div>
@@ -139,25 +146,14 @@ export default function Items() {
                         <p className="item__price">
                           <strong>{formatRupees(item.price)}</strong> / {item.unit}
                         </p>
+                        {item.days > 0 && (
+                          <p className="item__days">
+                            Ready in {item.days} {item.days === 1 ? 'day' : 'days'}
+                          </p>
+                        )}
                       </div>
                       {qty > 0 ? (
-                        <div className="stepper">
-                          <button
-                            type="button"
-                            aria-label={`Remove one ${item.name}`}
-                            onClick={() => actions.setQuantity(item.id, qty - 1)}
-                          >
-                            −
-                          </button>
-                          <output aria-label={`${item.name} quantity`}>{qty}</output>
-                          <button
-                            type="button"
-                            aria-label={`Add one ${item.name}`}
-                            onClick={() => actions.setQuantity(item.id, qty + 1)}
-                          >
-                            +
-                          </button>
-                        </div>
+                        <Stepper name={item.name} qty={qty} onChange={(n) => actions.setQuantity(item.id, n)} />
                       ) : (
                         <button
                           type="button"
@@ -177,6 +173,23 @@ export default function Items() {
       </div>
 
       <footer className="screen__footer">
+        {count > 0 && (
+          <div className="basket-strip">
+            <span role="status">
+              {short > 0 ? `Minimum order ${formatRupees(area.minOrder)}` : 'Ready to schedule'}
+            </span>
+            <button type="button" className="text-button" onClick={() => setBasketOpen(true)}>
+              View basket ({count})
+            </button>
+            {area.minOrder > 0 && (
+              <progress
+                max={area.minOrder}
+                value={Math.min(subtotal, area.minOrder)}
+                aria-label="Minimum order progress"
+              />
+            )}
+          </div>
+        )}
         <button
           type="button"
           className="primary-button cart-bar"
@@ -200,6 +213,24 @@ export default function Items() {
           )}
         </button>
       </footer>
+
+      <Sheet open={basketOpen && count > 0} title="Your basket" onClose={() => setBasketOpen(false)}>
+        <ul className="basket-list">
+          {lines.map((line) => (
+            <li key={line.id}>
+              <div>
+                <strong>{line.name}</strong>
+                <small>{formatRupees(line.amount)}</small>
+              </div>
+              <Stepper name={line.name} qty={line.qty} onChange={(n) => actions.setQuantity(line.id, n)} />
+            </li>
+          ))}
+        </ul>
+        <p className="basket-total">
+          <span>Subtotal</span>
+          <strong>{formatRupees(subtotal)}</strong>
+        </p>
+      </Sheet>
     </main>
   )
 }

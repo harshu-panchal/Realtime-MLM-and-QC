@@ -3,7 +3,7 @@ import { Link, useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { STAGES } from '../data/data.js'
-import { formatRupees, shareInvite, shortDate } from '../utils/utils.js'
+import { formatRupees, priceCart, shareInvite, shortDate } from '../utils/utils.js'
 import Banners from '../components/Banners.jsx'
 import Basket from '../components/Basket.jsx'
 import Icon from '../components/Icon.jsx'
@@ -31,7 +31,9 @@ export default function Home() {
   const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
 
-  const order = orders.data?.orders.find((o) => o.status === 'active')
+  const active = orders.data?.orders.filter((o) => o.status === 'active') ?? []
+  const order = active[0]
+  const basket = priceCart(booking.cart, catalog.services)
   const money = wallet.data?.wallet
   const team = referrals.data
   const activeOffers = offersRes.data?.applicable ?? []
@@ -109,6 +111,24 @@ export default function Home() {
             </Link>
           )}
         </div>
+
+        {active.length > 1 && (
+          <Link to="/orders" className="more-orders">
+            +{active.length - 1} more active {active.length === 2 ? 'order' : 'orders'} ›
+          </Link>
+        )}
+
+        {basket.count > 0 && (
+          <Link to="/items" className="resume-card">
+            <span>
+              <strong>Finish your booking</strong>
+              <small>
+                {basket.count} {basket.count === 1 ? 'item' : 'items'} · {formatRupees(basket.subtotal)}
+              </small>
+            </span>
+            <span>Continue ›</span>
+          </Link>
+        )}
 
         <div className="section-head">
           <h2>{shop ? shop.name : 'Book a service'}</h2>

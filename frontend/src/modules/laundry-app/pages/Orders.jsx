@@ -1,10 +1,12 @@
 import { useRouter } from '../routes/router.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { dayOf, formatRupees, orderStatus } from '../utils/utils.js'
+import { useBookAgain } from '../hooks/useBookAgain.js'
+import { dayOf, formatRupees, longDate, orderStatus } from '../utils/utils.js'
 import LoadState from '../components/LoadState.jsx'
 
 export default function Orders() {
   const { query, navigate } = useRouter()
+  const bookAgain = useBookAgain()
   const { data, error, reload } = useResource('/orders', { interval: 15_000 })
   const tab = query.get('tab') === 'past' ? 'past' : 'active'
   const visible = data?.orders.filter((o) => (o.status === 'active') === (tab === 'active'))
@@ -48,8 +50,16 @@ export default function Orders() {
                     {order.service} · {order.pieces} {order.pieces === 1 ? 'item' : 'items'} ·{' '}
                     {dayOf(order.placedAt)}
                   </p>
+                  {order.status === 'active' && order.deliveryDay && (
+                    <p>Delivery by {longDate(order.deliveryDay)}</p>
+                  )}
                   <div>
                     <strong>{formatRupees(order.bill.total)}</strong>
+                    {order.status !== 'active' && order.items.some((i) => i.id) && (
+                      <button type="button" className="text-button" onClick={() => bookAgain(order)}>
+                        Book again
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="soft-button"

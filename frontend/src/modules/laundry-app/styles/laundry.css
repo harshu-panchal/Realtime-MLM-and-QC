@@ -2727,3 +2727,140 @@
 .laundry-app img.shop-card__logo {
   object-fit: cover;
 }
+
+/* ---------- Booking flow helpers ---------- */
+.laundry-app .chips__count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.laundry-app .item__days {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.laundry-app .basket-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.laundry-app .basket-strip progress {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--blue);
+}
+
+.laundry-app .basket-list li,
+.laundry-app .basket-total,
+.laundry-app .resume-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.laundry-app .basket-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.laundry-app .basket-list small,
+.laundry-app .resume-card small {
+  display: block;
+  color: var(--subtle);
+}
+
+.laundry-app .basket-total {
+  padding-top: 14px;
+}
+
+.laundry-app .quick-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.laundry-app .quick-notes button {
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.laundry-app .quick-notes button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.laundry-app .resume-card {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--blue-soft);
+}
+
+.laundry-app .resume-card strong {
+  color: var(--ink);
+}
+
+.laundry-app .more-orders {
+  margin-top: 12px;
+  font-size: 13px;
+  text-align: right;
+}
+
+.laundry-app .placed {
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.laundry-app .placed__tick {
+  display: inline-grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.laundry-app .placed p {
+  color: var(--subtle);
+  font-size: 14px;
+}
+
+.laundry-app .next-step {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--fill);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.laundry-app .next-step strong {
+  display: block;
+}
+
+.laundry-app .order-help {
+  align-self: center;
+  margin-top: 14px;
+}

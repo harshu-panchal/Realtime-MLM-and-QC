@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
+import { useBookAgain } from '../hooks/useBookAgain.js'
 import { useResource } from '../hooks/useResource.js'
 import { PAYMENT_METHODS, STAGES } from '../data/data.js'
-import { formatRupees, initials, momentOf } from '../utils/utils.js'
+import { formatRupees, initials, longDate, momentOf } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
@@ -15,6 +16,21 @@ import { useToast } from '../components/Toast.jsx'
 const OTP_TEXT = {
   pickup: ['Pickup OTP', 'Share it when the driver collects your clothes'],
   delivery: ['Delivery OTP', 'Share only after you receive your clothes'],
+}
+
+/** What the customer should expect now, by stage. */
+function nextStep(order) {
+  const pickup = order.pickupDay ? ` on ${longDate(order.pickupDay)}` : ''
+  const slot = order.slotLabel ? `, ${order.slotLabel}` : ''
+  const delivery = order.deliveryDay ? ` Expected delivery: ${longDate(order.deliveryDay)}.` : ''
+  return [
+    `We are assigning a partner. Keep your clothes ready for pickup${pickup}${slot}.`,
+    `Pickup is booked${pickup}${slot}. Share the pickup OTP only when you hand over your clothes.`,
+    `Your clothes have been picked up.${delivery}`,
+    `Your clothes are being cleaned.${delivery}`,
+    `Your clothes are ready to be sent out.${delivery}`,
+    'Your clothes are on the way. Keep the delivery OTP handy.',
+  ][order.stage]
 }
 
 export default function OrderDetail({ orderId }) {
@@ -33,12 +49,13 @@ export default function OrderDetail({ orderId }) {
       </main>
     )
   }
-  return <Order order={data.order} reload={reload} onBack={goToOrders} />
+  return <Order order={data.order} reload={reload} onBack={goToOrders} isNew={Boolean(goToOrders)} />
 }
 
-function Order({ order, reload, onBack }) {
+function Order({ order, reload, onBack, isNew }) {
   const { navigate } = useRouter()
-  const { request, actions } = useStore()
+  const { request } = useStore()
+  const bookAgain = useBookAgain()
   const showToast = useToast()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -60,16 +77,6 @@ function Order({ order, reload, onBack }) {
     setBusy(false)
   }
 
-  const bookAgain = () => {
-    const cart = Object.fromEntries(order.items.filter((i) => i.id).map((i) => [i.id, i.qty]))
-    navigate('/items', {
-      onUpdate: () => {
-        actions.chooseShop(order.shop?.id ?? null)
-        actions.setBooking({ cart })
-      },
-    })
-  }
-
   return (
     <main className="screen">
       <FlowHeader
@@ -80,6 +87,23 @@ function Order({ order, reload, onBack }) {
       />
 
       <div className="screen__scroll">
+        {isNew && isActive && (
+          <section className="placed" role="status">
+            <span className="placed__tick">
+              <Icon name="check" size={26} strokeWidth={3} />
+            </span>
+            <h2>Order placed!</h2>
+            <p>Your pickup is booked. You can follow every step here.</p>
+          </section>
+        )}
+
+        {isActive && nextStep(order) && (
+          <p className="next-step">
+            <strong>What happens next</strong>
+            {nextStep(order)}
+          </p>
+        )}
+
         {order.otp && (
           <section className="otp-card">
             <div>
@@ -165,7 +189,7 @@ function Order({ order, reload, onBack }) {
         )}
 
         <div className="order-actions">
-          <button type="button" className="soft-button" onClick={bookAgain}>
+          <button type="button" className="soft-button" onClick={() => bookAgain(order)}>
             Book again
           </button>
           {(order.canCancel || order.canRequestRefund || order.refundRequested) && (
@@ -183,6 +207,9 @@ function Order({ order, reload, onBack }) {
             </button>
           )}
         </div>
+        <button type="button" className="text-button order-help" onClick={() => navigate('/support')}>
+          Need help with this order?
+        </button>
       </div>
 
       <Sheet
