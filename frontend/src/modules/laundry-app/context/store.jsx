@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useLaundryPush } from '@core/firebase/useLaundryPush'
 import { getStoredAuthToken } from '@core/utils/authStorage'
 import { STORAGE_KEYS } from '@core/utils/storage'
 import { api } from '../api/client.js'
@@ -92,6 +93,8 @@ export function StoreProvider({ children }) {
     },
     [token],
   )
+
+  useLaundryPush('customer', token ? request : null)
 
   /** The price list of the chosen shop, or the general one. */
   const loadCatalog = useCallback(async () => {

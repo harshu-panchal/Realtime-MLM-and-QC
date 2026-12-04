@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
+import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush'
 import Auth from './Auth.jsx'
 import Onboarding from './Onboarding.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -90,9 +91,12 @@ export default function SellerApp() {
   }
 
   const logout = async () => {
+    await removeLaundryPush('seller', request)
     await request('/auth/logout', { method: 'POST' }).catch(() => {})
     signOut()
   }
+
+  useLaundryPush('seller', token ? request : null)
 
   const shop = data?.shop
 

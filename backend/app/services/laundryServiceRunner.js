@@ -42,11 +42,15 @@ function serviceEnv(port) {
   const env = { ...process.env };
   const ownFile = path.join(BACKEND_DIR, ".env");
   const own = fs.existsSync(ownFile) ? Object.keys(dotenv.parse(fs.readFileSync(ownFile))) : [];
-  // The payment gateway account is the same for both services.
-  const shared = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"];
+  // The payment gateway and Firebase accounts are the same for both services.
+  const shared = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "FIREBASE_SERVICE_ACCOUNT"];
   for (const name of [...own, "MONGODB_URI", "MONGO_URI", "UPLOAD_DIR"]) {
     if (!shared.includes(name)) delete env[name];
   }
+  // This API can also read its Firebase account from a file in app/config.
+  const configDir = path.join(BACKEND_DIR, "app/config");
+  const account = fs.readdirSync(configDir).find((name) => /firebase-adminsdk.*\.json$/.test(name));
+  if (account && !env.FIREBASE_SERVICE_ACCOUNT) env.FIREBASE_SERVICE_ACCOUNT_FILE ||= path.join(configDir, account);
   return { ...env, PORT: String(port), ADMIN_GATEWAY_KEY: process.env.LAUNDRY_GATEWAY_KEY };
 }
 

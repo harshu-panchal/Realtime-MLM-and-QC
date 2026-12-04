@@ -12,6 +12,7 @@ const { upload } = require('../../middleware/upload');
 const { photoPath } = require('../../services/shops');
 const { sendUpload } = require('../../utils/sendUpload');
 const { requireId } = require('../../utils/query');
+const { pushRouter } = require('../push');
 const { saveFile, removeFile } = require('../../utils/files');
 const { activeZones, zoneAt } = require('../../services/zones');
 const { readPoint } = require('../../services/location');
@@ -137,6 +138,8 @@ router.post('/auth/logout', async (req, res) => {
   await req.session.deleteOne();
   res.status(204).end();
 });
+
+router.use('/push', pushRouter('shop', (req) => req.shop._id));
 
 router.get('/me', (req, res) => respond(res, req.shop));
 

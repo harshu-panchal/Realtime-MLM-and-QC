@@ -148,11 +148,8 @@ async function showSystemNotification({ title, body, data } = {}) {
   }
 }
 
-export async function ensureFcmTokenRegistered({
-  role = "customer",
-  platform = "web",
-  device = "",
-} = {}) {
+/** This device's FCM token, asking for permission if needed. */
+export async function getDevicePushToken() {
   const support = describePushSupport();
   if (!support.supported) {
     throw new Error(support.message || `Push unsupported: ${support.reason}`);
@@ -173,8 +170,6 @@ export async function ensureFcmTokenRegistered({
     if (!token) {
       throw new Error("Failed to obtain native FCM token from Flutter");
     }
-    // Set platform to 'app' to match backend validation (instead of android/ios)
-    platform = "app";
   } else {
     const app = getFirebaseApp();
     if (!app) {
@@ -198,6 +193,18 @@ export async function ensureFcmTokenRegistered({
       throw new Error("Failed to obtain FCM token");
     }
   }
+
+  return token;
+}
+
+export async function ensureFcmTokenRegistered({
+  role = "customer",
+  platform = "web",
+  device = "",
+} = {}) {
+  const token = await getDevicePushToken();
+  // The backend knows native apps as 'app', not android/ios.
+  if (window.Flutter) platform = "app";
 
   // Explicitly log FCM Token in Browser Console for debugging
   console.log("🔥 [FCM TOKEN GENERATED]:", token);

@@ -178,6 +178,8 @@ const orderSchema = new mongoose.Schema({
   stageTimes: [new mongoose.Schema({ stage: Number, at: Date }, { _id: false })],
   placedAt: { type: Date, required: true, index: true },
   deliveredAt: Date,
+  // The state last announced by push notification.
+  pushedState: String,
   demo: Boolean,
 });
 

@@ -57,6 +57,7 @@ const jobSchema = new mongoose.Schema(
     },
 
     photo: String,
+    pushed: Boolean, // the driver was notified
     // What the driver receives for this trip, after commission and its GST.
     earning: { type: Number, default: 0 },
     // How `earning` was worked out, fixed when the trip was offered.

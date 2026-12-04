@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { api } from '../api/api.js'
+import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush'
 
 const TOKEN_KEY = 'freshfold-driver-token'
 const SessionContext = createContext(null)
@@ -54,10 +55,13 @@ export function SessionProvider({ children }) {
   )
 
   const signOut = useCallback(async () => {
+    await removeLaundryPush('driver', request)
     // Sign out on this phone even if the server cannot be reached.
     await request('/auth/logout', { method: 'POST' }).catch(() => {})
     clear()
   }, [request, clear])
+
+  useLaundryPush('driver', token ? request : null)
 
   const value = useMemo(
     () => ({ token, driver, signIn, signOut, request }),

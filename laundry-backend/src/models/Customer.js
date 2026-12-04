@@ -25,6 +25,7 @@ const customerSchema = new mongoose.Schema({
   },
   joinedAt: { type: Date, required: true, index: true },
   checkoutLockAt: { type: Date, default: null },
+  pushed: Boolean, // the sponsor was told of this signup
   demo: Boolean,
 });
 

@@ -183,6 +183,14 @@ export const AuthProvider = ({ children }) => {
         const storageKey = ROLE_STORAGE_KEYS[currentRole];
         const previousUserId = user?._id || user?.id || '';
 
+        // Laundry keeps its own copy of this device's token.
+        if (currentRole === 'customer') {
+            const { removeLaundryPush } = await import('@core/firebase/useLaundryPush');
+            const { api } = await import('../../modules/laundry-app/api/client');
+            const authToken = getStoredAuthToken(ROLE_STORAGE_KEYS[currentRole]);
+            await removeLaundryPush('customer', (path, options) => api(path, { ...options, token: authToken }));
+        }
+
         try {
             const { removeStoredFcmToken } = await import('@core/firebase/pushClient');
             await removeStoredFcmToken({ role: currentRole });

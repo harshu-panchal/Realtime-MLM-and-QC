@@ -101,7 +101,9 @@ function PushForm({ audiences, recent, onSent }) {
     const sent = await run('/notifications', {
       body: { audience, title, message },
       message: (r) =>
-        `Saved for ${formatNumber(r.recipients)} people. Push delivery is not connected yet.`,
+        r.configured
+          ? `Sent to ${formatNumber(r.devices)} devices (${formatNumber(r.recipients)} people in this group).`
+          : 'Saved, but not sent: push is not set up on the server.',
     })
     if (sent) {
       setTitle('')
@@ -153,8 +155,8 @@ function PushForm({ audiences, recent, onSent }) {
         Send notification
       </button>
       <p className="hint">
-        No push service is connected yet, so messages are saved but not delivered to phones.
-        {recent[0] && ` Last saved: “${recent[0].title}” on ${shortDate(recent[0].at)}.`}
+        Reaches people who have allowed notifications on their phone or browser.
+        {recent[0] && ` Last sent: “${recent[0].title}” on ${shortDate(recent[0].at)}.`}
       </p>
     </form>
   )

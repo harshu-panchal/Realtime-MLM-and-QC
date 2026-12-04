@@ -35,6 +35,7 @@ const commissionSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'approved'], default: 'pending' },
   createdAt: { type: Date, required: true },
   approvedAt: Date,
+  pushed: Boolean,
   demo: Boolean,
 });
 // An order pays each member at most once.

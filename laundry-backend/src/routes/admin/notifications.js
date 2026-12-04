@@ -5,23 +5,32 @@ const { Order, STAGE } = require('../../models/Order');
 const { Broadcast } = require('../../models/Finance');
 const { getSettings, AUTO_NOTIFICATIONS } = require('../../models/Settings');
 const { HttpError, text } = require('../../utils/http');
+const push = require('../../services/push');
 
 const AUDIENCES = {
   all_customers: {
     label: 'All customers',
+    app: 'customer',
+    ids: () => Customer.distinct('_id', { status: 'active' }),
     count: () => Customer.countDocuments({ status: 'active' }),
   },
   active_orders: {
     label: 'Customers with an open order',
+    app: 'customer',
+    ids: () => Order.distinct('customer', { cancelled: false, stage: { $lt: STAGE.DELIVERED } }),
     count: async () =>
       (await Order.distinct('customer', { cancelled: false, stage: { $lt: STAGE.DELIVERED } })).length,
   },
   referrers: {
     label: 'Customers who referred someone',
+    app: 'customer',
+    ids: () => Customer.distinct('sponsor', { sponsor: { $ne: null } }),
     count: async () => (await Customer.distinct('sponsor', { sponsor: { $ne: null } })).length,
   },
   all_drivers: {
     label: 'All drivers',
+    app: 'driver',
+    ids: () => Driver.distinct('_id', { status: 'approved' }),
     count: () => Driver.countDocuments({ status: 'approved' }),
   },
 };
@@ -64,9 +73,10 @@ router.post('/', async (req, res) => {
   const recipients = await AUDIENCES[audience].count();
   if (!recipients) throw new HttpError(409, 'Nobody is in this group yet');
 
-  // Saved only. Connect a push provider here to deliver it to phones.
   await Broadcast.create({ audience, recipients, title, message, at: new Date() });
-  res.status(201).json({ recipients, delivered: false });
+  const { app, ids } = AUDIENCES[audience];
+  const devices = await push.send(app, await ids(), { title, body: message });
+  res.status(201).json({ recipients, devices, configured: push.isConfigured() });
 });
 
 router.patch('/automatic/:id', async (req, res) => {
