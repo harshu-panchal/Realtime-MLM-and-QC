@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
+import { formatRupees, jobWindow, longDate, mapsUrl, plural } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
 import Countdown from '../components/Countdown.jsx'
@@ -241,6 +241,7 @@ function Dashboard() {
 
 function JobCard({ job, today }) {
   const { customer, distanceKm, payment } = job
+  const late = new Date(job.dueAt) < new Date()
 
   const summary =
     job.type === 'pickup'
@@ -257,7 +258,10 @@ function JobCard({ job, today }) {
         </span>
         <span className="job__info">
           <span className="job__top">
-            <span className="badge">{jobWindow(job, today)}</span>
+            <span className={late ? 'badge badge--late' : 'badge'}>
+              {late && 'Late · '}
+              {jobWindow(job, today)}
+            </span>
             <span className="job__id">#{job.orderId}</span>
           </span>
           <strong>{customer.name}</strong>
@@ -269,6 +273,16 @@ function JobCard({ job, today }) {
         </span>
         <Icon name="chevron" size={18} strokeWidth={2.4} />
       </Link>
+      <div className="job__quick">
+        <a href={mapsUrl(customer)} target="_blank" rel="noreferrer">
+          <Icon name="navigate" size={16} />
+          Navigate
+        </a>
+        <a href={`tel:${customer.phone}`}>
+          <Icon name="phone" size={16} />
+          Call
+        </a>
+      </div>
     </li>
   )
 }

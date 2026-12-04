@@ -4,6 +4,8 @@ import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
 import Avatar from './Avatar.jsx'
 import Select from './Select.jsx'
+import Dialog from './Dialog.jsx'
+import Orders from './Orders.jsx'
 import useOrders from './useOrders.js'
 
 const DAY_OPTIONS = Object.fromEntries(
@@ -18,8 +20,11 @@ const TABS = [
 ]
 
 export default function Dashboard({ data, act, request, error, onLogout }) {
-  const [tab, setTab] = useState('catalog')
   const { shop, pricingModels, serviceTypes } = data
+  // A shop with nothing on sale starts on its menu; otherwise on its orders.
+  const [tab, setTab] = useState(() =>
+    shop.categories.some((c) => c.items.some((i) => i.available)) ? 'orders' : 'catalog',
+  )
   // Watched on every section, so a new order is noticed wherever the owner is.
   const orders = useOrders(request, tab === 'orders')
 
@@ -34,7 +39,15 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
             <h1>{shop.name}</h1>
             <p>{shop.zone ? `Zone: ${shop.zone}` : shop.phone}</p>
           </div>
-          <span className={`ls-badge ls-badge--${shop.open ? 'green' : 'grey'}`}>{shop.open ? 'Open' : 'Closed'}</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={shop.open}
+            className={`ls-badge ls-badge--${shop.open ? 'green' : 'grey'}`}
+            onClick={() => act('/me/open', { method: 'PATCH', body: { open: !shop.open } })}
+          >
+            {shop.open ? 'Open' : 'Closed'} ⇄
+          </button>
         </div>
       </header>
 
@@ -70,7 +83,13 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
           </p>
         )}
         {tab === 'catalog' && (
-          <Catalog shop={shop} pricingModels={pricingModels} serviceTypes={serviceTypes} act={act} />
+          <Catalog
+            shop={shop}
+            pricingModels={pricingModels}
+            serviceTypes={serviceTypes}
+            act={act}
+            request={request}
+          />
         )}
         {orders.unseen > 0 && tab !== 'orders' && (
           <button type="button" className="ls-info ls-newbar" onClick={() => setTab('orders')}>
@@ -85,7 +104,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
   )
 }
 
-function Catalog({ shop, pricingModels, serviceTypes, act }) {
+function Catalog({ shop, pricingModels, serviceTypes, act, request }) {
   const [name, setName] = useState('')
   const [type, setType] = useState('')
   const [adding, setAdding] = useState(false)
@@ -161,6 +180,7 @@ function Catalog({ shop, pricingModels, serviceTypes, act }) {
           pricingModels={pricingModels}
           serviceTypes={serviceTypes}
           act={act}
+          request={request}
         />
       ))}
     </>
@@ -169,7 +189,10 @@ function Catalog({ shop, pricingModels, serviceTypes, act }) {
 
 const EMPTY_ITEM = { name: '', price: '', pricingModel: 'piece' }
 
-function Category({ category, pricingModels, serviceTypes, act }) {
+function Category({ category, pricingModels, serviceTypes, act, request }) {
+  // The price change or removal waiting to be confirmed.
+  const [asking, setAsking] = useState(null)
+  const [price, setPrice] = useState('')
   const [item, setItem] = useState(EMPTY_ITEM)
   const [adding, setAdding] = useState(category.items.length === 0)
   const path = `/categories/${category.id}`
@@ -184,8 +207,8 @@ function Category({ category, pricingModels, serviceTypes, act }) {
   }
 
   const editPrice = (entry) => {
-    const price = window.prompt(`New price for ${entry.name} (₹)`, entry.price)
-    if (price !== null) act(`${path}/items/${entry.id}`, { method: 'PATCH', body: { price } })
+    setPrice(String(entry.price))
+    setAsking({ type: 'price', entry })
   }
 
   return (
@@ -201,9 +224,7 @@ function Category({ category, pricingModels, serviceTypes, act }) {
           type="button"
           className="ls-icon ls-icon--danger"
           aria-label={`Remove ${category.name}`}
-          onClick={() => {
-            if (window.confirm(`Remove ${category.name} and its items?`)) act(path, { method: 'DELETE' })
-          }}
+          onClick={() => setAsking({ type: 'category' })}
         >
           <Trash2 size={17} />
         </button>
@@ -249,9 +270,7 @@ function Category({ category, pricingModels, serviceTypes, act }) {
                 type="button"
                 className="ls-icon ls-icon--danger"
                 aria-label={`Delete ${entry.name}`}
-                onClick={() => {
-                  if (window.confirm(`Delete ${entry.name}?`)) act(`${path}/items/${entry.id}`, { method: 'DELETE' })
-                }}
+                onClick={() => setAsking({ type: 'item', entry })}
               >
                 <Trash2 size={16} />
               </button>
@@ -285,121 +304,43 @@ function Category({ category, pricingModels, serviceTypes, act }) {
           <Plus size={16} /> Add item
         </button>
       )}
-    </section>
-  )
-}
-
-const dayLabel = (day) =>
-  day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '–'
-
-const DELIVERED = 6
-const isDone = (order) => order.status === 'Cancelled' || order.stage === DELIVERED
-
-function Orders({ request, orders, error, load }) {
-  const [done, setDone] = useState(false)
-  const [permission, setPermission] = useState(() => window.Notification?.permission)
-
-  const send = async (order, action, body) => {
-    try {
-      await request(`/orders/${order.code}/${action}`, { method: 'POST', body })
-    } catch (err) {
-      window.alert(err.message)
-    }
-    load()
-  }
-  const advance = (order, { step, needsOtp }) => {
-    if (!needsOtp) return send(order, 'advance', { step })
-    const cash =
-      step === 'deliver' && order.cashToCollect > 0 ? `Collect ₹${order.cashToCollect} in cash first.\n` : ''
-    const otp = window.prompt(`${cash}Ask the customer for the 4-digit OTP for #${order.code}`)
-    return otp === null ? undefined : send(order, 'advance', { step, otp: otp.trim() })
-  }
-  const reject = (order) => {
-    const reason = window.prompt(`Why are you rejecting #${order.code}? The customer sees this.`)
-    if (reason !== null) send(order, 'reject', { reason })
-  }
-
-  const shown = orders?.filter((order) => isDone(order) === done)
-  return (
-    <>
-      {permission === 'default' && (
-        <button
-          type="button"
-          className="ls-soft"
-          onClick={async () => setPermission(await window.Notification.requestPermission())}
+      {asking?.type === 'price' && (
+        <Dialog
+          title={`New price for ${asking.entry.name}`}
+          submitLabel="Save price"
+          disabled={!price}
+          onSubmit={() => request(`${path}/items/${asking.entry.id}`, { method: 'PATCH', body: { price } })}
+          onClose={() => setAsking(null)}
         >
-          Turn on order notifications
-        </button>
+          <input
+            required
+            autoFocus
+            type="number"
+            min={1}
+            max={100000}
+            step={1}
+            aria-label="Price in rupees"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+          />
+        </Dialog>
       )}
-      <div className="ls-segment" role="group" aria-label="Orders">
-        {[
-          [false, 'Active'],
-          [true, 'Completed'],
-        ].map(([value, label]) => (
-          <button key={label} type="button" aria-pressed={done === value} onClick={() => setDone(value)}>
-            {label}
-            {orders && ` (${orders.filter((o) => isDone(o) === value).length})`}
-          </button>
-        ))}
-      </div>
-      {error && <p className="ls-alert">{error}</p>}
-      {!orders && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
-      {shown?.length === 0 && (
-        <div className="ls-card ls-empty">
-          <ClipboardList size={32} />
-          <p>{done ? 'No completed orders yet.' : 'No active orders right now.'}</p>
-        </div>
+      {(asking?.type === 'item' || asking?.type === 'category') && (
+        <Dialog
+          danger
+          title={asking.type === 'item' ? `Delete ${asking.entry.name}?` : `Remove ${category.name}?`}
+          message={
+            asking.type === 'item'
+              ? 'To stop selling it for a while, pause it instead.'
+              : 'All the items in this category are removed too.'
+          }
+          submitLabel="Delete"
+          onSubmit={() =>
+            request(asking.type === 'item' ? `${path}/items/${asking.entry.id}` : path, { method: 'DELETE' })
+          }
+          onClose={() => setAsking(null)}
+        />
       )}
-      {shown?.map((order) => (
-        <section key={order.code} className="ls-card">
-          <div className="ls-line">
-            <div>
-              <h2>#{order.code}</h2>
-              <span className="ls-muted">{order.customerName}</span>
-            </div>
-            <span className={`ls-badge ls-badge--${order.status === 'Cancelled' ? 'red' : order.stage === DELIVERED ? 'green' : 'blue'}`}>
-              {order.status}
-            </span>
-          </div>
-          {order.status !== 'Cancelled' && (
-            <div className="ls-progress" aria-hidden="true">
-              {Array.from({ length: DELIVERED + 1 }, (_, i) => (
-                <span key={i} className={i <= order.stage ? 'is-done' : undefined} />
-              ))}
-            </div>
-          )}
-          <ul className="ls-lines">
-            {order.items.map((item) => (
-              <li key={item.name} className="ls-line">
-                <span>{item.name}</span>
-                <span className="ls-muted">× {item.qty}</span>
-              </li>
-            ))}
-          </ul>
-          {order.instructions && <p className="ls-note">“{order.instructions}”</p>}
-          <div className="ls-line ls-divided">
-            <span className="ls-muted">
-              Pickup {dayLabel(order.pickupDay)} · Delivery {dayLabel(order.deliveryDay)}
-            </span>
-            <strong>₹{order.subtotal}</strong>
-          </div>
-          {order.address && (
-            <p className="ls-muted">
-              {order.address} · <a className="ls-link" href={`tel:${order.phone}`}>Call {order.phone}</a>
-            </p>
-          )}
-          {order.actions.map((action) => (
-            <button key={action.step} type="button" className="ls-primary" onClick={() => advance(order, action)}>
-              {action.label}
-            </button>
-          ))}
-          {order.canReject && (
-            <button type="button" className="ls-ghost ls-reject" onClick={() => reject(order)}>
-              Reject order
-            </button>
-          )}
-        </section>
-      ))}
-    </>
+    </section>
   )
 }

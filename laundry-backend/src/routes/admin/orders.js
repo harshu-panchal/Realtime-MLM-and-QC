@@ -99,6 +99,8 @@ const summary = (order, covered) => ({
   shop: order.shop?.name ?? '',
   outsideZone: order.outsideZone,
   placedAt: order.placedAt,
+  pickupDay: order.pickupDay ?? null,
+  deliveryDay: order.deliveryDay ?? null,
 });
 
 router.get('/', async (req, res) => {

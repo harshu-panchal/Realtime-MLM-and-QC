@@ -411,3 +411,21 @@ img.ls-avatar { object-fit: cover; }
 .ls-count { position: absolute; top: 6px; right: calc(50% - 22px); z-index: 1; min-width: 18px; padding: 0 5px; border-radius: 99px; background: #e5383b; color: #fff; font-size: 11px; line-height: 18px; }
 .ls-newbar { width: 100%; font-weight: 700; text-align: left; }
 .ls-reject { color: #b42318; }
+
+/* Dialogs and urgency */
+.ls-dialog {
+  width: min(100%, 560px);
+  max-width: 100%;
+  margin: auto auto 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+  background: #fff;
+  color: var(--ink);
+}
+.ls-dialog::backdrop { background: rgb(16 16 18 / 45%); }
+.ls-primary--danger { background: #b42318; box-shadow: none; }
+.ls-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls-reasons [aria-pressed='true'] { background: var(--blue); color: #fff; }
+.ls-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ls-badge--amber { background: #fff4df; color: #7a470a; }

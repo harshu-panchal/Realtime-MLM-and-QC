@@ -1677,3 +1677,29 @@
   line-height: 1.55;
   white-space: pre-line;
 }
+
+.driver-app .job__top .badge--late {
+  background: #fde8e8;
+  color: #b42318;
+}
+
+.driver-app .job__quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.driver-app .job__quick a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: #12408f;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}

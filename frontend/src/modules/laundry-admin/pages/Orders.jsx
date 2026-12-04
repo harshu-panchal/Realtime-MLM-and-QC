@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useDebounced, useResource } from '../hooks/hooks.js'
-import { dateTime, formatRupees, METHODS, orderBadge } from '../utils/utils.js'
+import { dateTime, formatRupees, METHODS, orderBadge, todayKey } from '../utils/utils.js'
 import OrderPanel from '../components/OrderPanel.jsx'
 import { Badge, Chips, LoadState, PageHeader, Stale, Table } from '../components/ui.jsx'
 
@@ -13,6 +13,13 @@ const FILTERS = [
   ['delivered', 'Delivered'],
   ['outside-zone', 'Outside zones'],
 ]
+
+/** True once the day of the next hand-over has passed. */
+function isLate({ cancelled, stage, pickupDay, deliveryDay }) {
+  if (cancelled || stage === 6) return false
+  const due = stage < 2 ? pickupDay : deliveryDay
+  return Boolean(due) && due < todayKey()
+}
 
 export default function Orders() {
   const { query, navigate } = useRouter()
@@ -70,6 +77,9 @@ export default function Orders() {
             >
               {data.orders.map((order) => {
                 const badge = orderBadge(order)
+                // Booked or ready, with nobody to make the trip.
+                const needsDriver =
+                  !order.cancelled && (order.stage === 0 || order.stage === 4) && !order.driverName
                 return (
                   <tr
                     key={order.code}
@@ -85,16 +95,17 @@ export default function Orders() {
                     <td>{METHODS[order.method]}</td>
                     <td>
                       <Badge tone={badge.tone}>{badge.label}</Badge>
+                      {isLate(order) && <Badge tone="red">Late</Badge>}
                     </td>
                     <td>{order.driverName || 'Unassigned'}</td>
                     <td>
                       <button
                         type="button"
                         className="button button--blue button--small"
-                        aria-label={`View order ${order.code}`}
+                        aria-label={`${needsDriver ? 'Assign a driver to' : 'View'} order ${order.code}`}
                         onClick={() => go({ order: order.code })}
                       >
-                        View
+                        {needsDriver ? 'Assign driver' : 'View'}
                       </button>
                     </td>
                   </tr>
