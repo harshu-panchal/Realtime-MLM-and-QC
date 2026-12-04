@@ -18,6 +18,7 @@ const {
   expireStaleReservations,
 } = require('./offerService');
 const { activeZones, placeIn, rulesFor } = require('./zones');
+const { assertRoom } = require('./capacity');
 const { hasPoint } = require('./distance');
 const { shopServices, openShop, assertServes } = require('./shops');
 const razorpay = require('./razorpay');
@@ -252,6 +253,8 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   // The slowest item sets the delivery day.
   const turnaround = Math.max(...items.map((item) => item.days ?? DELIVERY_AFTER_DAYS));
   const schedule = readSchedule(body, rules.slots, turnaround);
+  const pickupSlot = rules.slots.find((s) => s.id === schedule.pickupSlot);
+  await assertRoom(pickupSlot, schedule.pickupDay, session);
   const couponCode = text(body?.couponCode);
   const removeOffer = body?.removeOffer === true;
   const useWallet = Boolean(body?.useWallet) || method === 'wallet';

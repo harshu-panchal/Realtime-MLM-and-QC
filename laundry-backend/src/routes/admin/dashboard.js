@@ -4,12 +4,15 @@ const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
 const { REVIEW_QUEUE } = require('../../services/verification');
 const { Customer } = require('../../models/Customer');
+const { getSettings } = require('../../models/Settings');
 const { Commission, Withdrawal } = require('../../models/Finance');
 const { OPEN_JOB } = require('../../services/orders');
 const { periodStarts } = require('../../utils/query');
 const { TIME_ZONE, dayKey, atTime, addDays } = require('../../utils/time');
 
 const PERIOD_DAYS = { today: 1, week: 7 };
+// A pickup with no driver this close to its time is flagged to the admin.
+const URGENT_MINUTES = 30;
 
 const router = express.Router();
 
@@ -32,6 +35,29 @@ async function ordersWithoutDriver() {
     stage: { $in: [STAGE.BOOKED, STAGE.READY] },
     code: { $nin: covered },
   });
+}
+
+/** Codes of pickups starting soon, or already late, that no driver has accepted. */
+async function urgentPickups() {
+  const [{ slots }, accepted] = await Promise.all([
+    getSettings(),
+    Job.distinct('orderId', { type: 'pickup', status: 'assigned' }),
+  ]);
+  const orders = await Order.find({
+    cancelled: false,
+    stage: { $in: [STAGE.BOOKED, STAGE.PICKUP_ASSIGNED] },
+    pickupDay: { $lte: dayKey() },
+    code: { $nin: accepted },
+  })
+    .sort({ pickupDay: 1, placedAt: 1 })
+    .select('code pickupDay pickupSlot');
+  const soon = Date.now() + URGENT_MINUTES * 60_000;
+  return orders
+    .filter((order) => {
+      const slot = slots.find((s) => s.id === order.pickupSlot);
+      return slot && atTime(order.pickupDay, slot.start).getTime() <= soon;
+    })
+    .map((order) => order.code);
 }
 
 router.get('/', async (req, res) => {
@@ -66,6 +92,7 @@ router.get('/', async (req, res) => {
     refunds,
     byDay,
     byStage,
+    urgent,
   ] = await Promise.all([
     revenue(inPeriod),
     Order.countDocuments({ ...active, placedAt: { $gte: previousStart, $lt: previousEnd } }),
@@ -94,6 +121,7 @@ router.get('/', async (req, res) => {
       },
     ]),
     Order.aggregate([{ $match: inPeriod }, { $group: { _id: '$stage', count: { $sum: 1 } } }]),
+    urgentPickups(),
   ]);
 
   const countFor = (rows, key) => rows.find((row) => row._id === key)?.count ?? 0;
@@ -112,6 +140,7 @@ router.get('/', async (req, res) => {
     },
     commissions: { month: commissions[0]?.total ?? 0, referrals },
     attention: { unassigned, pendingDrivers, withdrawals, refunds },
+    urgent,
     week: Array.from({ length: 7 }, (_, i) => {
       const day = addDays(today, i - 6);
       return { day, count: countFor(byDay, day) };

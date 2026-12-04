@@ -1573,6 +1573,28 @@
   margin-top: 16px;
 }
 
+.laundry-admin .slots__item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.laundry-admin .slots__item .price {
+  max-width: none;
+}
+
+.laundry-admin .urgent {
+  margin-bottom: 20px;
+  border: 1px solid #d64545;
+}
+
+.laundry-admin .urgent > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+}
+
 .laundry-admin .slots button {
   min-height: 56px;
   padding: 6px 10px;

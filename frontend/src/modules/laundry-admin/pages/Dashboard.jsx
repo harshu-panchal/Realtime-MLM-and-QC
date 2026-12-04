@@ -88,6 +88,20 @@ export default function Dashboard() {
         ]}
       />
 
+      {data.urgent?.length > 0 && (
+        <section className="card block urgent" role="alert">
+          <h2>{plural(data.urgent.length, 'pickup')} due without a driver</h2>
+          <p className="hint">No driver has accepted and the pickup time is near or past. Assign one now.</p>
+          <div>
+            {data.urgent.map((code) => (
+              <Link key={code} to={`/orders?order=${code}`} className="link">
+                #{code} ›
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="card attention">
         <h2>Needs your attention</h2>
         <div>

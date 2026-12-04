@@ -84,18 +84,29 @@ export default function Services() {
 
           <section className="card block slots">
             <h2>Pickup &amp; delivery slots</h2>
-            <p className="hint">Tap a slot to open or close it for booking.</p>
+            <p className="hint">
+              Tap a slot to open or close it for booking. The number below it is the most pickups it
+              takes in a day; 0 means no limit.
+            </p>
             <div>
               {data.slots.map((slot) => (
-                <button
-                  key={slot.id}
-                  type="button"
-                  aria-pressed={slot.open}
-                  disabled={busy}
-                  onClick={() => change(`/slots/${slot.id}`, { open: !slot.open })}
-                >
-                  {slot.label} · {slot.open ? 'Open' : 'Closed'}
-                </button>
+                <span key={slot.id} className="slots__item">
+                  <button
+                    type="button"
+                    aria-pressed={slot.open}
+                    disabled={busy}
+                    onClick={() => change(`/slots/${slot.id}`, { open: !slot.open })}
+                  >
+                    {slot.label} · {slot.open ? 'Open' : 'Closed'}
+                  </button>
+                  <CapacityInput
+                    key={slot.capacity}
+                    slot={slot}
+                    onSave={(capacity) =>
+                      change(`/slots/${slot.id}`, { capacity }, `${slot.label} limit saved`)
+                    }
+                  />
+                </span>
               ))}
             </div>
           </section>
@@ -200,6 +211,28 @@ function PriceInput({ service, onSave }) {
       className="price"
       inputMode="numeric"
       aria-label={`${service.name} price in rupees`}
+      value={value}
+      onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
+      onBlur={save}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  )
+}
+
+/** Saves when the admin presses Enter or leaves the box. */
+function CapacityInput({ slot, onSave }) {
+  const [value, setValue] = useState(String(slot.capacity ?? 0))
+
+  const save = async () => {
+    if (value === String(slot.capacity ?? 0)) return
+    if (value === '' || !(await onSave(Number(value)))) setValue(String(slot.capacity ?? 0))
+  }
+
+  return (
+    <input
+      className="price"
+      inputMode="numeric"
+      aria-label={`Most pickups per day for ${slot.label}`}
       value={value}
       onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
       onBlur={save}

@@ -6,6 +6,7 @@ const { Driver } = require('../../models/Driver');
 const { getSettings } = require('../../models/Settings');
 const { quote, placeOrder, findAddress } = require('../../services/checkout');
 const { activeZones, placeIn, rulesFor } = require('../../services/zones');
+const { fullDays } = require('../../services/capacity');
 const { hasPoint } = require('../../services/distance');
 const { shopServices, summary, shopsIn, openShop } = require('../../services/shops');
 const { isFresh, readPoint } = require('../../services/location');
@@ -18,8 +19,10 @@ const LIST_LIMIT = 100;
 
 const router = express.Router();
 
-const openSlots = (slots) =>
-  slots.filter((s) => s.open).map(({ id, label, start }) => ({ id, label, start }));
+const openSlots = (slots, full = {}) =>
+  slots
+    .filter((s) => s.open)
+    .map(({ id, label, start }) => ({ id, label, start, fullDays: full[id] ?? [] }));
 
 /** Partner shops in the zone of one of the customer's addresses. */
 router.get('/shops', async (req, res) => {
@@ -37,6 +40,7 @@ router.get('/catalog', async (req, res) => {
     getSettings(),
     activeZones(),
   ]);
+  const full = await fullDays(settings.slots);
   // Minimum order and pickup times for each saved address, by its zone.
   const areas = req.customer.addresses.map((address) => {
     const { zone, outside } = placeIn(zones, address.location);
@@ -48,7 +52,7 @@ router.get('/catalog', async (req, res) => {
         outside,
         pinned: hasPoint(address.location),
         minOrder: rules.minOrder,
-        slots: openSlots(rules.slots),
+        slots: openSlots(rules.slots, full),
       },
     ];
   });
@@ -64,7 +68,7 @@ router.get('/catalog', async (req, res) => {
     shop: shop ? summary(shop) : null,
     ...(shop && { shopCategories }),
     services: list,
-    slots: openSlots(settings.slots),
+    slots: openSlots(settings.slots, full),
     rules: {
       minOrder: settings.orderRules.minOrder,
       codEnabled: settings.orderRules.codEnabled,
@@ -96,6 +100,7 @@ router.post('/quote', async (req, res) => {
       shopId: text(req.body?.shopId),
     },
   );
+  const full = await fullDays(slots);
   res.json({
     items: items.map(({ serviceId, name, category, unit, qty, price, amount, isOfferEligible }) => ({
       id: serviceId,
@@ -120,7 +125,7 @@ router.post('/quote', async (req, res) => {
         }
       : null,
     couponError: couponError || '',
-    area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots) },
+    area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots, full) },
   });
 });
 

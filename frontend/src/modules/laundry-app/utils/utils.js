@@ -89,7 +89,8 @@ export function getSchedule(booking, openSlots, turnaround = DELIVERY_DAYS, now 
   const today = toISODate(now)
   const pad = (n) => String(n).padStart(2, '0')
   const clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`
-  const isOpen = (date, slot) => date !== today || clock < slot.start
+  const isOpen = (date, slot) =>
+    (date !== today || clock < slot.start) && !slot.fullDays?.includes(date)
 
   const days = [0, 1, 2, 3].map((offset) => {
     const date = addDays(today, offset)

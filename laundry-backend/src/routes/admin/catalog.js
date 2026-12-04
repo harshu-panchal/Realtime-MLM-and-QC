@@ -30,7 +30,7 @@ async function catalog() {
       price: s.price,
       available: s.available,
     })),
-    slots: settings.slots.map(({ id, label, open }) => ({ id, label, open })),
+    slots: settings.slots.map(({ id, label, open, capacity }) => ({ id, label, open, capacity })),
     rules: {
       minOrder: settings.orderRules.minOrder,
       codEnabled: settings.orderRules.codEnabled,
@@ -87,7 +87,10 @@ router.patch('/slots/:id', async (req, res) => {
   const settings = await getSettings();
   const slot = settings.slots.find((s) => s.id === req.params.id);
   if (!slot) throw new HttpError(404, 'Slot not found');
-  slot.open = boolean(req.body?.open);
+  if (req.body?.open !== undefined) slot.open = boolean(req.body.open);
+  if (req.body?.capacity !== undefined) {
+    slot.capacity = parseWholeNumber(req.body.capacity, { label: 'Orders per day', min: 0, max: 1000 });
+  }
   await settings.save();
   await respond(res);
 });

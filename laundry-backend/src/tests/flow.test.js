@@ -207,6 +207,35 @@ describe('A laundry order across all the apps', () => {
     assert.deepEqual(await pushed(), [], 'nothing is announced twice');
   });
 
+  it('refuses a full pickup time and flags a late pickup', async () => {
+    const settings = await getSettings();
+    const slot = settings.slots.find((s) => s.id === '10-12');
+    slot.capacity = 1;
+    await settings.save();
+    const day = addDays(dayKey(), 1);
+    const body = {
+      addressId: people.address,
+      shopId: people.shopId,
+      items: [{ id: people.item, qty: 2 }],
+      payment: 'cod',
+      pickupDay: day,
+      slot: '10-12',
+    };
+    const refused = await call('/customer/orders', { token: people.customer, body });
+    assert.equal(refused.status, 409);
+    assert.match(JSON.stringify(refused.data), /full/);
+    const catalog = await ok('/customer/catalog', { token: people.customer });
+    assert.deepEqual(catalog.slots.find((s) => s.id === '10-12').fullDays, [day]);
+    slot.capacity = 0;
+    await settings.save();
+
+    const dashboard = () => ok('/admin/dashboard', { headers: admin() });
+    assert.deepEqual((await dashboard()).urgent, []);
+    await Order.updateOne({ code: people.code }, { pickupDay: addDays(dayKey(), -1) });
+    assert.deepEqual((await dashboard()).urgent, [people.code]);
+    await Order.updateOne({ code: people.code }, { pickupDay: day });
+  });
+
   it('is picked up by a driver', async () => {
     const job = await acceptTrip('pickup');
     const { pickupOtp } = await orderNow();

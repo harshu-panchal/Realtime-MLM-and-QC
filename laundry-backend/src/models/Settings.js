@@ -126,7 +126,15 @@ const DEFAULT_DRIVER_CONTENT = {
 };
 
 const slotSchema = new mongoose.Schema(
-  { id: String, label: String, start: String, end: String, open: Boolean },
+  {
+    id: String,
+    label: String,
+    start: String,
+    end: String,
+    open: Boolean,
+    // Most pickups this time takes on one day; 0 means no limit.
+    capacity: { type: Number, default: 0 },
+  },
   { _id: false },
 );
 
