@@ -28,6 +28,7 @@ export default function Review() {
   const [couponError, setCouponError] = useState('')
   const [validatingCoupon, setValidatingCoupon] = useState(false)
   const [placing, setPlacing] = useState(false)
+  const [placed, setPlaced] = useState(false)
   const [error, setError] = useState('')
   const [gatewaySession, setGatewaySession] = useState(null)
 
@@ -106,13 +107,22 @@ export default function Review() {
   }, [cart, booking.addressId, booking.shopId, request])
 
   useEffect(() => {
-    if (cart.count && !wrongList && booking.addressId) {
+    if (!placed && cart.count && !wrongList && booking.addressId) {
       loadQuote()
       loadOffers()
     }
     // Only these decide whether to price again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, loadQuote, loadOffers])
+
+  // Clearing the booking runs before RouterProvider commits /orders/:code; wait here instead of bouncing to /schedule -> /home.
+  if (placed) {
+    return (
+      <main className="screen">
+        <LoadState />
+      </main>
+    )
+  }
 
   if (!cart.count) return <Redirect to="/home" />
   if (wrongList) return <Redirect to="/items" />
@@ -168,6 +178,11 @@ export default function Review() {
     actions.setBooking({ couponCode: '', removeOffer: true })
   }
 
+  const openOrder = (order) => {
+    setPlaced(true)
+    navigate(`/orders/${order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+  }
+
   const placeOrder = async () => {
     setPlacing(true)
     setError('')
@@ -189,7 +204,7 @@ export default function Review() {
       if (effectivePayment === 'online') {
         const res = await request('/payments/initiate', { method: 'POST', body: payload })
         if (res.completedImmediately && res.order) {
-          navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+          openOrder(res.order)
           return
         }
         // A real gateway opens its own window; without one the payment is simulated here.
@@ -203,7 +218,7 @@ export default function Review() {
       }
 
       const { order } = await request('/orders', { method: 'POST', body: payload })
-      navigate(`/orders/${order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+      openOrder(order)
     } catch (err) {
       setError(err.message)
       setPlacing(false)
@@ -220,7 +235,7 @@ export default function Review() {
       paid = await payWithRazorpay(session, customer)
       if (paid) {
         const res = await request('/payments/verify', { method: 'POST', body: { ...reference, ...paid } })
-        navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+        openOrder(res.order)
         return
       }
       await request('/payments/fail', { method: 'POST', body: { ...reference, reason: 'Payment window closed' } })
@@ -251,7 +266,7 @@ export default function Review() {
         },
       })
       setGatewaySession(null)
-      navigate(`/orders/${res.order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
+      openOrder(res.order)
     } catch (err) {
       setError(err.message)
       setPlacing(false)
