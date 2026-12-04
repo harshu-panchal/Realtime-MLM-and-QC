@@ -98,6 +98,7 @@ const summary = (order, covered) => ({
   zone: order.zone?.name ?? '',
   shop: order.shop?.name ?? '',
   outsideZone: order.outsideZone,
+  placedAt: order.placedAt,
 });
 
 router.get('/', async (req, res) => {
@@ -133,6 +134,11 @@ async function detail(order) {
   ]);
   const openJob = jobs.find((job) => orders.OPEN_JOB.includes(job.status));
   const covered = new Set(openJob ? [order.code] : []);
+  const [tripDrivers, settings] = await Promise.all([
+    Driver.find({ _id: { $in: jobs.map((job) => job.driver) } }).select('name phone'),
+    getSettings(),
+  ]);
+  const driverOf = new Map(tripDrivers.map((driver) => [driver.id, driver]));
 
   return {
     ...summary(order, covered),
@@ -142,6 +148,37 @@ async function detail(order) {
     service: order.service,
     pieces: order.pieces,
     instructions: order.instructions,
+    // The codes the customer reads out at each hand-over.
+    otp: { pickup: order.pickupOtp, delivery: order.deliveryOtp },
+    schedule: {
+      pickupDay: order.pickupDay ?? null,
+      deliveryDay: order.deliveryDay ?? null,
+      slot: settings.slots.find((s) => s.id === order.pickupSlot)?.label ?? '',
+    },
+    // The latest time each stage was reached.
+    stageTimes: Object.fromEntries(order.stageTimes.map(({ stage, at }) => [stage, at])),
+    shopAddress: order.shop?.address ?? '',
+    shopReceivedAt: order.shopReceivedAt ?? null,
+    shopHandedAt: order.shopHandedAt ?? null,
+    cancelReason: order.cancelReason ?? '',
+    trips: jobs.map((job) => ({
+      id: job.id,
+      type: job.type,
+      status: job.status,
+      driverName: driverOf.get(String(job.driver))?.name ?? '',
+      driverPhone: driverOf.get(String(job.driver))?.phone ?? '',
+      offeredAt: job.createdAt,
+      acceptedAt: job.acceptedAt ?? null,
+      closedAt: job.closedAt ?? null,
+      distanceKm: job.distanceKm ?? null,
+      earning: job.earning,
+      bags: job.bags,
+      pieces: job.pieces,
+      weightKg: job.weightKg,
+      cashStatus: job.payment.cashStatus,
+      collected: job.payment.collected,
+      missedReason: job.missedReason ?? '',
+    })),
     paid: order.payment.paid,
     items: order.items.map(({ name, qty, amount }) => ({ name, qty, amount })),
     // Orders placed before fees existed have no breakdown beyond subtotal and tax.

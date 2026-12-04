@@ -241,6 +241,15 @@ describe('A laundry order across all the apps', () => {
     assert.equal(earnings.orders[0].code, people.code);
   });
 
+  it('shows the admin the codes, photos and trips', async () => {
+    const { order } = await ok(`/admin/orders/${people.code}`, { headers: admin() });
+    const stored = await orderNow();
+    assert.deepEqual(order.otp, { pickup: stored.pickupOtp, delivery: stored.deliveryOtp });
+    assert.deepEqual(order.proof, { pickup: true, delivery: true });
+    assert.equal(order.trips.filter((t) => t.status === 'done' && t.driverName === 'Test Driver').length, 2);
+    assert.ok(order.placedAt && order.stageTimes[STAGE.DELIVERED]);
+  });
+
   it('sends an admin broadcast to drivers only', async () => {
     sent.length = 0;
     const result = await ok('/admin/notifications', {

@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useAction, useResource } from '../hooks/hooks.js'
-import { dateTime, formatRupees, METHODS, plural, STAGES } from '../utils/utils.js'
+import { dateTime, formatPhone, formatRupees, fullDay, METHODS, orderBadge, plural, STAGES } from '../utils/utils.js'
 import FileViewer, { useProtectedFile } from './FileViewer.jsx'
-import { ConfirmModal, FormModal } from './Modal.jsx'
+import Modal, { ConfirmModal, FormModal } from './Modal.jsx'
 import Bill from './Bill.jsx'
 import InvoiceModal from './InvoiceModal.jsx'
-import { LoadState } from './ui.jsx'
+import { Badge, LoadState } from './ui.jsx'
 
-/** Details and actions for the order selected in the list. */
-export default function OrderPanel({ code, onChange }) {
+/** Everything about one order, with the actions an admin can take on it. */
+export default function OrderPanel({ code, onChange, onClose }) {
   const { data, error, reload, replace } = useResource(`/orders/${code}`, { interval: 15_000 })
   const [run, busy] = useAction()
   const [driverId, setDriverId] = useState('')
@@ -18,9 +18,9 @@ export default function OrderPanel({ code, onChange }) {
 
   if (!data) {
     return (
-      <aside className="card panel">
+      <Modal title={`Order #${code}`} onClose={onClose} className="order-modal">
         <LoadState error={error} onRetry={reload} />
-      </aside>
+      </Modal>
     )
   }
 
@@ -46,8 +46,7 @@ export default function OrderPanel({ code, onChange }) {
   }
 
   let assignHint = ''
-  if (done) assignHint = 'This order is closed.'
-  else if (!order.leg) assignHint = 'A delivery driver can be assigned once it is ready for delivery.'
+  if (!order.leg) assignHint = 'A delivery driver can be assigned once it is ready for delivery.'
   else if (order.openJob?.status === 'offered') assignHint = 'Waiting for the driver to accept.'
   else if (order.openJob) assignHint = `The driver accepted this ${order.openJob.type}.`
   else if (!order.drivers.length) {
@@ -56,199 +55,286 @@ export default function OrderPanel({ code, onChange }) {
 
   const sendToNearest = () => act('dispatch', {}, 'Request sent to the nearest driver')
 
+  const badge = orderBadge(order)
+
   return (
-    <aside className="card panel" aria-label={`Order ${order.code}`}>
-      <div>
-        <h2>#{order.code}</h2>
-        <p className="panel__sub">
-          {order.customerName} · {order.area}
-          {order.zone && ` · Zone: ${order.zone}`}
-          {order.shop && ` · Shop: ${order.shop}`}
-        </p>
+    <Modal title={`Order #${order.code}`} onClose={onClose} className="order-modal">
+      <div className="order-view__summary">
+        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <span>Placed {dateTime(order.placedAt)}</span>
+        <strong>
+          {formatRupees(order.total)} · {METHODS[order.method]} · {order.paid ? 'Paid' : 'Not paid'}
+        </strong>
       </div>
+      {error && <p className="form-error">Could not refresh. {error.message}</p>}
+      {order.cancelled && order.cancelReason && <p className="notice">Cancelled: {order.cancelReason}</p>}
 
-      <dl className="facts">
-        <div>
-          <dt>Service:</dt>
-          <dd>
-            {order.service}, {plural(order.pieces, 'piece')}
-          </dd>
-        </div>
-        <div>
-          <dt>Payment:</dt>
-          <dd>
-            {METHODS[order.method]}, {formatRupees(order.total)}
-            {order.refunded > 0 && ` · ${formatRupees(order.refunded)} refunded`}
-          </dd>
-        </div>
-        <div>
-          <dt>Instructions:</dt>
-          <dd>{order.instructions || 'None'}</dd>
-        </div>
-      </dl>
+      <ol className="order-steps">
+        {STAGES.map((label, stage) => {
+          const at = stage <= order.stage ? order.stageTimes[stage] : null
+          return (
+            <li key={label} className={stage <= order.stage ? 'is-done' : undefined}>
+              <span>{label}</span>
+              <small>{at ? dateTime(at) : '–'}</small>
+            </li>
+          )
+        })}
+      </ol>
 
-      <div className="panel__bill">
-        {order.items.length > 0 && (
-          <ul className="panel__items">
-            {order.items.map((item) => (
-              <li key={item.name}>
-                <span>
-                  {item.name} × {item.qty}
-                </span>
-                <span>{formatRupees(item.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Bill bill={order.bill} />
-        {order.invoiceNumber && (
-          <button
-            type="button"
-            className="button button--soft button--block"
-            onClick={() => setDialog('invoice')}
-          >
-            Invoice {order.invoiceNumber}
-          </button>
-        )}
-      </div>
+      <div className="order-view">
+        <div className="order-view__main">
+          <div className="order-view__pair">
+            <Section title="Customer">
+              <Facts
+                rows={[
+                  ['Name', order.customerName],
+                  ['Phone', order.phone && formatPhone(order.phone)],
+                  ['Address', [order.address, order.area].filter(Boolean).join(', ')],
+                  ['Zone', order.outsideZone ? 'Outside service zones' : order.zone],
+                  ['Instructions', order.instructions || 'None'],
+                ]}
+              />
+            </Section>
+            <Section title="Booking">
+              <Facts
+                rows={[
+                  ['Service', `${order.service}, ${plural(order.pieces, 'piece')}`],
+                  ['Pickup', order.schedule.pickupDay && `${fullDay(order.schedule.pickupDay)} ${order.schedule.slot}`],
+                  ['Delivery', order.schedule.deliveryDay && fullDay(order.schedule.deliveryDay)],
+                  ['Shop', order.shop],
+                  ['Shop address', order.shopAddress],
+                  ['Shop got clothes', order.shopReceivedAt && dateTime(order.shopReceivedAt)],
+                  ['Shop handed over', order.shopHandedAt && dateTime(order.shopHandedAt)],
+                ]}
+              />
+            </Section>
+          </div>
 
-      {order.refundRequest && (
-        <div className="notice">
-          <strong>Refund requested</strong>
-          <p>{order.refundRequest.reason}</p>
-          <button
-            type="button"
-            className="text-button"
-            disabled={busy}
-            onClick={() => act('refund-request/reject', {}, 'Request dismissed')}
-          >
-            Dismiss request
-          </button>
+          <Section title="OTP and photo proof">
+            <div className="order-view__pair">
+              {['pickup', 'delivery'].map((type) => {
+                const name = type === 'pickup' ? 'Pickup' : 'Delivery'
+                const trip = order.trips.find((t) => t.type === type && t.status === 'done')
+                // Stage 2 is "Picked up", 6 is "Delivered".
+                const used = order.stage >= (type === 'pickup' ? 2 : 6)
+                return (
+                  <div key={type} className="handover">
+                    <div className="handover__head">
+                      <strong>{name}</strong>
+                      <Badge tone={used ? 'green' : 'grey'}>{used ? 'Completed' : 'Pending'}</Badge>
+                    </div>
+                    <p className="handover__label">{name} OTP</p>
+                    <p className="handover__otp">{order.otp[type]}</p>
+                    <Proof
+                      label={`${name} photo`}
+                      path={order.proof[type] ? `/orders/${code}/photos/${type}` : null}
+                      onOpen={setPhoto}
+                    />
+                    <p className="hint">
+                      {trip
+                        ? `By ${trip.driverName || 'driver'} on ${dateTime(trip.closedAt)}`
+                        : used
+                          ? 'Completed without a driver trip, so there is no photo.'
+                          : 'No photo uploaded yet.'}
+                    </p>
+                  </div>
+                )
+              })}
+            </div>
+          </Section>
+
+          <Section title="Items and bill">
+            <div className="panel__bill">
+              {order.items.length > 0 && (
+                <ul className="panel__items">
+                  {order.items.map((item, i) => (
+                    <li key={i}>
+                      <span>
+                        {item.name} × {item.qty}
+                      </span>
+                      <span>{formatRupees(item.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Bill bill={order.bill} />
+              {order.refunded > 0 && <p className="hint">{formatRupees(order.refunded)} refunded</p>}
+              {order.invoiceNumber && (
+                <button type="button" className="button button--soft button--block" onClick={() => setDialog('invoice')}>
+                  Invoice {order.invoiceNumber}
+                </button>
+              )}
+            </div>
+          </Section>
+
+          <Section title="Driver trips">
+            {order.trips.length === 0 && <p className="hint">No driver has been asked yet.</p>}
+            <ul className="trips">
+              {order.trips.map((trip) => (
+                <li key={trip.id}>
+                  <div className="handover__head">
+                    <strong>
+                      {trip.type === 'pickup' ? 'Pickup' : 'Delivery'} · {trip.driverName || 'Driver'}
+                      {trip.driverPhone && ` · ${formatPhone(trip.driverPhone)}`}
+                    </strong>
+                    <Badge tone={TRIP_TONES[trip.status] ?? 'grey'}>{trip.status}</Badge>
+                  </div>
+                  <p className="hint">
+                    Asked {dateTime(trip.offeredAt)}
+                    {trip.acceptedAt && ` · Accepted ${dateTime(trip.acceptedAt)}`}
+                    {trip.closedAt && ` · Closed ${dateTime(trip.closedAt)}`}
+                    {trip.distanceKm !== null && ` · ${trip.distanceKm} km`}
+                    {` · Driver pay ${formatRupees(trip.earning)}`}
+                    {trip.type === 'pickup' &&
+                      trip.status === 'done' &&
+                      ` · ${plural(trip.bags, 'bag')}, ${plural(trip.pieces, 'piece')}, ${trip.weightKg} kg`}
+                    {trip.cashStatus && ` · Cash ${trip.cashStatus.replace('_', ' ')}: ${formatRupees(trip.collected)}`}
+                    {trip.missedReason && ` · ${trip.missedReason}`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Section>
         </div>
-      )}
 
-      {order.outsideZone && !done && (
-        <div className="notice">
-          <strong>Outside your service zones</strong>
-          <p>Assign any driver yourself. General charges and rates apply.</p>
-        </div>
-      )}
+        <aside className="panel order-view__manage" aria-label="Manage order">
+          <h3>Manage order</h3>
+          {order.refundRequest && (
+            <div className="notice">
+              <strong>Refund requested</strong>
+              <p>{order.refundRequest.reason}</p>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => act('refund-request/reject', {}, 'Request dismissed')}
+              >
+                Dismiss request
+              </button>
+            </div>
+          )}
 
-      {order.dispatch && !done && (
-        <div className="dispatch">
-          <strong>{DISPATCH_TITLES[order.dispatch.state]}</strong>
-          <p className="hint">
-            {order.dispatch.message}
-            {order.dispatch.startAt && ` Starts ${dateTime(order.dispatch.startAt)}.`}
-          </p>
-          {!order.outsideZone && (
+          {order.outsideZone && !done && (
+            <div className="notice">
+              <strong>Outside your service zones</strong>
+              <p>Assign any driver yourself. General charges and rates apply.</p>
+            </div>
+          )}
+
+          {order.dispatch && !done && (
+            <div className="dispatch">
+              <strong>{DISPATCH_TITLES[order.dispatch.state]}</strong>
+              <p className="hint">
+                {order.dispatch.message}
+                {order.dispatch.startAt && ` Starts ${dateTime(order.dispatch.startAt)}.`}
+              </p>
+              {!order.outsideZone && (
+                <button
+                  type="button"
+                  className="button button--soft button--block"
+                  disabled={busy}
+                  onClick={sendToNearest}
+                >
+                  Send to nearest driver now
+                </button>
+              )}
+            </div>
+          )}
+
+          {done ? (
+            <p className="hint">
+              This order is {order.cancelled ? 'cancelled' : 'delivered'}. Only a refund can be recorded.
+            </p>
+          ) : (
+            <>
+            <label className="field">
+              Assign driver
+              <select
+                value={chosen ?? ''}
+                disabled={!order.leg || !order.drivers.length}
+                onChange={(e) => setDriverId(e.target.value)}
+              >
+                {!order.drivers.length && <option value="">{order.zone ? 'No drivers in this zone' : 'No drivers online'}</option>}
+                {order.drivers.map((driver) => (
+                  <option key={driver.id} value={driver.id}>
+                    {driver.name} · {driver.km === null ? 'location unknown' : `${driver.km} km away`} ·{' '}
+                    {plural(driver.jobs, 'job')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {order.leg && (
+              <label className="field">
+                Trip distance in km (optional)
+                <input
+                  type="number"
+                  min={0.1}
+                  max={100}
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder="Measured automatically"
+                  value={km}
+                  onChange={(e) => setKm(e.target.value)}
+                />
+              </label>
+            )}
             <button
               type="button"
-              className="button button--soft button--block"
-              disabled={busy}
-              onClick={sendToNearest}
+              className="button button--blue button--block"
+              // The same driver can be sent the trip again with a corrected distance.
+              disabled={busy || !order.leg || !chosen || (chosen === order.openJob?.driverId && !km)}
+              onClick={() => act('assign', { driverId: chosen, distanceKm: km }, 'Driver assigned')}
             >
-              Send to nearest driver now
+              Assign and notify driver
             </button>
+            {assignHint && <p className="hint">{assignHint}</p>}
+            {order.openJob && <TripPay job={order.openJob} />}
+
+            <label className="field">
+              Update status
+              <select
+                value={order.stage}
+                disabled={done || busy}
+                onChange={(e) => {
+                  const stage = Number(e.target.value)
+                  // Delivered cannot be undone, so it is confirmed first.
+                  if (stage === STAGES.length - 1) setDialog('delivered')
+                  else act('status', { stage }, 'Status updated')
+                }}
+              >
+                {STAGES.map((label, stage) => (
+                  <option key={label} value={stage}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            </>
           )}
-        </div>
-      )}
 
-      <label className="field">
-        Assign driver
-        <select
-          value={chosen ?? ''}
-          disabled={!order.leg || !order.drivers.length}
-          onChange={(e) => setDriverId(e.target.value)}
-        >
-          {!order.drivers.length && <option value="">{order.zone ? 'No drivers in this zone' : 'No drivers online'}</option>}
-          {order.drivers.map((driver) => (
-            <option key={driver.id} value={driver.id}>
-              {driver.name} · {driver.km === null ? 'location unknown' : `${driver.km} km away`} ·{' '}
-              {plural(driver.jobs, 'job')}
-            </option>
-          ))}
-        </select>
-      </label>
-      {order.leg && (
-        <label className="field">
-          Trip distance in km (optional)
-          <input
-            type="number"
-            min={0.1}
-            max={100}
-            step="0.1"
-            inputMode="decimal"
-            placeholder="Measured automatically"
-            value={km}
-            onChange={(e) => setKm(e.target.value)}
-          />
-        </label>
-      )}
-      <button
-        type="button"
-        className="button button--blue button--block"
-        // The same driver can be sent the trip again with a corrected distance.
-        disabled={busy || !order.leg || !chosen || (chosen === order.openJob?.driverId && !km)}
-        onClick={() => act('assign', { driverId: chosen, distanceKm: km }, 'Driver assigned')}
-      >
-        Assign and notify driver
-      </button>
-      {assignHint && <p className="hint">{assignHint}</p>}
-      {order.openJob && <TripPay job={order.openJob} />}
+          <div className="panel__actions">
+            {!done && (
+              <button
+                type="button"
+                className="button button--danger-outline"
+                disabled={busy}
+                onClick={() => setDialog('cancel')}
+              >
+                Cancel order
+              </button>
+            )}
+            <button
+              type="button"
+              className="button button--outline"
+              disabled={busy || !order.paid || left < 1}
+              title={order.paid ? undefined : 'No payment has been received'}
+              onClick={() => setDialog('refund')}
+            >
+              Record refund
+            </button>
+          </div>
 
-      <label className="field">
-        Update status
-        <select
-          value={order.stage}
-          disabled={done || busy}
-          onChange={(e) => {
-            const stage = Number(e.target.value)
-            // Delivered cannot be undone, so it is confirmed first.
-            if (stage === STAGES.length - 1) setDialog('delivered')
-            else act('status', { stage }, 'Status updated')
-          }}
-        >
-          {STAGES.map((label, stage) => (
-            <option key={label} value={stage}>
-              {order.cancelled && stage === order.stage ? 'Cancelled' : label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="proof">
-        <h3>Pickup &amp; delivery proof</h3>
-        <div>
-          {['pickup', 'delivery'].map((type) => (
-            <Proof
-              key={type}
-              label={`${type === 'pickup' ? 'Pickup' : 'Delivery'} photo`}
-              path={order.proof[type] ? `/orders/${code}/photos/${type}` : null}
-              onOpen={setPhoto}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="panel__actions">
-        <button
-          type="button"
-          className="button button--danger-outline"
-          disabled={done || busy}
-          onClick={() => setDialog('cancel')}
-        >
-          Cancel order
-        </button>
-        <button
-          type="button"
-          className="button button--outline"
-          disabled={busy || !order.paid || left < 1}
-          title={order.paid ? undefined : 'No payment has been received'}
-          onClick={() => setDialog('refund')}
-        >
-          Record refund
-        </button>
+        </aside>
       </div>
 
       {dialog === 'cancel' && (
@@ -295,7 +381,34 @@ export default function OrderPanel({ code, onChange }) {
       )}
       {dialog === 'invoice' && <InvoiceModal code={order.code} onClose={() => setDialog(null)} />}
       {photo && <FileViewer {...photo} onClose={() => setPhoto(null)} />}
-    </aside>
+    </Modal>
+  )
+}
+
+const TRIP_TONES = { done: 'green', assigned: 'blue', offered: 'amber', missed: 'red', declined: 'red' }
+
+function Section({ title, children }) {
+  return (
+    <section className="order-view__section">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** Label and value lines, leaving out those with no value. */
+function Facts({ rows }) {
+  return (
+    <dl className="facts">
+      {rows
+        .filter(([, value]) => value)
+        .map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}:</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
   )
 }
 

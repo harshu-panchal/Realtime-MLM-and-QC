@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** A dialog built on <dialog>, which handles focus trapping and Escape. */
-export default function Modal({ title, onClose, wide, children }) {
+export default function Modal({ title, onClose, wide, className = '', children }) {
   const ref = useRef(null)
 
   useEffect(() => {
@@ -10,10 +10,12 @@ export default function Modal({ title, onClose, wide, children }) {
 
   return (
     <dialog
+      // The page's smooth scrolling would otherwise take the mouse wheel.
+      data-lenis-prevent
       ref={ref}
-      className={wide ? 'modal modal--wide' : 'modal'}
+      className={`modal ${wide ? 'modal--wide' : ''} ${className}`}
       aria-label={title}
-      onClose={onClose}
+      onClose={(event) => event.target === ref.current && onClose()}
       onClick={(event) => event.target === ref.current && onClose()}
     >
       <div className="modal__body">

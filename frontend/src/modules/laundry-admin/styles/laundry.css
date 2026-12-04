@@ -2461,3 +2461,148 @@
 .laundry-admin .page {
   padding: 20px;
 }
+
+/* ---------- Orders list and order details ---------- */
+
+.laundry-admin .orders-list .table-card {
+  overflow-x: auto;
+}
+
+.laundry-admin .orders-list td {
+  white-space: nowrap;
+}
+
+.laundry-admin .order-modal {
+  width: min(1100px, calc(100vw - 32px));
+}
+
+.laundry-admin .order-view__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  color: var(--subtle);
+}
+
+.laundry-admin .order-view__summary strong {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+.laundry-admin .order-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.laundry-admin .order-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 4px solid var(--grey-bg);
+  padding-top: 8px;
+  color: var(--subtle);
+  font-size: var(--text-xs);
+}
+
+.laundry-admin .order-steps li.is-done {
+  border-color: var(--green);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.laundry-admin .order-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 18px;
+}
+
+.laundry-admin .order-view__main {
+  display: grid;
+  gap: 14px;
+}
+
+.laundry-admin .order-view__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.laundry-admin .order-view__section,
+.laundry-admin .handover {
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.laundry-admin .order-view__section h3 {
+  margin-bottom: 10px;
+}
+
+.laundry-admin .handover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+}
+
+.laundry-admin .handover__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.laundry-admin .handover__label {
+  color: var(--subtle);
+  font-size: var(--text-xs);
+}
+
+.laundry-admin .handover__otp {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 8px;
+}
+
+.laundry-admin .handover .proof__box {
+  width: 100%;
+  height: 200px;
+}
+
+.laundry-admin .handover .proof__box img {
+  object-fit: contain;
+}
+
+.laundry-admin .trips {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.laundry-admin .order-view__manage {
+  position: static;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 16px;
+}
+
+@media (max-width: 900px) {
+  .laundry-admin .order-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.laundry-admin .modal {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.laundry-admin .order-view__manage .panel__actions > :only-child {
+  grid-column: 1 / -1;
+}

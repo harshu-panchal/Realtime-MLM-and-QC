@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useDebounced, useResource } from '../hooks/hooks.js'
-import { formatRupees, METHODS, orderBadge } from '../utils/utils.js'
+import { dateTime, formatRupees, METHODS, orderBadge } from '../utils/utils.js'
 import OrderPanel from '../components/OrderPanel.jsx'
 import { Badge, Chips, LoadState, PageHeader, Stale, Table } from '../components/ui.jsx'
 
@@ -23,7 +23,7 @@ export default function Orders() {
 
   const params = new URLSearchParams({ filter, q, limit })
   const { data, error, reload } = useResource(`/orders?${params}`, { interval: 15_000 })
-  const selected = query.get('order') ?? data?.orders[0]?.code
+  const selected = query.get('order')
 
   const go = (next) => {
     const url = new URLSearchParams({ filter, ...next })
@@ -61,11 +61,11 @@ export default function Orders() {
       {!data ? (
         <LoadState error={error} onRetry={reload} />
       ) : (
-        <div className="split">
-          <div>
+        <>
+          <div className="orders-list">
             <Stale error={error} />
             <Table
-              columns={['Order', 'Customer', 'Zone', 'Amount', 'Payment', 'Status', 'Driver']}
+              columns={['Order', 'Date', 'Customer', 'Zone', 'Amount', 'Payment', 'Status', 'Driver', 'Details']}
               empty="No orders match."
             >
               {data.orders.map((order) => {
@@ -73,14 +73,10 @@ export default function Orders() {
                 return (
                   <tr
                     key={order.code}
-                    className={order.code === selected ? 'is-clickable is-selected' : 'is-clickable'}
-                    onClick={() => go({ order: order.code })}
+                    className={order.code === selected ? 'is-selected' : undefined}
                   >
-                    <td>
-                      <button type="button" className="link" aria-current={order.code === selected || undefined}>
-                        #{order.code}
-                      </button>
-                    </td>
+                    <td className="strong">#{order.code}</td>
+                    <td>{order.placedAt ? dateTime(order.placedAt) : '–'}</td>
                     <td>{order.customerName}</td>
                     <td>
                       {order.outsideZone ? <Badge tone="amber">Outside</Badge> : order.zone || '–'}
@@ -91,6 +87,16 @@ export default function Orders() {
                       <Badge tone={badge.tone}>{badge.label}</Badge>
                     </td>
                     <td>{order.driverName || 'Unassigned'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="button button--blue button--small"
+                        aria-label={`View order ${order.code}`}
+                        onClick={() => go({ order: order.code })}
+                      >
+                        View
+                      </button>
+                    </td>
                   </tr>
                 )
               })}
@@ -108,9 +114,9 @@ export default function Orders() {
               </div>
             )}
           </div>
-          {selected && <OrderPanel key={selected} code={selected} onChange={reload} />}
-        </div>
+        </>
       )}
+      {selected && <OrderPanel key={selected} code={selected} onChange={reload} onClose={() => go({})} />}
     </>
   )
 }
