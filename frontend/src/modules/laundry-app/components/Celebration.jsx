@@ -5,7 +5,9 @@ const BUBBLES = [
   [34, 62, 13], [58, 138, 7], [48, 190, 10], [206, 44, 9], [232, 96, 15],
   [214, 178, 8], [92, 28, 6], [170, 206, 12],
 ]
-const SPARKS = [[52, 36], [222, 140], [30, 132], [180, 26]]
+// Long enough for the animation to finish and the order number to be read.
+const AUTO_HOME_MS = 4000
+const SPARKS =[[52, 36], [222, 140], [30, 132], [180, 26]]
 
 /** A washer drum for a new booking, or a folded pile for a delivery. */
 function Art({ type }) {
@@ -73,6 +75,16 @@ export default function Celebration({ type, order, onHome, onView }) {
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal()
   }, [])
+
+  // A new booking moves on to Home by itself. Held in a ref so that a refresh of
+  // the order does not restart the wait.
+  const goHome = useRef(onHome)
+  goHome.current = onHome
+  useEffect(() => {
+    if (type !== 'booked') return undefined
+    const timer = setTimeout(() => goHome.current(), AUTO_HOME_MS)
+    return () => clearTimeout(timer)
+  }, [type])
 
   return (
     <dialog
