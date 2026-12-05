@@ -1,0 +1,77 @@
+import { useResource } from '../hooks/useResource.js'
+import { formatRupees, jobTitle, jobWindow, plural } from '../utils/utils.js'
+import Countdown from './Countdown.jsx'
+import Icon from './Icon.jsx'
+import PayBreakdown from './PayBreakdown.jsx'
+
+const PAID_BY = { online: 'Paid online', wallet: 'Paid by wallet' }
+
+/** A new request, docked to the bottom of the Jobs screen with everything about the booking. */
+export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) {
+  // The booked items only come with the job's own details.
+  const { data } = useResource(`/jobs/${offer.id}`)
+  const { customer, shop, payment } = offer
+
+  const rows = [
+    ['When', jobWindow(offer, today)],
+    ['Distance', offer.distanceKm != null && `${offer.distanceKm} km`],
+    ['Zone', offer.zoneName],
+    ['Customer', customer.name],
+    ['Address', customer.address.includes(customer.area) ? customer.address : `${customer.address}, ${customer.area}`],
+    ['Note', customer.note],
+    ['Shop', shop && `${shop.name}, ${shop.address}`],
+    ['Service', offer.service],
+    ['Load', `${plural(offer.bags, 'bag')}, ${plural(offer.pieces, 'piece')}${offer.weightKg ? `, ${offer.weightKg} kg` : ''}`],
+    ['Payment', payment.method === 'cod' ? `Cash on delivery ${formatRupees(payment.amount)}` : PAID_BY[payment.method]],
+  ].filter(([, value]) => value)
+
+  return (
+    <section className="offer" aria-live="polite">
+      <div className="offer__top">
+        <span className="offer__icon">
+          <Icon name="bell" />
+        </span>
+        <div>
+          <h2>New {offer.type} request</h2>
+          <p>{jobTitle(offer)}</p>
+          {offer.offerExpiresAt && <Countdown until={offer.offerExpiresAt} />}
+        </div>
+      </div>
+
+      <div className="offer__body">
+        <dl className="offer__details">
+          {rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {data?.items?.length > 0 && (
+          <>
+            <h3>Booked by customer</h3>
+            <dl className="offer__details">
+              {data.items.map((item, i) => (
+                <div key={i}>
+                  <dt>{item.name}</dt>
+                  <dd>× {item.qty}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+        <h3>Your earning</h3>
+        <PayBreakdown pay={offer.pay} />
+      </div>
+
+      <div className="offer__actions">
+        <button type="button" className="button button--outline" disabled={busy} onClick={onDecline}>
+          Decline
+        </button>
+        <button type="button" className="button button--blue" disabled={busy} onClick={onAccept}>
+          Accept · {formatRupees(offer.pay.net)}
+        </button>
+      </div>
+    </section>
+  )
+}

@@ -258,14 +258,53 @@
 }
 
 /* New request */
+/* Docked above the tab bar; the details scroll, the answer buttons stay put. */
 :where(.driver-app) .offer {
-  padding: 16px;
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  max-height: 72%;
+  /* Room for the tab bar's raised circle. */
+  padding: 16px 16px 28px;
   background: var(--blue-soft);
-  border: 1.5px solid var(--blue);
-  border-radius: 24px;
-  animation:
-    offer-in 480ms var(--spring),
-    offer-pulse 1.8s ease-out 480ms infinite;
+  border-top: 1.5px solid var(--blue);
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -8px 24px rgb(15 27 51 / 14%);
+  animation: sheet-up 280ms var(--ease);
+}
+
+:where(.driver-app) .offer__body {
+  min-height: 0;
+  margin-top: 12px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  background: #fff;
+  border-radius: 16px;
+  font-size: 13px;
+}
+
+:where(.driver-app) .offer__body h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+:where(.driver-app) .offer__details > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+:where(.driver-app) .offer__details dt {
+  color: var(--subtle);
+}
+
+:where(.driver-app) .offer__details dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-weight: 600;
 }
 
 :where(.driver-app) .offer__top {
@@ -306,23 +345,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 14px;
-}
-
-@keyframes offer-in {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.94);
-  }
-}
-
-@keyframes offer-pulse {
-  from {
-    box-shadow: 0 0 0 0 rgb(10 85 240 / 35%);
-  }
-
-  to {
-    box-shadow: 0 0 0 12px rgb(10 85 240 / 0%);
-  }
 }
 
 @keyframes ring {
@@ -1367,16 +1389,6 @@
 :where(.driver-app) .owed strong {
   font-size: 22px;
   font-weight: 700;
-}
-
-:where(.driver-app) .offer .offer__earn {
-  margin-top: 10px;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-:where(.driver-app) .offer__earn strong {
-  font-size: 16px;
 }
 
 /* ---------- Live location ---------- */

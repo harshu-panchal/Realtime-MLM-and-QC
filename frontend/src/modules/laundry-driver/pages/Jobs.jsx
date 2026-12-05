@@ -5,10 +5,10 @@ import { useResource } from '../hooks/useResource.js'
 import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
-import Countdown from '../components/Countdown.jsx'
 import LiveStatus from '../components/LiveStatus.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
+import OfferSheet from '../components/OfferSheet.jsx'
 import VanArt from '../components/VanArt.jsx'
 import { useToast } from '../components/Toast.jsx'
 
@@ -96,8 +96,15 @@ function Dashboard() {
       driver.online ? 'You are offline' : 'You are online',
     )
 
-  const answer = (action, message) =>
-    run(() => request(`/jobs/${offer.id}/${action}`, { method: 'POST' }), message)
+  const decline = () =>
+    run(() => request(`/jobs/${offer.id}/decline`, { method: 'POST' }), 'Request declined')
+
+  // Opens the order once it is the driver's; a failed accept stays here.
+  const accept = () =>
+    run(async () => {
+      await request(`/jobs/${offer.id}/accept`, { method: 'POST' })
+      navigate(`/jobs/${offer.id}`)
+    }, 'Added to your jobs')
 
   return (
     <main className="screen">
@@ -140,53 +147,6 @@ function Dashboard() {
             <p className="form-error" role="alert">
               Could not refresh. {error.message}
             </p>
-          )}
-
-          {offer && (
-            // Keyed by job, so each new request animates in.
-            <section key={offer.id} className="offer" aria-live="polite">
-              <div className="offer__top">
-                <span className="offer__icon">
-                  <Icon name="bell" />
-                </span>
-                <div>
-                  <h2>New {offer.type} request</h2>
-                  <p>
-                    {[
-                      offer.zoneName || offer.customer.area,
-                      offer.distanceKm != null && `${offer.distanceKm} km`,
-                      jobWindow(offer, today),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-              </div>
-              <p className="offer__earn">
-                You earn <strong>{formatRupees(offer.pay.net)}</strong>
-                {offer.pay.commission > 0 &&
-                  ` · fee ${formatRupees(offer.pay.gross)} less commission`}
-              </p>
-              {offer.offerExpiresAt && <Countdown until={offer.offerExpiresAt} />}
-              <div className="offer__actions">
-                <button
-                  type="button"
-                  className="button button--outline"
-                  disabled={busy}
-                  onClick={() => answer('decline', 'Request declined')}
-                >
-                  Decline
-                </button>
-                <button
-                  type="button"
-                  className="button button--blue"
-                  disabled={busy}
-                  onClick={() => answer('accept', 'Added to your jobs')}
-                >
-                  Accept
-                </button>
-              </div>
-            </section>
           )}
 
           <LiveStatus />
@@ -235,6 +195,18 @@ function Dashboard() {
           )}
         </div>
       </div>
+
+      {offer && (
+        // Keyed by job, so each new request animates in.
+        <OfferSheet
+          key={offer.id}
+          offer={offer}
+          today={today}
+          busy={busy}
+          onAccept={accept}
+          onDecline={decline}
+        />
+      )}
     </main>
   )
 }
