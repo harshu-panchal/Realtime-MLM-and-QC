@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { initials, momentOf, orderStatus } from '../utils/utils.js'
+import { momentOf, orderStatus } from '../utils/utils.js'
 import AddressForm from '../components/AddressForm.jsx'
 import Icon from '../components/Icon.jsx'
 import Policies from '../components/Policies.jsx'
+import ProfilePhoto from '../components/ProfilePhoto.jsx'
 import Sheet from '../components/Sheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
@@ -51,7 +52,7 @@ export default function Account() {
     <main className="screen">
       <div className="screen__scroll account">
         <header className="profile">
-          <span className="avatar avatar--large">{initials(customer.name)}</span>
+          <ProfilePhoto />
           <div>
             <h1>{customer.name}</h1>
             <p>+91 {customer.phone}</p>

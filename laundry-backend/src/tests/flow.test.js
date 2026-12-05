@@ -236,6 +236,17 @@ describe('A laundry order across all the apps', () => {
     await Order.updateOne({ code: people.code }, { pickupDay: day });
   });
 
+  it('saves and removes a profile photo', async () => {
+    const put = (photo) => call('/customer/me/photo', { token: people.customer, method: 'PUT', body: { photo } });
+    const photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    const saved = await put(photo);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.data.customer.photo, photo);
+    assert.equal((await put('https://example.com/a.jpg')).status, 400);
+    assert.equal((await put(`data:image/jpeg;base64,/9j/${'A'.repeat(90_000)}`)).status, 400);
+    assert.equal((await put('')).data.customer.photo, '');
+  });
+
   it('lets the admin add a pickup slot', async () => {
     const add = (body) => call('/admin/catalog/slots', { headers: admin(), body });
     const added = await add({ start: '11:30', end: '13:00', capacity: 3 });

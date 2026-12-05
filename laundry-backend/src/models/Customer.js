@@ -12,6 +12,7 @@ const customerSchema = new mongoose.Schema({
   defaultAddress: { type: mongoose.Schema.Types.ObjectId, default: null },
   name: { type: String, required: true, trim: true },
   phone: { type: String, required: true, unique: true },
+  photo: { type: String, default: '' }, // a small JPEG as a data URL
   referralCode: { type: String, required: true, unique: true },
   sponsor: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, index: true },
   status: { type: String, enum: ['active', 'blocked'], default: 'active' },

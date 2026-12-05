@@ -5,6 +5,8 @@ const { readPoint } = require('../../services/location');
 const { activeZones, placeIn } = require('../../services/zones');
 
 const MAX_ADDRESSES = 10;
+// The app shrinks the picture first; this also keeps it inside the body limit.
+const MAX_PHOTO_LENGTH = 80_000;
 // The one address that follows the customer's phone.
 const CURRENT_LABEL = 'Current location';
 
@@ -13,6 +15,7 @@ const router = express.Router();
 const view = (customer) => ({
   name: customer.name,
   phone: customer.phone,
+  photo: customer.photo || '',
   referralCode: customer.referralCode,
   addresses: customer.addresses.map(({ id, label, line, area, location }) => ({
     id,
@@ -50,6 +53,20 @@ router.patch('/', async (req, res) => {
   const name = text(req.body?.name);
   if (name.length < 2 || name.length > 40) throw new HttpError(400, 'Enter your name');
   req.customer.name = name;
+  await req.customer.save();
+  respond(req, res);
+});
+
+/** Sets the profile photo; an empty value removes it. */
+router.put('/photo', async (req, res) => {
+  const photo = req.body?.photo;
+  const valid =
+    photo === '' ||
+    (typeof photo === 'string' &&
+      photo.length <= MAX_PHOTO_LENGTH &&
+      /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo));
+  if (!valid) throw new HttpError(400, 'Choose a JPG, PNG or WEBP photo');
+  req.customer.photo = photo;
   await req.customer.save();
   respond(req, res);
 });
