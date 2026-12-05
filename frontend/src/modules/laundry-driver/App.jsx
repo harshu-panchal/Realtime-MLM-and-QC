@@ -5,6 +5,7 @@ import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
 import Jobs from './pages/Jobs.jsx'
 import JobDetail from './pages/JobDetail.jsx'
+import Navigate from './pages/Navigate.jsx'
 import History from './pages/History.jsx'
 import Profile from './pages/Profile.jsx'
 import Verification from './pages/Verification.jsx'
@@ -21,12 +22,13 @@ const PRIVATE_ROUTES = {
 }
 
 export default function App() {
-  const { pathname } = useRouter()
+  const { pathname, query } = useRouter()
   const { token } = useSession()
 
   const jobId = pathname.match(/^\/jobs\/([\w-]+)$/)?.[1]
+  const navId = pathname.match(/^\/jobs\/([\w-]+)\/navigate$/)?.[1]
   const stepId = pathname.match(/^\/verification\/([\w-]+)$/)?.[1]
-  const detail = jobId ? JobDetail : stepId ? VerificationStep : null
+  const detail = navId ? Navigate : jobId ? JobDetail : stepId ? VerificationStep : null
   const Page = detail ?? PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname]
 
   if (!Page) return <Redirect to={token ? '/jobs' : '/'} />
@@ -36,7 +38,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Page key={pathname} jobId={jobId} stepId={stepId} />
+      <Page key={pathname} jobId={navId ?? jobId} stepId={stepId} toShop={query.get('to') === 'shop'} />
       {TAB_PATHS.includes(pathname) && <TabBar />}
     </div>
   )

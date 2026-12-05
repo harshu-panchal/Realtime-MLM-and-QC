@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useRouter } from '../routes/router.jsx'
+import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useDriverLocation } from '../context/location.jsx'
 import LiveMap from '../components/LiveMap.jsx'
@@ -11,7 +11,6 @@ import {
   historyDetail,
   jobTitle,
   jobWindow,
-  mapsUrl,
   plural,
 } from '../utils/utils.js'
 import { toFormData } from '../api/api.js'
@@ -142,15 +141,10 @@ function ContactCard({ job, customerLive }) {
         </div>
       </div>
       <div className="contact__actions">
-        <a
-          className="button button--blue"
-          href={mapsUrl(customer, customerLive)}
-          target="_blank"
-          rel="noreferrer"
-        >
+        <Link className="button button--blue" to={`/jobs/${job.id}/navigate`}>
           <Icon name="navigate" size={18} />
           Navigate
-        </a>
+        </Link>
         <a className="button button--soft" href={`tel:${customer.phone}`}>
           <Icon name="phone" size={18} />
           Call customer
@@ -159,9 +153,9 @@ function ContactCard({ job, customerLive }) {
       {job.shop && (
         <p className="card__text">
           {job.type === 'pickup' ? 'Take the clothes to' : 'Collect the clothes from'}{' '}
-          <a href={mapsUrl({ address: job.shop.address, location: job.shop }, null)} target="_blank" rel="noreferrer">
+          <Link to={`/jobs/${job.id}/navigate?to=shop`}>
             {job.shop.name}, {job.shop.address}
-          </a>
+          </Link>
         </p>
       )}
     </section>

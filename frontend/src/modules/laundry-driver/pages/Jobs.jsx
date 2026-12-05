@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { formatRupees, jobWindow, longDate, mapsUrl, plural } from '../utils/utils.js'
+import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
 import Countdown from '../components/Countdown.jsx'
@@ -274,10 +274,10 @@ function JobCard({ job, today }) {
         <Icon name="chevron" size={18} strokeWidth={2.4} />
       </Link>
       <div className="job__quick">
-        <a href={mapsUrl(customer)} target="_blank" rel="noreferrer">
+        <Link to={`/jobs/${job.id}/navigate`}>
           <Icon name="navigate" size={16} />
           Navigate
-        </a>
+        </Link>
         <a href={`tel:${customer.phone}`}>
           <Icon name="phone" size={16} />
           Call
