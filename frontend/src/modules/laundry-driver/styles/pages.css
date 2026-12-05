@@ -1703,3 +1703,28 @@
   font-weight: 700;
   text-decoration: none;
 }
+
+.driver-app .booked {
+  flex-shrink: 0;
+  padding: 16px;
+}
+
+.driver-app .booked h2 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.driver-app .booked ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.driver-app .booked li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13.5px;
+}

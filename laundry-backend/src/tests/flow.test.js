@@ -271,6 +271,13 @@ describe('A laundry order across all the apps', () => {
     assert.ok((await pushed()).some((line) => line.startsWith('customer: Order #')));
   });
 
+  it('shows the driver what was booked', async () => {
+    const order = await Order.findOne({ code: people.code });
+    const job = await Job.findOne({ orderId: people.code, type: 'pickup' });
+    const detail = await ok(`/driver/jobs/${job.id}`, { token: people.driver });
+    assert.deepEqual(detail.items, order.items.map(({ name, qty }) => ({ name, qty })));
+  });
+
   it('is washed by the shop', async () => {
     await sellerStep('receive');
     await sellerStep('wash');

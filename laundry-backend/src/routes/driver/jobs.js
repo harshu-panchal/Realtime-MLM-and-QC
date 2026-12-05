@@ -67,16 +67,16 @@ router.get('/dashboard', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const job = await Job.findOne(ownJob(req));
   if (!job) throw new HttpError(404, 'Job not found');
+  const order = await Order.findOne({ code: job.orderId }).select('liveLocation items');
+  // What the customer booked, without prices.
+  const items = (order?.items ?? []).map(({ name, qty }) => ({ name, qty }));
   // The customer's live position, only while this driver is on the trip.
   let customerLive = null;
-  if (job.status === 'assigned') {
-    const order = await Order.findOne({ code: job.orderId }).select('liveLocation');
-    if (isFresh(order?.liveLocation)) {
-      const { lat, lng, at } = order.liveLocation;
-      customerLive = { lat, lng, at };
-    }
+  if (job.status === 'assigned' && isFresh(order?.liveLocation)) {
+    const { lat, lng, at } = order.liveLocation;
+    customerLive = { lat, lng, at };
   }
-  res.json({ job: job.toClient(), customerLive });
+  res.json({ job: job.toClient(), customerLive, items });
 });
 
 async function answerOffer(req, update) {

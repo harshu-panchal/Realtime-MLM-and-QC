@@ -57,7 +57,7 @@ export default function JobDetail({ jobId }) {
     <main className="screen">
       <Header title={jobTitle(job)} subtitle={subtitle} />
       {job.status === 'assigned' ? (
-        <JobForm job={job} customerLive={data.customerLive} />
+        <JobForm job={job} customerLive={data.customerLive} items={data.items} />
       ) : (
         <div className="screen__scroll">
           <div className="card">
@@ -162,7 +162,25 @@ function ContactCard({ job, customerLive }) {
   )
 }
 
-function JobForm({ job, customerLive }) {
+/** What the customer ordered, to check against what is handed over. */
+function BookedItems({ items }) {
+  if (!items?.length) return null
+  return (
+    <section className="card booked">
+      <h2>Booked by customer</h2>
+      <ul>
+        {items.map((item, i) => (
+          <li key={i}>
+            <span>{item.name}</span>
+            <strong>× {item.qty}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function JobForm({ job, customerLive, items }) {
   const isPickup = job.type === 'pickup'
   const isCod = !isPickup && job.payment.method === 'cod'
   const { navigate } = useRouter()
@@ -255,6 +273,7 @@ function JobForm({ job, customerLive }) {
         <div className="screen__scroll job-detail stagger">
           <TripMap job={job} customerLive={customerLive} />
           <ContactCard job={job} customerLive={customerLive} />
+          <BookedItems items={items} />
 
           {isPickup && (
             <section className="card counts">
