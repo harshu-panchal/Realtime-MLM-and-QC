@@ -190,4 +190,13 @@ orderSchema.pre('save', function recordStage() {
   }
 });
 
-module.exports = { Order: mongoose.model('Order', orderSchema), STAGES, STAGE };
+/** The shop's own steps, which happen inside a stage. Null if there is none to show. */
+function shopStatus(order) {
+  if (order.cancelled) return null;
+  if (order.stage === STAGE.PICKED_UP && order.shopReceivedAt) return 'Received by shop';
+  const leaving = order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY;
+  if (leaving && order.shopHandedAt && !order.shopDelivers) return 'Handed to delivery driver';
+  return null;
+}
+
+module.exports = { Order: mongoose.model('Order', orderSchema), STAGES, STAGE, shopStatus };

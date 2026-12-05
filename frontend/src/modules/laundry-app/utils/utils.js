@@ -76,7 +76,7 @@ export function priceCart(cart, services) {
 export function orderStatus(order) {
   if (order.status === 'cancelled') return { label: 'Cancelled', tone: 'red' }
   if (order.status === 'delivered') return { label: 'Delivered', tone: 'green' }
-  const label = order.stage === 3 ? 'Processing' : STAGES[order.stage]
+  const label = order.shopStatus ?? (order.stage === 3 ? 'Processing' : STAGES[order.stage])
   return { label, tone: order.stage === 3 ? 'amber' : 'blue' }
 }
 

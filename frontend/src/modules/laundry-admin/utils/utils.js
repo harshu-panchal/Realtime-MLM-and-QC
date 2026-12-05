@@ -71,9 +71,9 @@ export const todayKey = () =>
     day: '2-digit',
   }).format(new Date())
 
-export function orderBadge({ stage, cancelled }) {
+export function orderBadge({ stage, cancelled, shopStatus }) {
   if (cancelled) return { label: 'Cancelled', tone: 'red' }
-  const label = stage === 3 ? 'Processing' : STAGES[stage]
+  const label = shopStatus ?? (stage === 3 ? 'Processing' : STAGES[stage])
   const tone = stage === 0 ? 'amber' : stage === 6 ? 'green' : 'blue'
   return { label, tone }
 }

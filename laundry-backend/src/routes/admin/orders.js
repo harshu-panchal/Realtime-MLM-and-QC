@@ -1,6 +1,6 @@
 const path = require('node:path');
 const express = require('express');
-const { Order, STAGES, STAGE } = require('../../models/Order');
+const { Order, STAGES, STAGE, shopStatus } = require('../../models/Order');
 const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
 const orders = require('../../services/orders');
@@ -93,6 +93,7 @@ const summary = (order, covered) => ({
   total: order.total,
   method: order.payment.method,
   stage: order.stage,
+  shopStatus: shopStatus(order),
   cancelled: order.cancelled,
   driverName: shownDriver(order, covered),
   zone: order.zone?.name ?? '',

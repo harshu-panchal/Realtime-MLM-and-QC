@@ -1,5 +1,5 @@
 const express = require('express');
-const { Order, STAGE } = require('../../models/Order');
+const { Order, STAGE, shopStatus } = require('../../models/Order');
 const { Service, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Job } = require('../../models/Job');
 const { Driver } = require('../../models/Driver');
@@ -142,6 +142,10 @@ function view(order, slots) {
     status: order.cancelled ? 'cancelled' : delivered ? 'delivered' : 'active',
     stage: order.stage,
     times,
+    shopStatus: shopStatus(order),
+    shopReceivedAt: order.shopReceivedAt ?? null,
+    // Not shown when the shop took over the delivery itself.
+    shopHandedAt: order.shopDelivers ? null : (order.shopHandedAt ?? null),
     service: order.service,
     pieces: order.pieces,
     items: order.items.map(({ serviceId, name, category, unit, qty, amount, isOfferEligible }) => ({

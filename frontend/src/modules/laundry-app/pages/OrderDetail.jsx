@@ -154,6 +154,13 @@ function Order({ order, reload, onBack }) {
             {STAGES.map((stage, i) => {
               const done = i < order.stage || order.status === 'delivered'
               const current = !done && i === order.stage
+              // The shop's steps sit under the stage they happen in: 2 picked up, 4 ready.
+              const shopStep =
+                i === 2 && order.shopReceivedAt
+                  ? `Received by shop · ${momentOf(order.shopReceivedAt)}`
+                  : i === 4 && order.shopHandedAt && order.stage >= 4
+                    ? `Handed to delivery driver · ${momentOf(order.shopHandedAt)}`
+                    : null
               return (
                 <li
                   key={stage}
@@ -163,7 +170,10 @@ function Order({ order, reload, onBack }) {
                   <span className="timeline__dot">
                     {done && <Icon name="check" size={14} strokeWidth={3.2} />}
                   </span>
-                  <span>{stage}</span>
+                  <span>
+                    {stage}
+                    {shopStep && (done || current) && <small className="timeline__note">{shopStep}</small>}
+                  </span>
                   <time>{(done || current) && order.times[i] ? momentOf(order.times[i]) : ''}</time>
                 </li>
               )

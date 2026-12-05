@@ -278,6 +278,19 @@ describe('A laundry order across all the apps', () => {
     assert.deepEqual(detail.items, order.items.map(({ name, qty }) => ({ name, qty })));
   });
 
+  it('shows the shop receiving the clothes to the customer and admin', async () => {
+    const order = await Order.findOne({ code: people.code });
+    const before = order.shopReceivedAt;
+    order.shopReceivedAt = new Date();
+    await order.save();
+    const mine = await ok(`/customer/orders/${people.code}`, { token: people.customer });
+    const theirs = await ok(`/admin/orders/${people.code}`, { headers: admin() });
+    assert.equal(mine.order.shopStatus, 'Received by shop');
+    assert.equal(theirs.order.shopStatus, 'Received by shop');
+    order.shopReceivedAt = before;
+    await order.save();
+  });
+
   it('is washed by the shop', async () => {
     await sellerStep('receive');
     await sellerStep('wash');

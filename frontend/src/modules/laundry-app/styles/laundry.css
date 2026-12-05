@@ -2999,3 +2999,10 @@
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
+
+.laundry-app .timeline__note {
+  display: block;
+  color: var(--subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+}

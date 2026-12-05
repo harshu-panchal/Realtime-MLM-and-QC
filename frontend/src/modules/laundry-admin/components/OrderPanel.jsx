@@ -72,10 +72,17 @@ export default function OrderPanel({ code, onChange, onClose }) {
       <ol className="order-steps">
         {STAGES.map((label, stage) => {
           const at = stage <= order.stage ? order.stageTimes[stage] : null
+          // The shop's steps sit under the stage they happen in: 2 picked up, 4 ready.
+          const shopAt = stage === 2 ? order.shopReceivedAt : stage === 4 ? order.shopHandedAt : null
           return (
             <li key={label} className={stage <= order.stage ? 'is-done' : undefined}>
               <span>{label}</span>
               <small>{at ? dateTime(at) : '–'}</small>
+              {at && shopAt && (
+                <small>
+                  {stage === 2 ? 'Shop received' : 'Shop handed over'} {dateTime(shopAt)}
+                </small>
+              )}
             </li>
           )
         })}
