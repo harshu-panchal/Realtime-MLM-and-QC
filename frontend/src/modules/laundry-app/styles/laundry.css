@@ -1239,12 +1239,35 @@
 
 .laundry-app .cart-bar:not(:disabled) {
   justify-content: space-between;
-  padding: 0 20px;
+  min-height: 62px;
+  padding: 0 10px 0 20px;
+  background: var(--hero);
+  border-radius: 999px;
+  font-size: 17px;
   text-align: left;
+  box-shadow: 0 10px 22px rgb(10 85 240 / 30%);
+}
+
+.laundry-app .cart-bar:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.laundry-app .cart-bar__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: #fff;
+  border-radius: 999px;
+  color: var(--blue);
+  font-size: 13.5px;
+  font-weight: 700;
 }
 
 .laundry-app .cart-bar small {
   display: block;
+  opacity: 0.85;
   font-size: 12px;
   font-weight: 600;
 }
@@ -2756,16 +2779,83 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 10px;
-  color: var(--subtle);
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px 12px;
+  background: var(--blue-soft);
+  border-radius: var(--radius);
   font-size: 13px;
+  font-weight: 600;
+  animation: laundry-rise-in 220ms ease;
+}
+
+.laundry-app .basket-strip.is-ready {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.laundry-app .basket-strip__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.laundry-app .basket-strip__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: var(--blue);
+  border-radius: 50%;
+  color: #fff;
+}
+
+.laundry-app .basket-strip.is-ready .basket-strip__icon {
+  background: var(--green);
+}
+
+.laundry-app .basket-strip__view {
+  min-height: 32px;
+  padding: 0 12px;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  color: var(--blue);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgb(15 27 51 / 8%);
 }
 
 .laundry-app .basket-strip progress {
   width: 100%;
-  height: 5px;
-  accent-color: var(--blue);
+  height: 6px;
+  overflow: hidden;
+  appearance: none;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+}
+
+.laundry-app .basket-strip progress::-webkit-progress-bar {
+  background: #fff;
+}
+
+.laundry-app .basket-strip progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 999px;
+  transition: width 300ms ease;
+}
+
+.laundry-app .basket-strip progress::-moz-progress-bar {
+  background: var(--blue);
+}
+
+.laundry-app .basket-strip.is-ready progress::-webkit-progress-value {
+  background: var(--green);
+}
+
+.laundry-app .basket-strip.is-ready progress::-moz-progress-bar {
+  background: var(--green);
 }
 
 .laundry-app .basket-list li,

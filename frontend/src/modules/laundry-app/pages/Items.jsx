@@ -174,11 +174,14 @@ export default function Items() {
 
       <footer className="screen__footer">
         {count > 0 && (
-          <div className="basket-strip">
-            <span role="status">
+          <div className={short > 0 ? 'basket-strip' : 'basket-strip is-ready'}>
+            <span className="basket-strip__status" role="status">
+              <span className="basket-strip__icon">
+                <Icon name={short > 0 ? 'washer' : 'check'} size={15} strokeWidth={2.6} />
+              </span>
               {short > 0 ? `Minimum order ${formatRupees(area.minOrder)}` : 'Ready to schedule'}
             </span>
-            <button type="button" className="text-button" onClick={() => setBasketOpen(true)}>
+            <button type="button" className="basket-strip__view" onClick={() => setBasketOpen(true)}>
               View basket ({count})
             </button>
             {area.minOrder > 0 && (
@@ -208,7 +211,9 @@ export default function Items() {
                 </small>
                 {formatRupees(subtotal)}
               </span>
-              <span>Schedule pickup ›</span>
+              <span className="cart-bar__go">
+                Schedule pickup <span aria-hidden="true">→</span>
+              </span>
             </>
           )}
         </button>
