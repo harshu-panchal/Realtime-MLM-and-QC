@@ -236,6 +236,19 @@ describe('A laundry order across all the apps', () => {
     await Order.updateOne({ code: people.code }, { pickupDay: day });
   });
 
+  it('lets the admin add a pickup slot', async () => {
+    const add = (body) => call('/admin/catalog/slots', { headers: admin(), body });
+    const added = await add({ start: '11:30', end: '13:00', capacity: 3 });
+    assert.equal(added.status, 201);
+    const { slots } = added.data;
+    const at = slots.findIndex((s) => s.id === '11:30-13:00');
+    assert.deepEqual(slots[at], { id: '11:30-13:00', label: '11:30 AM – 1 PM', open: true, capacity: 3 });
+    assert.equal(slots[at - 1].id, '10-12', 'kept in time order');
+    assert.equal((await add({ start: '11:30', end: '13:00' })).status, 409);
+    assert.equal((await add({ start: '13:00', end: '11:00' })).status, 400);
+    assert.equal((await add({ start: '', end: '11:00' })).status, 400);
+  });
+
   it('is picked up by a driver', async () => {
     const job = await acceptTrip('pickup');
     const { pickupOtp } = await orderNow();

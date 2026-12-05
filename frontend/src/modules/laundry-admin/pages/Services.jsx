@@ -109,6 +109,9 @@ export default function Services() {
                 </span>
               ))}
             </div>
+            <button type="button" className="button button--outline" onClick={() => setDialog('slot')}>
+              + Add slot
+            </button>
           </section>
         </div>
 
@@ -167,6 +170,22 @@ export default function Services() {
             { name: 'price', label: 'Price (₹)', type: 'number', min: 1 },
           ]}
           onSubmit={(values) => change('/services', values, 'Service added', 'POST')}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'slot' && (
+        <FormModal
+          title="Add slot"
+          submitLabel="Add slot"
+          busy={busy}
+          fields={[
+            { name: 'start', label: 'Start time', type: 'time' },
+            { name: 'end', label: 'End time', type: 'time' },
+            { name: 'capacity', label: 'Most pickups per day (0 means no limit)', type: 'number', min: 0, max: 1000, value: 0 },
+          ]}
+          onSubmit={(values) =>
+            change('/slots', { ...values, capacity: Number(values.capacity) }, 'Slot added', 'POST')
+          }
           onClose={() => setDialog(null)}
         />
       )}

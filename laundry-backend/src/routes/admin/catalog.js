@@ -83,13 +83,51 @@ router.patch('/services/:id', async (req, res) => {
   await respond(res);
 });
 
+const capacity = (value) => parseWholeNumber(value, { label: 'Orders per day', min: 0, max: 1000 });
+
+/** "14:30" as { hour: "2:30", period: "PM" }. */
+function clock(time) {
+  const [hour, minute] = time.split(':').map(Number);
+  return {
+    hour: `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''}`,
+    period: hour < 12 ? 'AM' : 'PM',
+  };
+}
+
+/** "2 – 4 PM", or "10 AM – 12 PM" when the slot crosses noon. */
+function slotLabel(start, end) {
+  const from = clock(start);
+  const to = clock(end);
+  const first = from.period === to.period ? from.hour : `${from.hour} ${from.period}`;
+  return `${first} – ${to.hour} ${to.period}`;
+}
+
+router.post('/slots', async (req, res) => {
+  const start = text(req.body?.start);
+  const end = text(req.body?.end);
+  const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (!isTime(start) || !isTime(end)) throw new HttpError(400, 'Choose a start and end time');
+  if (end <= start) throw new HttpError(400, 'The end time must be after the start time');
+  const limit = capacity(req.body?.capacity || 0);
+
+  const settings = await getSettings();
+  if (settings.slots.some((s) => s.start === start && s.end === end)) {
+    throw new HttpError(409, 'This slot already exists');
+  }
+  const created = { id: `${start}-${end}`, label: slotLabel(start, end), start, end, open: true, capacity: limit };
+  // Customers see the slots in this order.
+  settings.slots = [...settings.slots, created].sort((a, b) => a.start.localeCompare(b.start));
+  await settings.save();
+  await respond(res, 201);
+});
+
 router.patch('/slots/:id', async (req, res) => {
   const settings = await getSettings();
   const slot = settings.slots.find((s) => s.id === req.params.id);
   if (!slot) throw new HttpError(404, 'Slot not found');
   if (req.body?.open !== undefined) slot.open = boolean(req.body.open);
   if (req.body?.capacity !== undefined) {
-    slot.capacity = parseWholeNumber(req.body.capacity, { label: 'Orders per day', min: 0, max: 1000 });
+    slot.capacity = capacity(req.body.capacity);
   }
   await settings.save();
   await respond(res);
