@@ -284,7 +284,8 @@ export async function issueSellerVerificationOtp({
   const normalizedChannel = String(channel || "").trim().toLowerCase();
   const target = normalizeTarget(normalizedChannel, rawValue);
 
-  await ensureTargetAvailable(normalizedChannel, target);
+  // Same email and same mobile number may register more than one shop
+  // (Quick Commerce or E-Commerce), so signup OTP is not blocked for existing sellers.
 
   const sendAllowed = await incrementWindowCounter(
     `seller:otp:send:${normalizedChannel}:${target}`,

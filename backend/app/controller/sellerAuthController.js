@@ -196,11 +196,10 @@ export const signupSeller = async (req, res) => {
             );
         }
 
-        // Same email may register another shop; the mobile number must be new.
-        let seller = await Seller.findOne({ phone });
-
-        if (seller) {
-            return handleResponse(res, 400, "A seller with this mobile number already exists");
+        // Same email and same mobile number may register more than one shop,
+        // but not with the same password as an existing shop.
+        if (await isSellerPasswordTaken({ email: cleanEmail, phone: cleanPhone, password })) {
+            return handleResponse(res, 400, SAME_PASSWORD_MESSAGE);
         }
 
         const setting = await Setting.findOne().lean();
@@ -311,7 +310,7 @@ export const signupSeller = async (req, res) => {
             }
         }
 
-        seller = await Seller.create(sellerData);
+        const seller = await Seller.create(sellerData);
 
         if (fcmTokenInput) {
             try {
@@ -437,7 +436,7 @@ export const verifySellerSignupOtp = async (req, res) => {
 ================================ */
 export const loginSeller = async (req, res) => {
     try {
-        const { email, phone, emailOrPhone, password } = req.body;
+        const { email, phone, emailOrPhone, password, sellerId } = req.body;
         const identifier = emailOrPhone || email || phone;
 
         if (!identifier || !password) {
@@ -450,16 +449,28 @@ export const loginSeller = async (req, res) => {
             : { phone: identifier.replace(/\D/g, "") };
 
         let seller;
-        if (query.email) {
-            // One email can own more than one shop: open the shop whose password matches.
-            const candidates = await Seller.find(query).select("+password");
+        {
+            // One email / mobile number can own more than one shop: open the shop whose
+            // password matches; if several match, the seller picks the shop (sellerId).
+            let candidates = await Seller.find(query).select("+password");
+            if (sellerId) {
+                candidates = candidates.filter((c) => String(c._id) === String(sellerId));
+            }
             if (candidates.length > 1) {
                 const matched = [];
                 for (const c of candidates) {
                     if (await c.comparePassword(password)) matched.push(c);
                 }
                 if (matched.length > 1) {
-                    return handleResponse(res, 409, "This email has more than one shop. Please login with your shop's mobile number.");
+                    return handleResponse(res, 409, "You have more than one shop. Please choose a shop.", {
+                        multipleShops: true,
+                        shops: matched.map((c) => ({
+                            _id: c._id,
+                            shopName: c.shopName,
+                            businessType: c.businessType || "",
+                            address: c.address || "",
+                        })),
+                    });
                 }
                 if (matched.length === 0) {
                     return handleResponse(res, 401, "Invalid credentials");
@@ -468,8 +479,6 @@ export const loginSeller = async (req, res) => {
             } else {
                 seller = candidates[0] || null;
             }
-        } else {
-            seller = await Seller.findOne(query).select("+password");
         }
 
         if (!seller) {
@@ -617,7 +626,20 @@ export const verifySellerResetOtp = async (req, res) => {
         const ipAddress = req.ip || req.connection.remoteAddress;
         const result = await verifySellerResetOtpCode({ channel, rawValue, otp, ipAddress });
 
-        return handleResponse(res, 200, "OTP verified successfully", result);
+        // Same email / mobile can own more than one shop: after OTP, list them so the
+        // seller resets the password of one shop only.
+        const shopQuery = channel === "email" ? { email: String(rawValue).toLowerCase().trim() } : { phone: rawValue };
+        const shops = await Seller.find(shopQuery).select("shopName businessType address").lean();
+
+        return handleResponse(res, 200, "OTP verified successfully", {
+            ...result,
+            shops: shops.map((s) => ({
+                _id: s._id,
+                shopName: s.shopName,
+                businessType: s.businessType || "",
+                address: s.address || "",
+            })),
+        });
     } catch (error) {
         return handleResponse(res, error.statusCode || 500, error.message);
     }
@@ -625,7 +647,7 @@ export const verifySellerResetOtp = async (req, res) => {
 
 export const resetSellerPassword = async (req, res) => {
     try {
-        const { channel, rawValue, token, newPassword } = req.body;
+        const { channel, rawValue, token, newPassword, sellerId } = req.body;
 
         if (!newPassword || newPassword.length < 8) {
             return handleResponse(res, 400, "Password must be at least 8 characters long");
@@ -636,18 +658,36 @@ export const resetSellerPassword = async (req, res) => {
 
         // Find the seller
         const query = channel === "email" ? { email: rawValue.toLowerCase() } : { phone: rawValue };
-        // Email can be shared by more than one shop: reset all of them (they share the email owner).
+        // Email / mobile can be shared by more than one shop: reset only the chosen shop.
         const sellers = await Seller.find(query);
 
         if (!sellers.length) {
             return handleResponse(res, 404, "Seller not found");
         }
 
-        // Update password (pre-save hook will hash it)
-        for (const seller of sellers) {
-            seller.password = newPassword;
-            await seller.save();
+        let seller = sellers[0];
+        if (sellers.length > 1) {
+            seller = sellerId ? sellers.find((s) => String(s._id) === String(sellerId)) : null;
+            if (!seller) {
+                return handleResponse(res, 400, "Please choose the shop whose password you want to reset.");
+            }
         }
+
+        // One password = one shop: the new password must not be used by another shop
+        // with the same email or mobile number.
+        const otherShops = await Seller.find({
+            _id: { $ne: seller._id },
+            $or: [{ email: seller.email }, { phone: seller.phone }],
+        }).select("+password");
+        for (const other of otherShops) {
+            if (other.password && (await other.comparePassword(String(newPassword)))) {
+                return handleResponse(res, 400, "This password is already used by your other shop. Please use a different password.");
+            }
+        }
+
+        // Update password (pre-save hook will hash it)
+        seller.password = newPassword;
+        await seller.save();
 
         return handleResponse(res, 200, "Password reset successfully");
     } catch (error) {
@@ -658,9 +698,30 @@ export const resetSellerPassword = async (req, res) => {
 /* ===============================
    SELLER CHECK EXISTS
 ================================ */
+// Same email / mobile may own more than one shop, but every shop needs its own password
+// (so login always opens the right shop). True if an existing shop with this email or
+// mobile number already uses this password.
+async function isSellerPasswordTaken({ email, phone, password }) {
+    if (!password) return false;
+    const or = [];
+    const cleanEmail = email ? String(email).toLowerCase().trim() : "";
+    const cleanPhone = phone ? String(phone).replace(/\D/g, "").slice(-10) : "";
+    if (cleanEmail) or.push({ email: cleanEmail });
+    if (cleanPhone) or.push({ phone: cleanPhone });
+    if (!or.length) return false;
+    const shops = await Seller.find({ $or: or }).select("+password");
+    for (const shop of shops) {
+        if (shop.password && (await shop.comparePassword(String(password)))) return true;
+    }
+    return false;
+}
+
+const SAME_PASSWORD_MESSAGE =
+    "You already have a shop with this email/mobile and this password. Please use a different password for the new shop.";
+
 export const checkSellerExists = async (req, res) => {
     try {
-        const { email, phone } = req.body;
+        const { email, phone, password } = req.body;
         const query = [];
         if (email) query.push({ email: email.toLowerCase() });
         if (phone) query.push({ phone: phone.replace(/\D/g, "") });
@@ -669,10 +730,8 @@ export const checkSellerExists = async (req, res) => {
             return handleResponse(res, 400, "Email or phone is required");
         }
 
-        // Email can be shared by more than one shop: a seller "exists" only by mobile number.
-        const seller = phone
-            ? await Seller.findOne({ phone: phone.replace(/\D/g, "") }).select("_id").lean()
-            : null;
+        // Email and mobile number can be shared by more than one shop, so signup is never blocked here.
+        const seller = null;
 
         const userQuery = [];
         if (email) userQuery.push({ email: email.toLowerCase() });
@@ -682,9 +741,28 @@ export const checkSellerExists = async (req, res) => {
         }
         const user = await User.findOne({ $or: userQuery }).select("_id").lean();
 
+        // Password check only for the verified owner of this email + mobile (OTP tokens),
+        // so this endpoint cannot be used to guess someone's password.
+        let passwordTaken = false;
+        if (password && email && phone) {
+            let ownerVerified = false;
+            try {
+                verifySellerVerificationToken({ channel: "email", rawValue: email, token: req.body.emailVerificationToken });
+                verifySellerVerificationToken({ channel: "phone", rawValue: phone, token: req.body.phoneVerificationToken });
+                ownerVerified = true;
+            } catch {
+                ownerVerified = false;
+            }
+            if (ownerVerified) {
+                passwordTaken = await isSellerPasswordTaken({ email, phone, password });
+            }
+        }
+
         return handleResponse(res, 200, "Check completed", {
             exists: !!seller,
             userExists: !!user,
+            passwordTaken,
+            ...(passwordTaken ? { passwordMessage: SAME_PASSWORD_MESSAGE } : {}),
         });
     } catch (error) {
         return handleResponse(res, 500, error.message);
@@ -701,11 +779,7 @@ export const createSellerOnboardingOrder = async (req, res) => {
             return handleResponse(res, 400, "Email or phone is required");
         }
 
-        // Same email may register another shop; only the mobile number must be new.
-        const existingSeller = phone ? await Seller.findOne({ phone }) : null;
-        if (existingSeller) {
-            return handleResponse(res, 400, "A seller with this mobile number is already registered. Please login instead.");
-        }
+        // Same email and same mobile number may register more than one shop.
 
         const setting = await Setting.findOne().lean();
         const feeAmount = Number(setting?.vendorRegistrationFee ?? 1000);

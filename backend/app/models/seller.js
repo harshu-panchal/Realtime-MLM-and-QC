@@ -21,7 +21,7 @@ const sellerSchema = new mongoose.Schema(
     phone: {
       type: String,
       required: true,
-      unique: true,
+      // Not unique: one mobile number can register more than one shop.
     },
 
     password: {
