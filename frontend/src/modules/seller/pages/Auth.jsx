@@ -98,6 +98,8 @@ const Auth = () => {
     return saved !== null ? JSON.parse(saved) : true;
   });
   const [isLoading, setIsLoading] = useState(false);
+  // Same email / mobile with more than one shop: seller picks which shop to open.
+  const [shopChoices, setShopChoices] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState(() => {
     const saved = sessionStorage.getItem("seller_formData");
@@ -219,6 +221,8 @@ const Auth = () => {
     isSending: false,
     isVerifying: false,
     isResetting: false,
+    shops: [],
+    sellerId: "",
   });
 
   const handlePayOnboardingFee = async () => {
@@ -559,7 +563,13 @@ const Auth = () => {
         otp: resetData.otp
       };
       const response = await sellerApi.verifyResetOtp(payload);
-      setResetData(prev => ({ ...prev, token: response.data?.result?.verificationToken || response.data?.result?.token || response.data?.verificationToken }));
+      const resetShops = Array.isArray(response.data?.result?.shops) ? response.data.result.shops : [];
+      setResetData(prev => ({
+        ...prev,
+        token: response.data?.result?.verificationToken || response.data?.result?.token || response.data?.verificationToken,
+        shops: resetShops,
+        sellerId: resetShops.length === 1 ? String(resetShops[0]._id) : "",
+      }));
       toast.success("OTP verified successfully");
       setForgotPasswordStep(3);
     } catch (error) {
@@ -575,17 +585,22 @@ const Auth = () => {
       toast.error("Passwords do not match");
       return;
     }
+    if ((resetData.shops || []).length > 1 && !resetData.sellerId) {
+      toast.error("Please choose the shop whose password you want to reset.");
+      return;
+    }
     setResetData(prev => ({ ...prev, isResetting: true }));
     try {
       await sellerApi.resetPassword({
         channel: resetData.channel,
         rawValue: resetData.rawValue,
         token: resetData.token,
-        newPassword: resetData.newPassword
+        newPassword: resetData.newPassword,
+        ...(resetData.sellerId ? { sellerId: resetData.sellerId } : {}),
       });
       toast.success("Password reset successfully. Please login.");
       setForgotPasswordStep(0);
-      setResetData({ channel: "email", rawValue: "", otp: "", newPassword: "", confirmPassword: "", token: "", isSending: false, isVerifying: false, isResetting: false });
+      setResetData({ channel: "email", rawValue: "", otp: "", newPassword: "", confirmPassword: "", token: "", isSending: false, isVerifying: false, isResetting: false, shops: [], sellerId: "" });
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to reset password");
     } finally {
@@ -639,6 +654,33 @@ const Auth = () => {
           "Password must be at least 6 characters.",
         );
         return;
+      }
+
+      // Same email / mobile can have more than one shop, but each shop needs its own password.
+      if (!isLogin && signupStep === 1) {
+        setIsLoading(true);
+        let passwordCheck = null;
+        try {
+          const res = await sellerApi.checkExists({
+            email: formData.email,
+            phone: formData.phone,
+            password: formData.password,
+            emailVerificationToken: verifications.email.token,
+            phoneVerificationToken: verifications.phone.token,
+          });
+          passwordCheck = res.data?.result || null;
+        } catch (err) {
+          passwordCheck = null; // final signup also checks this
+        } finally {
+          setIsLoading(false);
+        }
+        if (passwordCheck?.passwordTaken) {
+          toast.error(
+            passwordCheck.passwordMessage ||
+              "Please use a different password for the new shop.",
+          );
+          return;
+        }
       }
 
       if (!isLogin && signupStep === 2) {
@@ -721,20 +763,7 @@ const Auth = () => {
         })();
 
       if (isLogin) {
-        const { token, seller } = response.data.result;
-        login({
-          ...seller,
-          token,
-          role: "seller",
-        });
-        if (seller?.walletSuspended) {
-          // Wallet ran out (commission) → go straight to recharge.
-          toast.warning("Your wallet balance is exhausted. Please recharge to activate your shop.");
-          navigate("/seller/withdrawals", { replace: true });
-        } else {
-          toast.success("Welcome back, Partner!");
-          navigate("/seller", { replace: true });
-        }
+        finishSellerLogin(response);
       } else {
         setIsLogin(true);
         setSignupStep(1);
@@ -763,21 +792,64 @@ const Auth = () => {
         });
       }
     } catch (error) {
-      if (isLogin && error.response?.status === 403) {
-        const applicationStatus =
-          error.response?.data?.result?.applicationStatus || "pending";
-        const rejectionReason =
-          error.response?.data?.result?.rejectionReason || "";
-        navigate("/seller/pending-approval", {
-          replace: true,
-          state: {
-            approvalRequired: true,
-            applicationStatus,
-            rejectionReason,
-          },
-        });
+      if (isLogin && error.response?.status === 409 && error.response?.data?.result?.multipleShops) {
+        setShopChoices(error.response.data.result.shops || []);
+        return;
       }
-      toast.error(error.response?.data?.message || "Authentication failed");
+      handleSellerLoginError(error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  function finishSellerLogin(response) {
+    const { token, seller } = response.data.result;
+    login({
+      ...seller,
+      token,
+      role: "seller",
+    });
+    if (seller?.walletSuspended) {
+      // Wallet ran out (commission) → go straight to recharge.
+      toast.warning("Your wallet balance is exhausted. Please recharge to activate your shop.");
+      navigate("/seller/withdrawals", { replace: true });
+    } else {
+      toast.success("Welcome back, Partner!");
+      navigate("/seller", { replace: true });
+    }
+  }
+
+  function handleSellerLoginError(error) {
+    if (isLogin && error.response?.status === 403) {
+      const applicationStatus =
+        error.response?.data?.result?.applicationStatus || "pending";
+      const rejectionReason =
+        error.response?.data?.result?.rejectionReason || "";
+      navigate("/seller/pending-approval", {
+        replace: true,
+        state: {
+          approvalRequired: true,
+          applicationStatus,
+          rejectionReason,
+        },
+      });
+    }
+    toast.error(error.response?.data?.message || "Authentication failed");
+  }
+
+  const handlePickShop = async (shopId) => {
+    setIsLoading(true);
+    try {
+      const response = await sellerApi.login({
+        emailOrPhone: formData.email,
+        password: formData.password,
+        sellerId: shopId,
+      });
+      setShopChoices([]);
+      finishSellerLogin(response);
+    } catch (error) {
+      setShopChoices([]);
+      handleSellerLoginError(error);
     } finally {
       setIsLoading(false);
     }
@@ -918,6 +990,32 @@ const Auth = () => {
                   )}
                   {forgotPasswordStep === 3 && (
                     <form onSubmit={handleResetPassword} className="space-y-4">
+                      {(resetData.shops || []).length > 1 && (
+                        <div className="space-y-2">
+                          <p className="text-xs font-bold text-slate-600">You have more than one shop. Choose the shop whose password you want to reset:</p>
+                          {resetData.shops.map((shop) => {
+                            const selected = String(resetData.sellerId) === String(shop._id);
+                            return (
+                              <button
+                                key={shop._id}
+                                type="button"
+                                onClick={() => setResetData({ ...resetData, sellerId: String(shop._id) })}
+                                className={`w-full text-left rounded-xl border-2 px-4 py-3 transition-all ${selected ? "border-slate-900 bg-slate-50" : "border-slate-100 hover:border-slate-300"}`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-sm text-slate-900 truncate">{shop.shopName}</span>
+                                  {shop.businessType && (
+                                    <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide rounded-full bg-slate-100 text-slate-700 px-2 py-0.5">
+                                      {shop.businessType === "ecommerce" ? "E-Commerce" : "Quick Commerce"}
+                                    </span>
+                                  )}
+                                </div>
+                                {shop.address && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{shop.address}</p>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                       <div className="relative group">
                         <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
                           <Lock size={18} />
@@ -1676,6 +1774,47 @@ const Auth = () => {
               : "Select Shop Location"
           }
         />
+      )}
+
+      {shopChoices.length > 0 && (
+        <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[85dvh] flex flex-col pb-[env(safe-area-inset-bottom)]">
+            <div className="px-5 pt-5 pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-black text-slate-900">Choose your shop</h3>
+              <p className="text-xs text-slate-500 mt-1">You have more than one shop with these details. Select the shop you want to open.</p>
+            </div>
+            <div className="overflow-y-auto p-3 space-y-2">
+              {shopChoices.map((shop) => (
+                <button
+                  key={shop._id}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handlePickShop(shop._id)}
+                  className="w-full text-left rounded-2xl border border-slate-200 px-4 py-3 hover:border-slate-900 hover:bg-slate-50 active:scale-[0.99] transition-all disabled:opacity-60"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 truncate">{shop.shopName}</span>
+                    {shop.businessType && (
+                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide rounded-full bg-slate-100 text-slate-700 px-2 py-0.5">
+                        {shop.businessType === "ecommerce" ? "E-Commerce" : "Quick Commerce"}
+                      </span>
+                    )}
+                  </div>
+                  {shop.address && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{shop.address}</p>}
+                </button>
+              ))}
+            </div>
+            <div className="p-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShopChoices([])}
+                className="w-full rounded-2xl py-3 font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
