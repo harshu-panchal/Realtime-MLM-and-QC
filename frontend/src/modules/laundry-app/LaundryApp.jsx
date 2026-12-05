@@ -4,6 +4,7 @@ import { StoreProvider, useStore } from './context/store.jsx'
 import { ToastProvider } from './components/Toast.jsx'
 import TabBar, { TABS } from './components/TabBar.jsx'
 import LoadState from './components/LoadState.jsx'
+import DeliveredNotice from './components/DeliveredNotice.jsx'
 import Shops from './pages/Shops.jsx'
 import Home from './pages/Home.jsx'
 import Items from './pages/Items.jsx'
@@ -65,8 +66,12 @@ function Screens() {
     )
   }
 
+  // Not while the customer is in the middle of booking.
+  const booking = ['/items', '/schedule', '/review'].includes(pathname)
+
   return (
     <div className="app">
+      {!booking && <DeliveredNotice />}
       <Page key={pathname} orderId={orderId} />
       {TABS.some((tab) => tab.path === pathname) && <TabBar />}
     </div>

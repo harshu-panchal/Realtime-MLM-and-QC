@@ -6,6 +6,7 @@ import { useResource } from '../hooks/useResource.js'
 import { PAYMENT_METHODS, STAGES } from '../data/data.js'
 import { formatRupees, initials, longDate, momentOf } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
+import Celebration from '../components/Celebration.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
@@ -49,10 +50,23 @@ export default function OrderDetail({ orderId }) {
       </main>
     )
   }
-  return <Order order={data.order} reload={reload} onBack={goToOrders} isNew={Boolean(goToOrders)} />
+  return (
+    <>
+      <Order order={data.order} reload={reload} onBack={goToOrders} />
+      {query.get('new') === '1' && data.order.status === 'active' && (
+        <Celebration
+          type="booked"
+          order={data.order}
+          onHome={() => navigate('/home', { replace: true })}
+          // Still marked new, so "back" keeps leaving the booking flow.
+          onView={() => navigate(`/orders/${orderId}?new=seen`, { replace: true })}
+        />
+      )}
+    </>
+  )
 }
 
-function Order({ order, reload, onBack, isNew }) {
+function Order({ order, reload, onBack }) {
   const { navigate } = useRouter()
   const { request } = useStore()
   const bookAgain = useBookAgain()
@@ -87,16 +101,6 @@ function Order({ order, reload, onBack, isNew }) {
       />
 
       <div className="screen__scroll">
-        {isNew && isActive && (
-          <section className="placed" role="status">
-            <span className="placed__tick">
-              <Icon name="check" size={26} strokeWidth={3} />
-            </span>
-            <h2>Order placed!</h2>
-            <p>Your pickup is booked. You can follow every step here.</p>
-          </section>
-        )}
-
         {isActive && nextStep(order) && (
           <p className="next-step">
             <strong>What happens next</strong>

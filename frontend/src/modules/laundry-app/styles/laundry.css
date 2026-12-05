@@ -2826,27 +2826,6 @@
   text-align: right;
 }
 
-.laundry-app .placed {
-  margin-bottom: 14px;
-  text-align: center;
-}
-
-.laundry-app .placed__tick {
-  display: inline-grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  margin-bottom: 8px;
-  border-radius: 50%;
-  background: var(--success-bg);
-  color: var(--success-ink);
-}
-
-.laundry-app .placed p {
-  color: var(--subtle);
-  font-size: 14px;
-}
-
 .laundry-app .next-step {
   margin-bottom: 14px;
   padding: 12px 14px;
