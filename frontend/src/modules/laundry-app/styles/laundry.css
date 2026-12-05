@@ -1127,7 +1127,11 @@
   overflow-x: auto;
   background: #fff;
   border-bottom: 1px solid var(--card-border);
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.laundry-app .chips::-webkit-scrollbar {
+  display: none;
 }
 
 .laundry-app .chips button {
