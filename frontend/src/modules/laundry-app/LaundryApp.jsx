@@ -66,12 +66,12 @@ function Screens() {
     )
   }
 
-  // Not while the customer is in the middle of booking.
-  const booking = ['/items', '/schedule', '/review'].includes(pathname)
+  // Never on Home, nor while the customer is in the middle of booking.
+  const quiet = ['/home', '/items', '/schedule', '/review'].includes(pathname)
 
   return (
     <div className="app">
-      {!booking && <DeliveredNotice />}
+      {!quiet && <DeliveredNotice />}
       <Page key={pathname} orderId={orderId} />
       {TABS.some((tab) => tab.path === pathname) && <TabBar />}
     </div>
