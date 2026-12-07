@@ -114,6 +114,34 @@ const orderSchema = new mongoose.Schema({
     ),
     default: undefined,
   },
+  // Seller-first driver assignment. Absent on orders that use admin or automatic dispatch.
+  assignment: {
+    type: new mongoose.Schema(
+      {
+        state: {
+          type: String,
+          enum: [
+            'AWAITING_ESTIMATE',
+            'PERSONAL_WINDOW',
+            'PERSONAL_ASSIGNMENT_EXPIRED',
+            'PERSONAL_ASSIGNED',
+            'BROADCASTING',
+            'BROADCAST_FAILED',
+            'DRIVER_ASSIGNED',
+          ],
+        },
+        // Set by the seller; the deadline is always worked out on the server.
+        estimatedMinutes: Number,
+        estimateSetAt: Date,
+        personalDeadlineAt: Date,
+        driverType: { type: String, enum: ['personal', 'independent'] },
+        broadcastCount: { type: Number, default: 0 },
+        escalated: { type: Boolean, default: false },
+      },
+      { _id: false },
+    ),
+    default: undefined,
+  },
   // The customer's live position, shared with the driver during a trip.
   liveLocation: {
     type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),

@@ -12,6 +12,11 @@ const jobSchema = new mongoose.Schema(
       enum: ['offered', 'assigned', 'done', 'missed', 'declined', 'expired', 'cancelled'],
       default: 'offered',
     },
+    // Who chose this driver: an admin, the dispatcher, the seller's own driver,
+    // or a driver who won a zone broadcast. Absent on jobs from before sellers assigned.
+    assignmentType: { type: String, enum: ['admin', 'auto', 'personal', 'broadcast'] },
+    shopRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop' },
+    broadcast: { type: mongoose.Schema.Types.ObjectId, ref: 'Broadcast' },
     // Offered by automatic assignment, which withdraws it after `offerExpiresAt`.
     auto: { type: Boolean, default: false },
     offerExpiresAt: Date,

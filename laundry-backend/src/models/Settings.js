@@ -190,6 +190,30 @@ const settingsSchema = new mongoose.Schema({
     offerSeconds: { type: Number, default: 120 }, // time a driver has to answer
     leadMinutes: { type: Number, default: 60 }, // search starts this long before pickup
   },
+  // Seller personal drivers, zone broadcasts and the rules around them.
+  assignment: {
+    personalDriversEnabled: { type: Boolean, default: true },
+    driverSelfRegistration: { type: Boolean, default: true },
+    requireAdminVerification: { type: Boolean, default: true },
+    independentDriversEnabled: { type: Boolean, default: true },
+    // What the seller's estimate starts at, and the most they may enter.
+    personalMinutesDefault: { type: Number, default: 60, min: 5, max: 1440 },
+    personalMinutesMax: { type: Number, default: 240, min: 5, max: 1440 },
+    // The seller's own driver must be found at least this long before pickup.
+    pickupBufferMinutes: { type: Number, default: 30, min: 0, max: 720 },
+    broadcastSeconds: { type: Number, default: 300, min: 30, max: 3600 },
+    maxBroadcastRetries: { type: Number, default: 3, min: 0, max: 20 },
+    maxActiveBookings: { type: Number, default: 5, min: 1, max: 50 },
+    zoneMatching: { type: Boolean, default: true },
+    adjacentZones: { type: Boolean, default: false },
+    maxBroadcastRadiusKm: { type: Number, default: 10, min: 1, max: 100 },
+    // Broadcast on its own when the seller's window closes with no driver.
+    autoBroadcast: { type: Boolean, default: false },
+    // Minutes after a failed broadcast before the admin is alerted.
+    escalationMinutes: { type: Number, default: 30, min: 1, max: 1440 },
+    // Cancellations after accepting that a driver may make in a day.
+    driverCancelLimitPerDay: { type: Number, default: 3, min: 0, max: 50 },
+  },
   // Nothing is paid out until an admin saves a complete set of rules.
   referral: {
     confirmed: { type: Boolean, default: false },

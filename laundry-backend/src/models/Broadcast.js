@@ -1,0 +1,64 @@
+const mongoose = require('mongoose');
+
+const { ObjectId } = mongoose.Schema.Types;
+
+// active -> accepted | expired | cancelled
+const BROADCAST_STATUSES = ['active', 'accepted', 'expired', 'cancelled'];
+
+// A seller's request to every eligible independent driver in a zone. Whoever
+// accepts first gets the trip.
+const broadcastSchema = new mongoose.Schema(
+  {
+    orderCode: { type: String, required: true },
+    shop: { type: ObjectId, ref: 'Shop', required: true },
+    zone: { type: ObjectId, ref: 'Zone', default: null },
+    zoneName: { type: String, default: '' },
+    // The trip being offered. A broadcast is only ever for a pickup trip.
+    tripType: { type: String, enum: ['pickup'], default: 'pickup' },
+    // 1 for the first broadcast of an order, then one more per retry.
+    attempt: { type: Number, default: 1 },
+    status: { type: String, enum: BROADCAST_STATUSES, default: 'active' },
+    startedAt: { type: Date, default: Date.now },
+    expiresAt: { type: Date, required: true },
+    closedAt: Date,
+    // Drivers the request was sent to. Kept as ids, never customer data.
+    targets: [{ type: ObjectId, ref: 'Driver' }],
+    acceptedDriver: { type: ObjectId, ref: 'Driver', default: null },
+    job: { type: ObjectId, ref: 'Job', default: null },
+    // Estimated pay shown to drivers, fixed when the broadcast starts.
+    estimatedEarning: { type: Number, default: 0 },
+    distanceKm: Number,
+    startedBy: { type: String, default: '' },
+    closeReason: { type: String, default: '' },
+  },
+  { timestamps: true },
+);
+
+// Never two live broadcasts for one order.
+broadcastSchema.index(
+  { orderCode: 1 },
+  { unique: true, partialFilterExpression: { status: 'active' }, name: 'one_active_broadcast' },
+);
+broadcastSchema.index({ targets: 1, status: 1, expiresAt: 1 });
+broadcastSchema.index({ shop: 1, createdAt: -1 });
+
+// How one driver answered. A rejection keeps the driver out of retries.
+const responseSchema = new mongoose.Schema(
+  {
+    broadcast: { type: ObjectId, ref: 'Broadcast', required: true },
+    orderCode: { type: String, required: true },
+    driver: { type: ObjectId, ref: 'Driver', required: true },
+    action: { type: String, enum: ['rejected', 'accepted', 'lost', 'ignored'], required: true },
+    reason: { type: String, default: '' },
+    at: { type: Date, default: Date.now },
+  },
+  { timestamps: false },
+);
+responseSchema.index({ broadcast: 1, driver: 1 }, { unique: true });
+responseSchema.index({ orderCode: 1, driver: 1, action: 1 });
+
+module.exports = {
+  BROADCAST_STATUSES,
+  Broadcast: mongoose.model('Broadcast', broadcastSchema),
+  BroadcastResponse: mongoose.model('BroadcastResponse', responseSchema),
+};

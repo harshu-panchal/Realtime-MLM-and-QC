@@ -63,6 +63,12 @@ const driverSchema = new mongoose.Schema(
     // What the driver may do. Progress through verification is in `verification`.
     status: { type: String, enum: ['pending', 'approved', 'blocked'], default: 'pending' },
     online: { type: Boolean, default: false },
+    // Why an admin blocked (suspended) the driver.
+    blockedReason: { type: String, default: '' },
+    // Zones the driver works in. Empty means no zone limit has been set.
+    serviceZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Zone' }],
+    // The driver's own switch for laundry trips.
+    laundryEnabled: { type: Boolean, default: true },
     // The live position, sent by the app while the driver is online.
     location: {
       type: new mongoose.Schema(
@@ -101,6 +107,8 @@ driverSchema.methods.toClient = function toClient() {
     phone: this.phone,
     status: this.status,
     online: this.online,
+    serviceZones: this.serviceZones.map(String),
+    laundryEnabled: this.laundryEnabled,
     vehicle: { type: this.vehicle.type, plate: this.vehicle.plate },
     currentLocation:
       this.currentLocation?.lat === undefined
