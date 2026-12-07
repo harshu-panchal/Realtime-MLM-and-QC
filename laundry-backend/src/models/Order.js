@@ -222,6 +222,14 @@ orderSchema.pre('save', function recordStage() {
   }
 });
 
+// A booking at a partner shop starts seller-first assignment. Older orders and
+// general bookings keep admin and automatic dispatch.
+orderSchema.pre('save', function openAssignment() {
+  if (this.isNew && this.shop?.id && !this.assignment?.state) {
+    this.assignment = { state: 'AWAITING_ESTIMATE', broadcastCount: 0 };
+  }
+});
+
 /** The shop's own steps, which happen inside a stage. Null if there is none to show. */
 function shopStatus(order) {
   if (order.cancelled) return null;

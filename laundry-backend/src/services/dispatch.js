@@ -146,7 +146,10 @@ async function dispatchNow(order) {
 
 /** Withdraws automatic requests that ran out of time or whose driver left. */
 async function expireOffers() {
-  const offered = await Job.find({ status: 'offered', auto: true }).populate('driver', 'online');
+  const offered = await Job.find({
+    status: 'offered',
+    $or: [{ auto: true }, { assignmentType: 'personal' }],
+  }).populate('driver', 'online');
   const now = new Date();
   for (const job of offered) {
     if (job.offerExpiresAt > now && job.driver?.online) continue;
@@ -176,7 +179,10 @@ async function offerWaitingOrders() {
   }).sort({ placedAt: 1 });
   // Most urgent trip first; orders for the same time keep the order they were placed in.
   const urgency = (order) => searchStart(order, legFor(order), context.settings).getTime();
-  const orders = waiting.sort((a, b) => urgency(a) - urgency(b)).slice(0, BATCH);
+  const orders = waiting
+    // Seller-first assignment handles the pickup of a partner shop's order.
+    .filter((order) => !(order.assignment?.state && legFor(order) === 'pickup'))
+    .sort((a, b) => urgency(a) - urgency(b)).slice(0, BATCH);
   if (!orders.length) return;
   const history = await historyOf(orders.map((order) => order.code));
 

@@ -18,6 +18,7 @@ const { Subcategory } = require('./src/models/Subcategory');
 const { SellerService } = require('./src/models/SellerService');
 const { categoryMediaRouter, subcategoryMediaRouter } = require('./src/routes/categoryMedia');
 const { startDispatcher } = require('./src/services/dispatch');
+const { startAssignmentScheduler } = require('./src/services/assignment');
 const { startNotifier } = require('./src/services/notifier');
 const { expireStaleReservations } = require('./src/services/offerService');
 const { customerOfferRouter } = require('./src/routes/offerRoutes');
@@ -71,6 +72,7 @@ function startServer() {
   dbReadyPromise = connectDB()
     .then(() => {
       startDispatcher();
+      startAssignmentScheduler();
       startNotifier().catch((err) => console.error('Notifications did not start:', err.message));
       const timer = setInterval(() => {
         expireStaleReservations().catch((err) => console.error('Offer sweep error:', err.message));

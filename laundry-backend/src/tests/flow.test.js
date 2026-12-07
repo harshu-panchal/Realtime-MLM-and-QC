@@ -167,6 +167,9 @@ describe('A laundry order across all the apps', () => {
     ok(`/seller/orders/${people.code}/advance`, { token: people.seller, body: { step, ...extra } });
 
   async function acceptTrip(type) {
+    // A partner shop's pickup is the seller's to arrange first, so the automatic
+    // search skips it. The admin can still send it to the nearest driver.
+    if (type === 'pickup') await dispatch.dispatchNow(await orderNow());
     await dispatch.tick();
     const job = await Job.findOne({ orderId: people.code, type, status: 'offered' });
     assert.ok(job, `a ${type} request is offered: ${JSON.stringify(await dispatch.describe(await orderNow()))}`);

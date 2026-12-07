@@ -62,9 +62,14 @@ function nextDue(time, chosen) {
 /**
  * Offers the order's next trip to a driver. `distanceKm` is the admin's own
  * figure; without it the distance is measured. An `auto` offer never replaces
- * another driver's and runs out if it is not answered.
+ * another driver's and runs out if it is not answered. A `personal` trip is a
+ * seller's own driver, who is paid by the seller: no rate or distance is needed.
  */
-async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
+async function assignDriver(
+  order,
+  driver,
+  { distanceKm, auto = false, personal = false, assignmentType, shopId, offerSeconds } = {},
+) {
   assertOpen(order);
   const leg = legFor(order);
   if (!leg) throw new HttpError(409, 'Mark the order ready for delivery first');
@@ -78,16 +83,17 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
   const isPickup = leg === 'pickup';
 
-  if (!billing.driver[`${leg}PerKm`]) {
+  if (!personal && !billing.driver[`${leg}PerKm`]) {
     throw new HttpError(409, `Set the ${leg} rate per km in Fees, GST & commission first`);
   }
   // Measured first, so a slow map service never leaves the order half changed.
-  const distance =
-    distanceKm === undefined
+  const distance = personal
+    ? { km: distanceKm }
+    : distanceKm === undefined
       ? await tripDistance(billing.shop, order)
       : { km: distanceKm, source: 'admin' };
   // Without a distance the trip would pay nothing.
-  if (!distance?.km) {
+  if (!personal && !distance?.km) {
     throw new HttpError(
       409,
       hasPoint(billing.shop)
@@ -95,7 +101,7 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
         : 'Set the shop location in Fees, GST & commission, or enter the trip km',
     );
   }
-  const { net, ...pay } = driverPay(billing, leg, distance.km);
+  const { net, ...pay } = personal ? { net: 0 } : driverPay(billing, leg, distance.km);
 
   if (!auto) await cancelJobs(order.code);
   // With `auto`, a trip another driver holds stays current and blocks this one.
@@ -110,7 +116,13 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
       driver: driver._id,
       status: 'offered',
       auto,
-      offerExpiresAt: auto ? new Date(Date.now() + dispatch.offerSeconds * 1000) : undefined,
+      assignmentType: assignmentType ?? (auto ? 'auto' : 'admin'),
+      shopRef: shopId,
+      offerExpiresAt: auto
+        ? new Date(Date.now() + dispatch.offerSeconds * 1000)
+        : offerSeconds
+          ? new Date(Date.now() + offerSeconds * 1000)
+          : undefined,
       zoneName: order.zone?.name,
       shop: order.shop?.name
         ? { name: order.shop.name, address: order.shop.address, lat: order.shop.lat, lng: order.shop.lng }
@@ -137,7 +149,7 @@ async function assignDriver(order, driver, { distanceKm, auto = false } = {}) {
             amount: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
           },
       earning: net,
-      pay,
+      pay: personal ? undefined : pay,
     });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'Another change was just made. Try again.');
@@ -245,10 +257,12 @@ async function cancelOrder(order) {
   }
 
   await cancelJobs(order.code);
+  await require('./assignment').cancelFor(order.code);
 }
 
 /** Applies what a driver just did with a job to its order. */
 async function syncFromJob(job) {
+  await require('./assignment').onJobChange(job);
   const order = await Order.findOne({ code: job.orderId });
   if (!order || order.cancelled || order.stage === STAGE.DELIVERED) return;
   const isPickup = job.type === 'pickup';
@@ -278,4 +292,4 @@ async function syncFromJob(job) {
   if (order.stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
-module.exports = { OPEN_JOB, legFor, assignDriver, setStage, cancelOrder, refundOrder, syncFromJob, cancelJobs };
+module.exports = { OPEN_JOB, legFor, nextDue, assignDriver, setStage, cancelOrder, refundOrder, syncFromJob, cancelJobs };

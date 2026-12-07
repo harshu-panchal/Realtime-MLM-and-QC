@@ -143,6 +143,7 @@ router.post('/auth/logout', async (req, res) => {
 
 router.use('/push', pushRouter('shop', (req) => req.shop._id));
 router.use('/drivers', require('./drivers'));
+router.use('/orders/:code/assignment', require('./assignment'));
 
 router.get('/me', (req, res) => respond(res, req.shop));
 
@@ -704,6 +705,13 @@ router.get('/orders', async (req, res) => {
       ...(!order.cancelled &&
         order.stage < STAGE.DELIVERED && { phone: order.phone, address: order.address }),
       cashToCollect: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
+      assignment: order.assignment?.state
+        ? {
+            state: order.assignment.state,
+            estimatedMinutes: order.assignment.estimatedMinutes ?? null,
+            deadlineAt: order.assignment.personalDeadlineAt ?? null,
+          }
+        : null,
       canReject: canReject(order),
       received: Boolean(order.shopReceivedAt),
       customerName: order.customerName,

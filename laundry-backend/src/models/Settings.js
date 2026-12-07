@@ -201,6 +201,8 @@ const settingsSchema = new mongoose.Schema({
     personalMinutesMax: { type: Number, default: 240, min: 5, max: 1440 },
     // The seller's own driver must be found at least this long before pickup.
     pickupBufferMinutes: { type: Number, default: 30, min: 0, max: 720 },
+    // How long a driver has to answer a seller's request for them.
+    personalOfferMinutes: { type: Number, default: 15, min: 1, max: 240 },
     broadcastSeconds: { type: Number, default: 300, min: 30, max: 3600 },
     maxBroadcastRetries: { type: Number, default: 3, min: 0, max: 20 },
     maxActiveBookings: { type: Number, default: 5, min: 1, max: 50 },
