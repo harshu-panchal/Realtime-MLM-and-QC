@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, UserRound, Wallet, X } from 'lucide-react'
+import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Truck, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
 import Avatar from './Avatar.jsx'
 import ServiceForm from './ServiceForm.jsx'
 import Orders from './Orders.jsx'
+import Drivers from './Drivers.jsx'
 import useOrders from './useOrders.js'
 
 const TABS = [
   ['services', 'Services', LayoutGrid],
   ['orders', 'Orders', ClipboardList],
+  ['drivers', 'Drivers', Truck],
   ['earnings', 'Earnings', Wallet],
   ['profile', 'Profile', UserRound],
 ]
@@ -113,6 +115,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
           </button>
         )}
         {tab === 'orders' && <Orders request={request} {...orders} />}
+        {tab === 'drivers' && <Drivers request={request} />}
         {tab === 'earnings' && <Earnings request={request} />}
         {tab === 'profile' && <Profile shop={shop} act={act} onLogout={onLogout} />}
       </main>

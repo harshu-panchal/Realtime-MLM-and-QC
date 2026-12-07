@@ -3,6 +3,8 @@ import {
   ClipboardList,
   Users,
   Truck,
+  Route,
+  Settings2,
   MapPinned,
   Map,
   Store,
@@ -25,6 +27,8 @@ export const laundryNavItems = [
   { label: "Orders", path: `${BASE}/orders`, icon: ClipboardList },
   { label: "Customers", path: `${BASE}/customers`, icon: Users },
   { label: "Drivers", path: `${BASE}/drivers`, icon: Truck },
+  { label: "Driver Management", path: `${BASE}/driver-management`, icon: Route },
+  { label: "Assignment Settings", path: `${BASE}/assignment-settings`, icon: Settings2 },
   { label: "Live Map & Dispatch", path: `${BASE}/live`, icon: Map },
   { label: "Service Zones", path: `${BASE}/zones`, icon: MapPinned },
   {

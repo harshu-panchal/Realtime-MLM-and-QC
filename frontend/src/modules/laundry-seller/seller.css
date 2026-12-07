@@ -79,6 +79,7 @@ section.ls-card,
 .ls-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 
 .laundry-seller .ls-form input,
+.laundry-seller .ls-form select,
 .laundry-seller .picker__search {
   width: 100%;
   min-width: 0;
@@ -95,6 +96,7 @@ section.ls-card,
 }
 
 .laundry-seller .ls-form input:focus,
+.laundry-seller .ls-form select:focus,
 .laundry-seller .picker__search:focus { border-color: var(--blue); background: #fff; }
 
 .ls-row { display: flex; gap: 10px; }
@@ -439,3 +441,8 @@ img.ls-avatar { object-fit: cover; }
 .ls-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ls-chips button { min-height: 34px; border-radius: 999px; border: 1px solid #dfe3ec; background: #fff; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .ls-chips button[aria-pressed='true'] { border-color: var(--blue); background: var(--blue-soft); color: #0433c2; font-weight: 700; }
+
+/* Drivers tab and the assignment panel inside an order. */
+.ls-section { margin: 6px 2px 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ls-assign { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #eceff5; }
+.ls-assign .ls-form { gap: 10px; }

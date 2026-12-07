@@ -1740,3 +1740,12 @@
   padding: 6px 0;
   font-size: 13.5px;
 }
+
+/* New requests: zone broadcasts and shop invitations. */
+.req { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 16px; }
+.req h2 { margin: 0; font-size: 17px; }
+.req p { margin: 0; color: var(--muted, #667085); font-size: 14px; }
+.req__pay { font-size: 18px; }
+.req__actions { display: flex; gap: 10px; margin-top: 8px; }
+.req__actions > * { flex: 1; }
+.req__shop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

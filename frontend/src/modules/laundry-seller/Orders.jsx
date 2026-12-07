@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ClipboardList } from 'lucide-react'
 import Dialog from './Dialog.jsx'
+import Assignment from './Assignment.jsx'
 
 const PICKED_UP = 2
 const DELIVERED = 6
@@ -136,6 +137,9 @@ export default function Orders({ request, orders, error, load }) {
               <p className="ls-muted">
                 {order.address} · <a className="ls-link" href={`tel:${order.phone}`}>Call {order.phone}</a>
               </p>
+            )}
+            {order.assignment && !isDone(order) && order.stage < PICKED_UP && (
+              <Assignment request={request} order={order} onChange={load} />
             )}
             {failed?.code === order.code && (
               <p className="ls-alert" role="alert">

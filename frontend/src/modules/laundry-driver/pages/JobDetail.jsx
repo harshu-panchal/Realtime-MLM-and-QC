@@ -31,6 +31,7 @@ const CASH_OPTIONS = [
   { id: 'not_paid', label: 'Not paid' },
 ]
 
+const GIVE_BACK_REASONS = ['Vehicle problem', 'Not feeling well', 'Emergency', 'Cannot reach in time']
 const MISSED_REASONS = ['Customer unavailable', 'Wrong address', 'Customer asked to reschedule']
 
 export default function JobDetail({ jobId }) {
@@ -195,6 +196,7 @@ function JobForm({ job, customerLive, items }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const [givingBack, setGivingBack] = useState(false)
 
   // Any edit clears the last error message.
   const edit = (setter) => (value) => {
@@ -240,6 +242,17 @@ function JobForm({ job, customerLive, items }) {
     } catch (err) {
       setError(err.message)
       setBusy(false)
+    }
+  }
+
+  const giveBack = async (reason) => {
+    try {
+      await request(`/jobs/${job.id}/cancel`, { method: 'POST', body: { reason } })
+      setGivingBack(false)
+      finish('The booking went back to the shop')
+    } catch (err) {
+      setGivingBack(false)
+      setError(err.message)
     }
   }
 
@@ -365,6 +378,11 @@ function JobForm({ job, customerLive, items }) {
           <button type="button" className="text-button report" onClick={() => setReporting(true)}>
             Could not {isPickup ? 'pick up' : 'deliver'}?
           </button>
+          {isPickup && (
+            <button type="button" className="text-button report" onClick={() => setGivingBack(true)}>
+              Cannot do this pickup? Give it back
+            </button>
+          )}
         </div>
 
         <footer className="screen__footer">
@@ -381,6 +399,17 @@ function JobForm({ job, customerLive, items }) {
           </button>
         </footer>
       </form>
+
+      <Sheet open={givingBack} title="Give this pickup back" onClose={() => setGivingBack(false)}>
+        <p>The shop will find another driver. You can give back only a few bookings a day.</p>
+        <div className="choices">
+          {GIVE_BACK_REASONS.map((reason) => (
+            <button key={reason} type="button" className="button button--outline" onClick={() => giveBack(reason)}>
+              {reason}
+            </button>
+          ))}
+        </div>
+      </Sheet>
 
       <Sheet open={reporting} title="Mark as missed" onClose={() => setReporting(false)}>
         <div className="choices">

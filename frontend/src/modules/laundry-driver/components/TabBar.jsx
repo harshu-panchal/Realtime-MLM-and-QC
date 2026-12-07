@@ -3,12 +3,13 @@ import Icon from './Icon.jsx'
 
 const TABS = [
   { label: 'Jobs', icon: 'truck', path: '/jobs' },
+  { label: 'Requests', icon: 'bell', path: '/requests' },
   { label: 'History', icon: 'receipt', path: '/history' },
   { label: 'Profile', icon: 'user', path: '/profile' },
 ]
 
 // The profile screen has its own back button and save bar, so no tabs there.
-export const TAB_PATHS = ['/jobs', '/history']
+export const TAB_PATHS = ['/jobs', '/requests', '/history']
 
 export default function TabBar() {
   const { pathname } = useRouter()

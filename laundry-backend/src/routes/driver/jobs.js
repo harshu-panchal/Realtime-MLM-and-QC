@@ -201,6 +201,12 @@ router.post('/:id/complete', upload.single('photo'), async (req, res) => {
   res.json({ job: completed.toClient() });
 });
 
+/** Gives an accepted pickup back to the seller, within the admin's daily limit. */
+router.post('/:id/cancel', async (req, res) => {
+  const job = await require('../../services/driverCancel').cancel(req.driver, req.params.id, req.body?.reason);
+  res.json({ job: job.toClient() });
+});
+
 router.post('/:id/missed', async (req, res) => {
   const reason = text(req.body?.reason);
   if (!MISSED_REASONS.includes(reason)) throw new HttpError(400, 'Choose a reason');

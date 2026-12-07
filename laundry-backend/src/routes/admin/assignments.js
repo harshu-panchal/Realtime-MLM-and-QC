@@ -5,7 +5,15 @@ const { Order, STAGE } = require('../../models/Order');
 const { JobEvent } = require('../../models/JobEvent');
 const trips = require('../../services/trips');
 const { pageLimit } = require('../../utils/query');
-const { text } = require('../../utils/http');
+const { Driver } = require('../../models/Driver');
+const { Zone } = require('../../models/Zone');
+const { SellerDriverLink } = require('../../models/SellerDriverLink');
+const { Job } = require('../../models/Job');
+const { OPEN_JOB } = require('../../services/orders');
+const verification = require('../../services/verification');
+const rules = require('../../services/assignmentSettings');
+const { requireId } = require('../../utils/query');
+const { HttpError, text } = require('../../utils/http');
 
 const router = express.Router();
 
@@ -80,6 +88,108 @@ router.get('/history/:code', async (req, res) => {
       note: e.note || null,
       at: e.at,
     })),
+  });
+});
+
+/** The driver and assignment rules, and who changed them. */
+router.get('/settings', async (_req, res) => {
+  res.json({ ...(await rules.read()), audit: await rules.audit() });
+});
+
+router.put('/settings', async (req, res) => {
+  const saved = await rules.update(req.body, req.admin.email);
+  res.json({ ...saved, audit: await rules.audit() });
+});
+
+/**
+ * Every driver with the kind of work they do. A driver is "personal" while a
+ * seller has them linked, and "independent" otherwise. Filtering is on the screen.
+ */
+router.get('/drivers', async (_req, res) => {
+  const [drivers, links, zones, open] = await Promise.all([
+    Driver.find().sort({ createdAt: -1 }).limit(1000),
+    SellerDriverLink.find({ status: 'active' }).populate('shop', 'name'),
+    Zone.find().select('name'),
+    Job.aggregate([{ $match: { status: { $in: OPEN_JOB } } }, { $group: { _id: '$driver', count: { $sum: 1 } } }]),
+  ]);
+  const zoneName = new Map(zones.map((z) => [z.id, z.name]));
+  const busy = new Map(open.map((row) => [String(row._id), row.count]));
+  const sellersOf = new Map();
+  for (const link of links) {
+    if (!link.driver) continue;
+    const list = sellersOf.get(String(link.driver)) ?? [];
+    list.push(link.shop?.name ?? 'A shop');
+    sellersOf.set(String(link.driver), list);
+  }
+
+  res.json({
+    drivers: drivers.map((d) => {
+      const sellers = sellersOf.get(d.id) ?? [];
+      const state = verification.stateOf(d);
+      return {
+        id: d.id,
+        name: d.name,
+        phone: d.phone,
+        // pending | verified | rejected | suspended
+        review: d.status === 'blocked' ? 'suspended' : d.status === 'approved' ? 'verified' : state === 'rejected' ? 'rejected' : 'pending',
+        kind: sellers.length ? 'personal' : 'independent',
+        sellers,
+        online: Boolean(d.online),
+        laundryEnabled: d.laundryEnabled !== false,
+        zones: d.serviceZones.map((z) => ({ id: String(z), name: zoneName.get(String(z)) ?? 'Removed zone' })),
+        activeBookings: busy.get(d.id) ?? 0,
+        vehicle: { type: d.vehicle?.type ?? '', plate: d.vehicle?.plate ?? '' },
+      };
+    }),
+    zones: zones.map((z) => ({ id: z.id, name: z.name })),
+  });
+});
+
+/** Which zones a driver serves, and whether they take laundry trips at all. */
+router.post('/drivers/:id/service', async (req, res) => {
+  const driver = await Driver.findById(requireId(req.params.id, 'Driver'));
+  if (!driver) throw new HttpError(404, 'Driver not found');
+  const { serviceZones, laundryEnabled } = req.body ?? {};
+  const changes = {};
+
+  if (serviceZones !== undefined) {
+    if (!Array.isArray(serviceZones) || serviceZones.length > 100) throw new HttpError(400, 'Choose the zones from the list');
+    const ids = [...new Set(serviceZones.map((z) => requireId(String(z), 'Zone')))];
+    const found = await Zone.countDocuments({ _id: { $in: ids } });
+    if (found !== ids.length) throw new HttpError(404, 'Zone not found');
+    changes.serviceZones = { from: driver.serviceZones.map(String), to: ids };
+    driver.serviceZones = ids;
+  }
+  if (laundryEnabled !== undefined) {
+    if (typeof laundryEnabled !== 'boolean') throw new HttpError(400, 'Invalid request');
+    changes.laundryEnabled = { from: driver.laundryEnabled !== false, to: laundryEnabled };
+    driver.laundryEnabled = laundryEnabled;
+  }
+  if (!Object.keys(changes).length) throw new HttpError(400, 'Nothing to change');
+
+  await driver.save();
+  await rules.record(req.admin.email, 'driver_service_updated', { driver: driver.id, ...changes });
+  res.json({ ok: true });
+});
+
+/** How many drivers can take a booking in each zone right now. */
+router.get('/zone-availability', async (_req, res) => {
+  const [zones, drivers] = await Promise.all([
+    Zone.find().sort({ name: 1 }),
+    Driver.find({ status: 'approved', laundryEnabled: { $ne: false } }).select('online serviceZones'),
+  ]);
+  res.json({
+    zones: zones.map((z) => {
+      const covers = drivers.filter((d) => !d.serviceZones.length || d.serviceZones.some((id) => String(id) === z.id));
+      return {
+        id: z.id,
+        name: z.name,
+        active: z.active,
+        drivers: covers.length,
+        online: covers.filter((d) => d.online).length,
+        assignedOnly: covers.filter((d) => d.serviceZones.length).length,
+      };
+    }),
   });
 });
 

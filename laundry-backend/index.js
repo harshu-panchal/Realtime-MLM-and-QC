@@ -16,6 +16,9 @@ const { OfferRedemption } = require('./src/models/OfferRedemption');
 const { Category } = require('./src/models/Category');
 const { Subcategory } = require('./src/models/Subcategory');
 const { SellerService } = require('./src/models/SellerService');
+const { ZoneBroadcast, ZoneBroadcastResponse } = require('./src/models/ZoneBroadcast');
+const { SellerDriverLink } = require('./src/models/SellerDriverLink');
+const { AssignmentTask } = require('./src/models/AssignmentTask');
 const { categoryMediaRouter, subcategoryMediaRouter } = require('./src/routes/categoryMedia');
 const { startDispatcher } = require('./src/services/dispatch');
 const { startAssignmentScheduler } = require('./src/services/assignment');
@@ -86,6 +89,11 @@ function startServer() {
         Category.syncIndexes(),
         Subcategory.syncIndexes(),
         SellerService.syncIndexes(),
+        // The broadcast lock (one running broadcast per booking) is a unique index.
+        ZoneBroadcast.syncIndexes(),
+        ZoneBroadcastResponse.syncIndexes(),
+        SellerDriverLink.syncIndexes(),
+        AssignmentTask.syncIndexes(),
       ]).catch((err) => {
         console.error('Index sync failed:', err.message);
       });

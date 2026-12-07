@@ -6,6 +6,7 @@ import Register from './pages/Register.jsx'
 import Jobs from './pages/Jobs.jsx'
 import JobDetail from './pages/JobDetail.jsx'
 import Navigate from './pages/Navigate.jsx'
+import Requests from './pages/Requests.jsx'
 import History from './pages/History.jsx'
 import Profile from './pages/Profile.jsx'
 import Verification from './pages/Verification.jsx'
@@ -15,6 +16,7 @@ import Support from './pages/Support.jsx'
 const PUBLIC_ROUTES = { '/': Login, '/register': Register }
 const PRIVATE_ROUTES = {
   '/jobs': Jobs,
+  '/requests': Requests,
   '/history': History,
   '/profile': Profile,
   '/verification': Verification,
@@ -28,7 +30,9 @@ export default function App() {
   const jobId = pathname.match(/^\/jobs\/([\w-]+)$/)?.[1]
   const navId = pathname.match(/^\/jobs\/([\w-]+)\/navigate$/)?.[1]
   const stepId = pathname.match(/^\/verification\/([\w-]+)$/)?.[1]
-  const detail = navId ? Navigate : jobId ? JobDetail : stepId ? VerificationStep : null
+  // A push opens /requests/<id>; the list shows it, or says it is gone.
+  const requestOpen = /^\/requests\/[\w-]+$/.test(pathname)
+  const detail = requestOpen ? Requests : navId ? Navigate : jobId ? JobDetail : stepId ? VerificationStep : null
   const Page = detail ?? PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname]
 
   if (!Page) return <Redirect to={token ? '/jobs' : '/'} />
