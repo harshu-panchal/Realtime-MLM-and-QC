@@ -14,6 +14,7 @@ const { Order, STAGE } = require('../models/Order');
 const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
 const { JobEvent } = require('../models/JobEvent');
+const { ZoneBroadcast: Broadcast } = require('../models/ZoneBroadcast');
 const { AssignmentTask } = require('../models/AssignmentTask');
 const { SellerDriverLink } = require('../models/SellerDriverLink');
 const { getSettings } = require('../models/Settings');
@@ -73,12 +74,12 @@ function assertWorkable(order) {
 
 // ---------------------------------------------------------------- scheduler
 
-async function schedule(order, runAt) {
+async function schedule(code, runAt, type = DEADLINE_TASK) {
   await AssignmentTask.findOneAndUpdate(
-    { key: `${DEADLINE_TASK}:${order.code}` },
+    { key: `${type}:${code}` },
     {
-      type: DEADLINE_TASK,
-      orderCode: order.code,
+      type,
+      orderCode: code,
       runAt,
       status: 'pending',
       attempts: 0,
@@ -93,6 +94,10 @@ async function cancelFor(code) {
     { orderCode: code, status: { $in: ['pending', 'running'] } },
     { status: 'cancelled', doneAt: new Date() },
   );
+  await Broadcast.updateMany(
+    { orderCode: code, status: 'active' },
+    { status: 'cancelled', closedAt: new Date(), closeReason: 'Booking cancelled' },
+  );
 }
 
 /** Closes the seller's own-driver window. Safe to call any number of times. */
@@ -105,12 +110,21 @@ async function expireWindow(code, { force = false, now = new Date() } = {}) {
     { 'assignment.state': 'PERSONAL_ASSIGNMENT_EXPIRED' },
     { returnDocument: 'before' },
   );
-  if (order) await logEvent(code, 'window_expired', { from: order.assignment.state, to: 'PERSONAL_ASSIGNMENT_EXPIRED' });
-  return Boolean(order);
+  if (!order) return false;
+  await logEvent(code, 'window_expired', { from: order.assignment.state, to: 'PERSONAL_ASSIGNMENT_EXPIRED' });
+  const { assignment: rules } = await getSettings();
+  // Only once the seller's time has really ended, and only if an admin switched it on.
+  if (rules.autoBroadcast && rules.independentDriversEnabled) {
+    await require('./broadcast')
+      .startFor(code)
+      .catch((err) => console.warn('Automatic broadcast skipped', code, err.message));
+  }
+  return true;
 }
 
 async function runTask(task) {
   if (task.type === DEADLINE_TASK) await expireWindow(task.orderCode);
+  else await require('./broadcast').runTask(task);
 }
 
 async function runDueTasks() {
@@ -175,6 +189,8 @@ async function reconcile() {
     const open = await Job.exists({ orderId: order.code, type: 'pickup', status: { $in: OPEN_JOB } });
     if (!open) await reopen(order.code, 'No driver holds this pickup any more');
   }
+
+  await require('./broadcast').reconcile();
 }
 
 let running = false;
@@ -247,7 +263,7 @@ async function setEstimate(order, minutes) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new HttpError(409, 'This booking has changed. Refresh and try again.');
-  await schedule(updated, deadline);
+  await schedule(updated.code, deadline);
   await logEvent(order.code, 'estimate_set', { to: 'PERSONAL_WINDOW', actorType: 'seller', note: `${minutes} min` });
   return { closed: false, order: updated };
 }
@@ -269,7 +285,7 @@ async function recalculate(order) {
   const current = order.assignment.personalDeadlineAt;
   if (current > latest) {
     await Order.updateOne({ _id: order._id, 'assignment.state': 'PERSONAL_WINDOW' }, { 'assignment.personalDeadlineAt': latest });
-    await schedule(order, latest);
+    await schedule(order.code, latest);
     await logEvent(order.code, 'deadline_recalculated', { actorType: 'system', note: latest.toISOString() });
   }
 }
@@ -362,7 +378,7 @@ async function reopen(code, note) {
     { returnDocument: 'before' },
   );
   if (!moved) return;
-  if (state === 'PERSONAL_WINDOW') await schedule(order, deadline);
+  if (state === 'PERSONAL_WINDOW') await schedule(order.code, deadline);
   await logEvent(code, 'reopened', { from: moved.assignment.state, to: state, note });
 }
 
@@ -374,7 +390,11 @@ async function onJobChange(job) {
   if (job.status === 'assigned') {
     const moved = await Order.updateOne(
       { code: job.orderId, 'assignment.state': { $in: ['PERSONAL_ASSIGNED', 'BROADCASTING'] } },
-      { 'assignment.state': 'DRIVER_ASSIGNED', 'assignment.driverType': job.assignmentType === 'personal' ? 'personal' : 'independent' },
+      {
+        'assignment.state': 'DRIVER_ASSIGNED',
+        'assignment.driverType': job.assignmentType === 'personal' ? 'personal' : 'independent',
+        'assignment.escalated': false,
+      },
     );
     if (moved.modifiedCount) await logEvent(job.orderId, 'driver_accepted', { ...actor, to: 'DRIVER_ASSIGNED' });
   } else if (['declined', 'expired', 'missed', 'cancelled'].includes(job.status)) {
@@ -395,6 +415,7 @@ async function view(order, shop) {
   const latest = workable ? latestDeadline(order, settings, now) : null;
   const roomMinutes = latest ? Math.floor((latest.getTime() - now.getTime()) / MINUTE) : 0;
   const drivers = workable && PERSONAL_OK.includes(a.state) ? await personalDrivers(shop._id, order) : [];
+  const broadcast = workable ? await require('./broadcast').sellerView(order, settings) : null;
   const job = await Job.findOne({ orderId: order.code, type: 'pickup', current: true, status: { $in: OPEN_JOB } }).populate(
     'driver',
     'name',
@@ -410,7 +431,8 @@ async function view(order, shop) {
     pickup: { day: window.day, slotLabel: window.slotLabel, startAt: window.startAt },
     canSetEstimate: workable && WINDOW_STATES.includes(a.state) && settings.assignment.personalDriversEnabled,
     canAssignPersonal: workable && PERSONAL_OK.includes(a.state) && settings.assignment.personalDriversEnabled,
-    canBroadcast: workable && ['PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED'].includes(a.state),
+    canBroadcast: Boolean(broadcast?.canStart),
+    broadcast,
     drivers: drivers.map(({ _driver, ...rest }) => rest),
     driver: job
       ? { name: job.driver?.name ?? '', type: job.assignmentType ?? 'admin', status: job.status, offerExpiresAt: job.offerExpiresAt ?? null }
@@ -420,6 +442,9 @@ async function view(order, shop) {
 
 module.exports = {
   OPEN_STATES,
+  PERSONAL_OK,
+  schedule,
+  logEvent,
   pickupWindow,
   latestDeadline,
   setEstimate,

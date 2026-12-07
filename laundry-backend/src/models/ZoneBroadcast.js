@@ -29,6 +29,8 @@ const broadcastSchema = new mongoose.Schema(
     estimatedEarning: { type: Number, default: 0 },
     distanceKm: Number,
     startedBy: { type: String, default: '' },
+    // Set once the drivers have been sent the push notification.
+    pushed: { type: Boolean, default: null },
     closeReason: { type: String, default: '' },
   },
   { timestamps: true },
@@ -45,7 +47,7 @@ broadcastSchema.index({ shop: 1, createdAt: -1 });
 // How one driver answered. A rejection keeps the driver out of retries.
 const responseSchema = new mongoose.Schema(
   {
-    broadcast: { type: ObjectId, ref: 'Broadcast', required: true },
+    broadcast: { type: ObjectId, ref: 'ZoneBroadcast', required: true },
     orderCode: { type: String, required: true },
     driver: { type: ObjectId, ref: 'Driver', required: true },
     action: { type: String, enum: ['rejected', 'accepted', 'lost', 'ignored'], required: true },
@@ -59,6 +61,6 @@ responseSchema.index({ orderCode: 1, driver: 1, action: 1 });
 
 module.exports = {
   BROADCAST_STATUSES,
-  Broadcast: mongoose.model('Broadcast', broadcastSchema),
-  BroadcastResponse: mongoose.model('BroadcastResponse', responseSchema),
+  ZoneBroadcast: mongoose.model('ZoneBroadcast', broadcastSchema),
+  ZoneBroadcastResponse: mongoose.model('ZoneBroadcastResponse', responseSchema),
 };

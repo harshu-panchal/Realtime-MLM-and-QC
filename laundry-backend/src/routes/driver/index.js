@@ -13,6 +13,7 @@ router.use('/push', requireDriver, pushRouter('driver', (req) => req.driver._id)
 router.use('/me', requireDriver, profile);
 router.use('/sellers', requireDriver, require('./sellers'));
 router.use('/jobs', requireDriver, requireApproved, jobs);
+router.use('/requests', requireDriver, requireApproved, require('./requests'));
 router.use('/history', requireDriver, requireApproved, history);
 
 module.exports = router;

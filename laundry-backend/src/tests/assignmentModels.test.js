@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { SellerDriverLink } = require('../models/SellerDriverLink');
-const { Broadcast } = require('../models/Broadcast');
+const { ZoneBroadcast: Broadcast } = require('../models/ZoneBroadcast');
+require('../models/Finance'); // the admin Broadcast model must not collide
 const { getSettings } = require('../models/Settings');
 const { Driver } = require('../models/Driver');
 

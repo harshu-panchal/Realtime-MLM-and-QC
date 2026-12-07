@@ -7,7 +7,7 @@ const { ObjectId } = mongoose.Schema.Types;
 const jobEventSchema = new mongoose.Schema({
   orderCode: { type: String, required: true, index: true },
   job: { type: ObjectId, ref: 'Job', default: null },
-  broadcast: { type: ObjectId, ref: 'Broadcast', default: null },
+  broadcast: { type: ObjectId, ref: 'ZoneBroadcast', default: null },
   driver: { type: ObjectId, ref: 'Driver', default: null },
   action: { type: String, required: true },
   from: String,

@@ -5,6 +5,7 @@
  */
 const { Order, STAGE, STAGES } = require('../models/Order');
 const { Job } = require('../models/Job');
+const { ZoneBroadcast } = require('../models/ZoneBroadcast');
 const { Customer } = require('../models/Customer');
 const { Commission } = require('../models/Finance');
 const { getSettings } = require('../models/Settings');
@@ -73,6 +74,21 @@ async function jobs(auto) {
   }
 }
 
+/** A new zone broadcast goes to every driver it was sent to. */
+async function broadcasts(auto) {
+  const fresh = await ZoneBroadcast.find({ pushed: null, status: 'active' }).limit(BATCH);
+  for (const broadcast of fresh) {
+    if (!(await claim(ZoneBroadcast, { _id: broadcast._id, pushed: null }, { pushed: true }))) continue;
+    if (!auto.driverAssignment) continue;
+    await send('driver', broadcast.targets, {
+      title: 'New pickup request',
+      body: `#${broadcast.orderCode} · ${broadcast.zoneName || 'Nearby'}`,
+      tag: `broadcast:${broadcast.id}`,
+      link: '/driver/requests',
+    });
+  }
+}
+
 async function referrals(auto) {
   const joined = await Customer.find({ pushed: null, sponsor: { $ne: null } }).limit(BATCH);
   for (const customer of joined) {
@@ -103,6 +119,7 @@ async function tick() {
   const { autoNotifications: auto } = await getSettings();
   await orders(auto);
   await jobs(auto);
+  await broadcasts(auto);
   await referrals(auto);
   await commissions(auto);
 }
@@ -123,4 +140,10 @@ async function startNotifier() {
   }, TICK_MS).unref();
 }
 
-module.exports = { startNotifier, baseline, tick };
+/** Sends any waiting broadcast now, without waiting for the next tick. */
+async function announceBroadcasts() {
+  const { autoNotifications } = await getSettings();
+  await broadcasts(autoNotifications);
+}
+
+module.exports = { startNotifier, baseline, tick, announceBroadcasts };

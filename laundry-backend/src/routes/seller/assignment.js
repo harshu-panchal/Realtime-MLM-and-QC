@@ -2,6 +2,7 @@
 const express = require('express');
 const { Order } = require('../../models/Order');
 const assignment = require('../../services/assignment');
+const broadcast = require('../../services/broadcast');
 const { HttpError, text } = require('../../utils/http');
 
 const router = express.Router({ mergeParams: true });
@@ -31,6 +32,18 @@ router.post('/estimate', async (req, res) => {
 router.post('/personal', async (req, res) => {
   const order = await findOrder(req);
   await assignment.assignPersonal(order, req.shop, text(req.body?.linkId));
+  await respond(req, res, await Order.findById(order._id));
+});
+
+router.post('/broadcast', async (req, res) => {
+  const order = await findOrder(req);
+  await broadcast.start(order, req.shop);
+  await respond(req, res, await Order.findById(order._id));
+});
+
+router.post('/broadcast/cancel', async (req, res) => {
+  const order = await findOrder(req);
+  await broadcast.cancel(order);
   await respond(req, res, await Order.findById(order._id));
 });
 
