@@ -46,7 +46,10 @@ export function CategoryNavColumn({
   onCategorySelect,
   headerFontColor,
   headerIconColor,
+  keepSize = false,
 }) {
+  // keepSize: selected card stays the same size as the others (only the highlight changes).
+  const grow = isActive && !keepSize;
   const catIconColor = cat.headerIconColor || headerIconColor || "#111111";
   const activeColor = cat.headerColor || cat.headerIconColor || "#FF8200";
   const colRef = useRef(null);
@@ -91,9 +94,11 @@ export function CategoryNavColumn({
       <div
         className={cn(
           "relative z-10 flex items-center justify-center rounded-2xl overflow-hidden transition-all duration-300 shadow-sm border border-slate-100/80",
-          isActive
+          grow
             ? "h-16 w-16 md:h-18 md:w-18 shadow-md bg-white scale-105"
-            : "h-14 w-14 md:h-16 md:w-16 opacity-90 hover:opacity-100 bg-white/90"
+            : isActive
+              ? "h-14 w-14 md:h-16 md:w-16 shadow-md bg-white"
+              : "h-14 w-14 md:h-16 md:w-16 opacity-90 hover:opacity-100 bg-white/90"
         )}
         style={{
           backgroundColor: customImg ? "#ffffff" : `${catIconColor}12`,
@@ -111,7 +116,7 @@ export function CategoryNavColumn({
           (typeof cat.icon === "object" && cat.icon.$$typeof) ? (
           <cat.icon
             sx={{
-              fontSize: isActive ? { xs: 34, md: 38 } : { xs: 28, md: 32 },
+              fontSize: grow ? { xs: 34, md: 38 } : { xs: 28, md: 32 },
               color: catIconColor,
               transition: "color 0.2s, font-size 0.2s",
             }}
@@ -120,7 +125,7 @@ export function CategoryNavColumn({
           <span
             className="transition-all duration-300 drop-shadow-sm"
             style={{
-              fontSize: isActive ? '36px' : '30px',
+              fontSize: grow ? '36px' : '30px',
               filter: isActive ? 'none' : 'grayscale(15%) opacity(90%)'
             }}
           >
@@ -139,7 +144,7 @@ export function CategoryNavColumn({
         <span
           ref={labelRef}
           className={cn(
-            "relative z-10 mx-auto block max-w-[84px] truncate px-0.5 pb-0.5 text-center text-[10px] uppercase tracking-tight md:max-w-[98px] md:text-[11px]",
+            "relative z-10 mx-auto block max-w-[84px] truncate px-0.5 pb-0.5 text-center text-[12px] uppercase tracking-tight md:max-w-[98px] md:text-[13px]",
             isActive ? "font-black" : "font-semibold",
           )}
           style={{
@@ -570,8 +575,8 @@ const MainLocationHeader = ({
                 >
                   <LocationOnIcon sx={{ color: accentColor, fontSize: 16 }} className="shrink-0" />
                   <div className="flex flex-col text-left min-w-0">
-                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider leading-none">Deliver to</span>
-                    <span className="text-[11px] font-black text-slate-800 truncate max-w-[130px] sm:max-w-[190px] mt-0.5 leading-none">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider leading-none">Deliver to</span>
+                    <span className="text-[13px] font-black text-slate-800 truncate max-w-[130px] sm:max-w-[190px] mt-0.5 leading-none">
                       {isFetchingLocation ? "Detecting location..." : currentLocation.name}
                     </span>
                   </div>
@@ -602,7 +607,7 @@ const MainLocationHeader = ({
                 type="text"
                 placeholder='Search "Atta, Rice, Oil, Maggi..."'
                 readOnly
-                className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-bold placeholder:text-slate-400 text-[12.5px] cursor-pointer"
+                className="flex-1 bg-transparent border-none outline-none pl-2 text-slate-800 font-bold placeholder:text-slate-400 text-[14px] cursor-pointer"
               />
               <div className="flex items-center gap-3.5 shrink-0 ml-1">
                 <MicIcon sx={{ color: "#78909c", fontSize: 20 }} className="cursor-pointer" />
