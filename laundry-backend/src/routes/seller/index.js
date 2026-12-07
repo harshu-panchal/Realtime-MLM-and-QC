@@ -10,6 +10,7 @@ const { ShopPayout } = require('../../models/ShopPayout');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
 const { setStage, cancelOrder, cancelJobs } = require('../../services/orders');
+const trips = require('../../services/trips');
 const { Job } = require('../../models/Job');
 const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
 const { upload } = require('../../middleware/upload');
@@ -643,7 +644,7 @@ router.post('/orders/:code/advance', async (req, res) => {
       await setStage(order, STAGE.READY);
       break;
     case 'dispatch':
-      await cancelJobs(order.code);
+      await cancelJobs(order.code, {}, { actor: 'seller', actorId: req.shop._id, note: 'The shop is delivering' });
       order.driver = null;
       order.shopDelivers = true;
       order.stage = STAGE.OUT_FOR_DELIVERY;
@@ -655,11 +656,16 @@ router.post('/orders/:code/advance', async (req, res) => {
       order.payment.paid = true;
       await setStage(order, STAGE.DELIVERED);
       break;
-    default:
+    default: {
       await Order.updateOne(
         { _id: order._id },
         { [step === 'receive' ? 'shopReceivedAt' : 'shopHandedAt']: new Date() },
       );
+      // The shop's word moves the driver's trip on: clothes in, or clothes out.
+      const by = { actor: 'seller', actorId: req.shop._id };
+      if (step === 'receive') await trips.completePickup(order.code, by);
+      else await trips.collectFromShop(order.code, by);
+    }
   }
   res.status(204).end();
 });

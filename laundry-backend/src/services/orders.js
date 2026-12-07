@@ -14,6 +14,7 @@ const { driverPay } = require('./billing');
 const { handleOrderCancellationOffer } = require('./offerService');
 const { tripDistance, hasPoint } = require('./distance');
 const { rulesFor } = require('./zones');
+const trips = require('./trips');
 const { Zone } = require('../models/Zone');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError } = require('../utils/http');
@@ -37,11 +38,18 @@ function legFor(order) {
   return null;
 }
 
-const cancelJobs = (code, extra = {}) =>
-  Job.updateMany(
-    { orderId: code, status: { $in: OPEN_JOB }, ...extra },
-    { status: 'cancelled', current: false, closedAt: new Date() },
-  );
+/** Closes the order's open trips one at a time, so each is recorded in the audit trail. */
+async function cancelJobs(code, extra = {}, by = {}) {
+  const open = await Job.find({ orderId: code, status: { $in: OPEN_JOB }, ...extra });
+  for (const job of open) {
+    const closed = await Job.findOneAndUpdate(
+      { _id: job._id, status: { $in: OPEN_JOB } },
+      { status: 'cancelled', current: false, closedAt: new Date() },
+      { returnDocument: 'after' },
+    );
+    if (closed) await trips.syncStatus(closed, by);
+  }
+}
 
 function assertOpen(order) {
   if (order.cancelled) throw new HttpError(409, 'This order is cancelled');
@@ -68,7 +76,7 @@ function nextDue(time, chosen) {
 async function assignDriver(
   order,
   driver,
-  { distanceKm, auto = false, personal = false, assignmentType, shopId, offerSeconds } = {},
+  { distanceKm, auto = false, personal = false, assignmentType, shopId, offerSeconds, by = {} } = {},
 ) {
   assertOpen(order);
   const leg = legFor(order);
@@ -103,18 +111,21 @@ async function assignDriver(
   }
   const { net, ...pay } = personal ? { net: 0 } : driverPay(billing, leg, distance.km);
 
-  if (!auto) await cancelJobs(order.code);
+  if (!auto) await cancelJobs(order.code, {}, by);
   // With `auto`, a trip another driver holds stays current and blocks this one.
   await Job.updateMany(
     { orderId: order.code, type: leg, status: { $nin: OPEN_JOB } },
     { current: false },
   );
+  let job;
   try {
-    await Job.create({
+    job = await Job.create({
       orderId: order.code,
       type: leg,
       driver: driver._id,
       status: 'offered',
+      tripStatus: 'offered',
+      tripTimes: [{ status: 'offered', at: new Date() }],
       auto,
       assignmentType: assignmentType ?? (auto ? 'auto' : 'admin'),
       shopRef: shopId,
@@ -155,6 +166,7 @@ async function assignDriver(
     if (err.code === 11000) throw new HttpError(409, 'Another change was just made. Try again.');
     throw err;
   }
+  await trips.recordOffered(job, by);
 
   order.driver = driver._id;
   order.driverName = driver.name;
@@ -193,6 +205,8 @@ async function setStage(order, stage) {
     if (order.payment.method !== 'cod') order.payment.paid = true;
   }
   await order.save();
+  // Washing has started, so the clothes have certainly reached the shop.
+  if (stage >= STAGE.PROCESSING) await trips.completePickup(order.code);
   if (stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
@@ -260,8 +274,12 @@ async function cancelOrder(order) {
   await require('./assignment').cancelFor(order.code);
 }
 
-/** Applies what a driver just did with a job to its order. */
-async function syncFromJob(job) {
+/**
+ * Applies what was just done with a job to its trip and its order. `by` names
+ * who did it when that was not the driver.
+ */
+async function syncFromJob(job, by) {
+  await trips.syncStatus(job, by);
   await require('./assignment').onJobChange(job);
   const order = await Order.findOne({ code: job.orderId });
   if (!order || order.cancelled || order.stage === STAGE.DELIVERED) return;

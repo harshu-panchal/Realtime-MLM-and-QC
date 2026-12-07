@@ -22,6 +22,7 @@ const { atTime } = require('../utils/time');
 const { HttpError } = require('../utils/http');
 const { OPEN_JOB, legFor, nextDue, assignDriver } = require('./orders');
 const { openJobsByDriver, whyNot } = require('./driverEligibility');
+const trips = require('./trips');
 
 const MINUTE = 60_000;
 const LEASE_MS = 60_000;
@@ -344,6 +345,7 @@ async function assignPersonal(order, shop, linkId) {
     assignmentType: 'personal',
     shopId: shop._id,
     offerSeconds: settings.assignment.personalOfferMinutes * 60,
+    by: { actor: 'seller', actorId: shop._id },
   });
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, 'assignment.state': { $in: PERSONAL_OK } },
@@ -435,7 +437,13 @@ async function view(order, shop) {
     broadcast,
     drivers: drivers.map(({ _driver, ...rest }) => rest),
     driver: job
-      ? { name: job.driver?.name ?? '', type: job.assignmentType ?? 'admin', status: job.status, offerExpiresAt: job.offerExpiresAt ?? null }
+      ? {
+          name: job.driver?.name ?? '',
+          type: job.assignmentType ?? 'admin',
+          status: job.status,
+          offerExpiresAt: job.offerExpiresAt ?? null,
+          trip: { status: trips.current(job), label: trips.labelFor(job.type, trips.current(job)) },
+        }
       : null,
   };
 }

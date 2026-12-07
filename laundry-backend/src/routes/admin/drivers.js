@@ -196,12 +196,16 @@ router.post('/:id/reject', async (req, res) => {
 });
 
 /** Returns a driver's open work to the unassigned queue. */
-async function releaseJobs(driver) {
+async function releaseJobs(driver, admin) {
   const open = await Job.find({ driver: driver._id, status: { $in: OPEN_JOB } });
   for (const job of open) {
     job.set({ status: 'cancelled', current: false, closedAt: new Date() });
     await job.save();
-    await syncFromJob(job);
+    await syncFromJob(job, {
+      actor: 'admin',
+      actorId: admin?._id ?? null,
+      note: admin?.email ?? '',
+    });
   }
 }
 
@@ -209,7 +213,7 @@ router.post('/:id/reverify', async (req, res) => {
   const driver = await findDriver(req.params.id);
   verification.reverify(driver, req.body ?? {}, req.admin.email);
   await driver.save();
-  await releaseJobs(driver);
+  await releaseJobs(driver, req.admin);
   await respond(res, driver);
 });
 
@@ -226,7 +230,7 @@ router.post('/:id/active', async (req, res) => {
 
   if (!req.body.active) {
     await Session.deleteMany({ driver: driver._id });
-    await releaseJobs(driver);
+    await releaseJobs(driver, req.admin);
   }
   res.json({ ok: true });
 });

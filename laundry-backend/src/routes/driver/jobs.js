@@ -5,6 +5,7 @@ const { Order } = require('../../models/Order');
 const { isFresh } = require('../../services/location');
 const { upload } = require('../../middleware/upload');
 const { syncFromJob } = require('../../services/orders');
+const trips = require('../../services/trips');
 const { licenceExpiry } = require('../../services/verification');
 const { checkFile, saveFile, removeFile } = require('../../utils/files');
 const { dayKey, atTime, addDays } = require('../../utils/time');
@@ -12,7 +13,8 @@ const { HttpError, text, parseWholeNumber } = require('../../utils/http');
 
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_LOCK_MS = 15 * 60 * 1000;
-const MISSED_REASONS = ['Customer unavailable', 'Wrong address', 'Customer asked to reschedule'];
+const IN_HAND = ['picked_up', 'heading_to_drop', 'arrived_at_drop'];
+const MISSED_REASONS =['Customer unavailable', 'Wrong address', 'Customer asked to reschedule'];
 
 const router = express.Router();
 
@@ -43,13 +45,15 @@ router.get('/dashboard', async (req, res) => {
     $lt: atTime(addDays(today, 1)),
   };
 
-  const [open, done, missed, offer] = await Promise.all([
+  const [open, done, missed, offer, carrying] = await Promise.all([
     Job.find({ driver, status: 'assigned' }).sort({ dueAt: 1 }),
     Job.countDocuments({ driver, status: 'done', closedAt: closedToday }),
     Job.countDocuments({ driver, status: 'missed', closedAt: closedToday }),
     req.driver.online
       ? Job.findOne({ driver, status: 'offered', ...stillOpen() }).sort({ createdAt: 1 })
       : null,
+    // Pickups whose clothes the driver still has, on the way to the shop.
+    Job.find({ driver, type: 'pickup', status: 'done', tripStatus: { $in: IN_HAND } }).sort({ closedAt: 1 }),
   ]);
 
   const ofType = (type) => open.filter((job) => job.type === type).map((job) => job.toClient());
@@ -61,7 +65,14 @@ router.get('/dashboard', async (req, res) => {
     offer: offer?.toClient() ?? null,
     pickups: ofType('pickup'),
     deliveries: ofType('delivery'),
+    toShop: carrying.map((job) => job.toClient()),
   });
+});
+
+/** The driver says where the trip has got to: on the way, or arrived. */
+router.post('/:id/trip', async (req, res) => {
+  const job = await trips.driverStep(req.driver, req.params.id, text(req.body?.status), req.body);
+  res.json({ job: job.toClient() });
 });
 
 router.get('/:id', async (req, res) => {

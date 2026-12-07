@@ -1,15 +1,21 @@
 /**
  * Watches for changes worth telling someone about. Reading the database, not
  * hooking each route, covers every way an order moves, and never announces a
- * change that a transaction rolled back.
+ * change that a transaction rolled back. Each message is one of the typed
+ * notifications in ./notifications, with its deep link.
+ *
+ * Assignment decisions and trip status changes are read from the JobEvent audit
+ * trail: one row, one claim, at most one notification per audience.
  */
 const { Order, STAGE, STAGES } = require('../models/Order');
 const { Job } = require('../models/Job');
+const { JobEvent } = require('../models/JobEvent');
+const { Driver } = require('../models/Driver');
 const { ZoneBroadcast } = require('../models/ZoneBroadcast');
 const { Customer } = require('../models/Customer');
 const { Commission } = require('../models/Finance');
 const { getSettings } = require('../models/Settings');
-const { send } = require('./push');
+const { notify } = require('./notifications');
 
 const TICK_MS = 5000;
 const BATCH = 200;
@@ -22,6 +28,7 @@ async function baseline() {
   await Promise.all([
     Order.updateMany({ pushedState: null }, [{ $set: { pushedState: STATE } }], { updatePipeline: true }),
     Job.updateMany({ pushed: null }, { pushed: true }),
+    JobEvent.updateMany({ pushed: null }, { pushed: true }),
     Commission.updateMany({ pushed: null, status: 'approved' }, { pushed: true }),
     Customer.updateMany({ pushed: null, sponsor: { $ne: null } }, { pushed: true }),
   ]);
@@ -42,19 +49,14 @@ async function orders(auto) {
 
     const tag = `${order.code}:${state}`;
     const status = order.cancelled ? 'Cancelled' : STAGES[order.stage];
-    if (auto.orderStatus && (before !== null || order.cancelled || order.stage > STAGE.BOOKED)) {
-      await send('customer', order.customer, {
-        title: `Order #${order.code}`,
-        body: status,
-        tag,
-        link: `/laundry/orders/${order.code}`,
-      });
+    if (before !== null || order.cancelled || order.stage > STAGE.BOOKED) {
+      await notify('order.status', order.customer, { code: order.code, status, tag }, auto);
     }
     if (!order.shop?.id) continue;
     if (before === null && !order.cancelled) {
-      await send('shop', order.shop.id, { title: 'New laundry order', body: `#${order.code}`, tag });
+      await notify('order.new', order.shop.id, { code: order.code, tag }, auto);
     } else if (order.cancelled) {
-      await send('shop', order.shop.id, { title: 'Order cancelled', body: `#${order.code}`, tag });
+      await notify('order.cancelled', order.shop.id, { code: order.code, tag }, auto);
     }
   }
 }
@@ -64,12 +66,13 @@ async function jobs(auto) {
   for (const job of fresh) {
     if (!(await claim(Job, { _id: job._id, pushed: null }, { pushed: true }))) continue;
     // The driver's own request, so it is sent whatever the admin's switches say about customers.
-    if (job.status === 'offered' && auto.driverAssignment) {
-      await send('driver', job.driver, {
-        title: `New ${job.type} request`,
-        body: `#${job.orderId} · ${job.customer.area}`,
-        tag: job.id,
-      });
+    if (job.status === 'offered') {
+      await notify(
+        'trip.offered',
+        job.driver,
+        { code: job.orderId, jobId: job.id, leg: job.type, area: job.customer.area, tag: job.id },
+        auto,
+      );
     }
   }
 }
@@ -79,13 +82,75 @@ async function broadcasts(auto) {
   const fresh = await ZoneBroadcast.find({ pushed: null, status: 'active' }).limit(BATCH);
   for (const broadcast of fresh) {
     if (!(await claim(ZoneBroadcast, { _id: broadcast._id, pushed: null }, { pushed: true }))) continue;
-    if (!auto.driverAssignment) continue;
-    await send('driver', broadcast.targets, {
-      title: 'New pickup request',
-      body: `#${broadcast.orderCode} · ${broadcast.zoneName || 'Nearby'}`,
-      tag: `broadcast:${broadcast.id}`,
-      link: '/driver/requests',
-    });
+    await notify(
+      'trip.request',
+      broadcast.targets,
+      {
+        code: broadcast.orderCode,
+        broadcastId: broadcast.id,
+        zoneName: broadcast.zoneName,
+        tag: `broadcast:${broadcast.id}`,
+      },
+      auto,
+    );
+  }
+}
+
+// Which trip statuses mean the driver is coming to, or is at, which place.
+const AT_CUSTOMER = {
+  pickup: { heading_to_pickup: 'trip.driver_on_the_way', arrived_at_pickup: 'trip.driver_arrived' },
+  delivery: { heading_to_drop: 'trip.driver_on_the_way', arrived_at_drop: 'trip.driver_arrived' },
+};
+const AT_SHOP = {
+  pickup: { heading_to_drop: 'trip.driver_heading_to_shop', arrived_at_drop: 'trip.driver_at_shop' },
+  delivery: { heading_to_pickup: 'trip.driver_heading_to_shop', arrived_at_pickup: 'trip.driver_at_shop' },
+};
+
+// Assignment decisions the seller hears about.
+const FOR_SELLER = {
+  window_expired: 'assignment.window_ended',
+  driver_accepted: 'assignment.driver_accepted',
+  reopened: 'assignment.driver_released',
+  broadcast_expired: 'assignment.broadcast_failed',
+};
+
+/** Tells whoever needs to know about one audit trail row. */
+async function announceEvent(event, auto) {
+  const order = await Order.findOne({ code: event.orderCode }).select('code customer shop cancelled');
+  if (!order) return;
+  const driver = event.driver ? await Driver.findById(event.driver).select('name') : null;
+  const params = {
+    code: order.code,
+    jobId: event.job ? String(event.job) : undefined,
+    leg: event.leg,
+    driverName: driver?.name,
+    tag: `${order.code}:${event.leg ?? 'assignment'}:${event.to ?? event.action}`,
+  };
+  const shopId = order.shop?.id;
+
+  if (event.action !== 'trip_status') {
+    const type = FOR_SELLER[event.action];
+    if (type && shopId && !order.cancelled) await notify(type, shopId, params, auto);
+    return;
+  }
+
+  // Someone else ended the driver's trip: the driver must stop.
+  if (event.to === 'cancelled' && event.actorType !== 'driver' && event.driver) {
+    await notify('trip.cancelled', event.driver, params, auto);
+    return;
+  }
+  if (order.cancelled) return;
+  const toCustomer = AT_CUSTOMER[event.leg]?.[event.to];
+  if (toCustomer) await notify(toCustomer, order.customer, params, auto);
+  const toShop = AT_SHOP[event.leg]?.[event.to];
+  if (toShop && shopId) await notify(toShop, shopId, params, auto);
+}
+
+async function events(auto) {
+  const fresh = await JobEvent.find({ pushed: null }).sort({ at: 1, _id: 1 }).limit(BATCH);
+  for (const event of fresh) {
+    if (!(await claim(JobEvent, { _id: event._id, pushed: null }, { pushed: true }))) continue;
+    await announceEvent(event, auto);
   }
 }
 
@@ -93,12 +158,7 @@ async function referrals(auto) {
   const joined = await Customer.find({ pushed: null, sponsor: { $ne: null } }).limit(BATCH);
   for (const customer of joined) {
     if (!(await claim(Customer, { _id: customer._id, pushed: null }, { pushed: true }))) continue;
-    if (!auto.referralJoined) continue;
-    await send('customer', customer.sponsor, {
-      title: 'Referral joined',
-      body: `${customer.name} joined with your code`,
-      link: '/laundry/refer',
-    });
+    await notify('referral.joined', customer.sponsor, { name: customer.name }, auto);
   }
 }
 
@@ -106,12 +166,7 @@ async function commissions(auto) {
   const credited = await Commission.find({ pushed: null, status: 'approved' }).limit(BATCH);
   for (const commission of credited) {
     if (!(await claim(Commission, { _id: commission._id, pushed: null }, { pushed: true }))) continue;
-    if (!auto.commissionCredited) continue;
-    await send('customer', commission.earner, {
-      title: 'Commission credited',
-      body: `₹${commission.amount} was added to your wallet`,
-      link: '/laundry/wallet',
-    });
+    await notify('commission.credited', commission.earner, { amount: commission.amount }, auto);
   }
 }
 
@@ -120,6 +175,7 @@ async function tick() {
   await orders(auto);
   await jobs(auto);
   await broadcasts(auto);
+  await events(auto);
   await referrals(auto);
   await commissions(auto);
 }

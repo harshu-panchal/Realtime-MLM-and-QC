@@ -10,6 +10,7 @@ const { fullDays } = require('../../services/capacity');
 const { hasPoint } = require('../../services/distance');
 const { shopServices, summary, shopsIn, openShop } = require('../../services/shops');
 const { isFresh, readPoint } = require('../../services/location');
+const { tripView } = require('../../services/trips');
 const { dayKey } = require('../../utils/time');
 const { cancelOrder } = require('../../services/orders');
 const { billView, invoiceView } = require('../../services/invoices');
@@ -239,9 +240,12 @@ router.get('/orders/:code/tracking', async (req, res) => {
   const driver = await Driver.findById(job.driver).select('name phone location');
   const live = isFresh(driver?.location);
   const point = (place) => (hasPoint(place) ? { lat: place.lat, lng: place.lng } : null);
+  const { status, label } = tripView(job);
   return res.json({
     trip: {
       type: job.type,
+      status,
+      label,
       driver: {
         name: driver?.name ?? order.driverName,
         phone: driver?.phone,

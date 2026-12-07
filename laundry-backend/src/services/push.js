@@ -45,14 +45,14 @@ const isConfigured = () => Boolean(firebaseMessaging());
  * Notifies some people of one app. `owners` omitted means all of them. Returns
  * how many devices accepted it. A failure is logged, never thrown.
  */
-async function send(audience, owners, { title, body, tag, link = LINKS[audience] }) {
+async function send(audience, owners, { title, body, tag, link = LINKS[audience], type, data: extra = {} }) {
   try {
     const filter = owners ? { audience, owner: { $in: [].concat(owners) } } : { audience };
     const tokens = await PushToken.distinct('token', filter);
     let delivered = 0;
     for (let i = 0; i < tokens.length; i += BATCH) {
       const batch = tokens.slice(i, i + BATCH);
-      const data = { title, body, link, ...(tag && { eventType: tag }) };
+      const data = { ...extra, title, body, link, ...(type && { type }), ...(tag && { eventType: tag }) };
       const result = await transport({
         tokens: batch,
         notification: { title, body },

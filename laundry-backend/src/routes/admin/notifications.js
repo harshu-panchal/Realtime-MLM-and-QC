@@ -6,6 +6,7 @@ const { Broadcast } = require('../../models/Finance');
 const { getSettings, AUTO_NOTIFICATIONS } = require('../../models/Settings');
 const { HttpError, text } = require('../../utils/http');
 const push = require('../../services/push');
+const { catalog } = require('../../services/notifications');
 
 const AUDIENCES = {
   all_customers: {
@@ -49,6 +50,8 @@ router.get('/', async (_req, res) => {
       label,
       enabled: settings.autoNotifications[id],
     })),
+    // Every automatic notification type, who gets it and where a tap opens.
+    types: catalog(),
     recent: sent.map(({ id, audience, recipients, title, message, at }) => ({
       id,
       audience: AUDIENCES[audience]?.label ?? audience,

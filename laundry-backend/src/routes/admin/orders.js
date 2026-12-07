@@ -247,7 +247,10 @@ router.post('/:code/assign', async (req, res) => {
   if (!servesZone(zone, driver)) {
     throw new HttpError(409, `This driver is not in ${zone.name} right now`);
   }
-  await orders.assignDriver(order, driver, { distanceKm: typedDistance(req.body?.distanceKm) });
+  await orders.assignDriver(order, driver, {
+    distanceKm: typedDistance(req.body?.distanceKm),
+    by: { actor: 'admin', actorId: req.admin._id ?? null, note: req.admin.email ?? '' },
+  });
   await respond(res, order.code);
 });
 

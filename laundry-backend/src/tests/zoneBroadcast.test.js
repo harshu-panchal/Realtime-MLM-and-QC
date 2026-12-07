@@ -242,7 +242,10 @@ describe('Zone broadcast', () => {
     assert.ok(a && b);
     const text = JSON.stringify(message);
     for (const secret of ['Secret Customer', '9123456789', '42 Private Lane']) assert.ok(!text.includes(secret));
-    assert.equal(message.data.link, '/driver/requests');
+    const sentTo = await ZoneBroadcast.findOne({ orderCode: order.code });
+    assert.equal(message.data.link, `/driver/requests/${sentTo.id}`);
+    assert.equal(message.data.type, 'trip.request');
+    assert.equal(message.data.broadcastId, sentTo.id);
   });
 
   it('is idempotent: repeated and simultaneous starts make one broadcast', async () => {

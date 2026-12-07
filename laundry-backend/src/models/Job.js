@@ -12,6 +12,28 @@ const jobSchema = new mongoose.Schema(
       enum: ['offered', 'assigned', 'done', 'missed', 'declined', 'expired', 'cancelled'],
       default: 'offered',
     },
+    // Where the trip itself has got to: see services/trips.js. `status` above
+    // stays the coarse state that pay, stats and eligibility read. Absent on
+    // jobs from before trips were tracked.
+    tripStatus: {
+      type: String,
+      enum: [
+        'offered',
+        'accepted',
+        'heading_to_pickup',
+        'arrived_at_pickup',
+        'picked_up',
+        'heading_to_drop',
+        'arrived_at_drop',
+        'completed',
+        'declined',
+        'expired',
+        'missed',
+        'cancelled',
+      ],
+    },
+    // When each trip status was reached, for the timeline. Who did it is in JobEvent.
+    tripTimes: [new mongoose.Schema({ status: String, at: Date, lat: Number, lng: Number }, { _id: false })],
     // Who chose this driver: an admin, the dispatcher, the seller's own driver,
     // or a driver who won a zone broadcast. Absent on jobs from before sellers assigned.
     assignmentType: { type: String, enum: ['admin', 'auto', 'personal', 'broadcast'] },
@@ -129,6 +151,7 @@ jobSchema.methods.toClient = function toClient() {
     paidOut: Boolean(this.payoutId),
     closedAt: this.closedAt ?? null,
     missedReason: this.missedReason ?? null,
+    trip: require('../services/trips').tripView(this),
   };
 };
 

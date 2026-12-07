@@ -3,6 +3,7 @@ const express = require('express');
 const { ZoneBroadcast } = require('../../models/ZoneBroadcast');
 const { Order, STAGE } = require('../../models/Order');
 const { JobEvent } = require('../../models/JobEvent');
+const trips = require('../../services/trips');
 const { pageLimit } = require('../../utils/query');
 const { text } = require('../../utils/http');
 
@@ -54,14 +55,28 @@ router.get('/escalations', async (_req, res) => {
   });
 });
 
+/**
+ * The audit trail of one booking: assignment decisions and every trip status
+ * change, oldest first. `?leg=pickup|delivery` keeps only that trip's rows.
+ */
 router.get('/history/:code', async (req, res) => {
-  const events = await JobEvent.find({ orderCode: text(req.params.code) }).sort({ at: 1 }).limit(500);
+  const filter = { orderCode: text(req.params.code) };
+  const leg = text(req.query.leg);
+  if (leg) filter.leg = leg;
+  const events = await JobEvent.find(filter).sort({ at: 1, _id: 1 }).limit(500).populate('driver', 'name phone');
   res.json({
     events: events.map((e) => ({
       action: e.action,
+      kind: e.action === 'trip_status' ? 'trip' : 'assignment',
+      leg: e.leg ?? null,
+      job: e.job ? String(e.job) : null,
       from: e.from ?? null,
       to: e.to ?? null,
+      label: e.action === 'trip_status' && e.leg ? trips.labelFor(e.leg, e.to) : null,
       actor: e.actorType,
+      actorId: e.actorId ? String(e.actorId) : null,
+      driver: e.driver?.name ? { id: e.driver.id, name: e.driver.name, phone: e.driver.phone } : null,
+      location: e.location ? { lat: e.location.lat, lng: e.location.lng } : null,
       note: e.note || null,
       at: e.at,
     })),

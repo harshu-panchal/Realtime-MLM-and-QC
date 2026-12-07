@@ -10,6 +10,7 @@ const AUTO_NOTIFICATIONS = {
   driverAssignment: 'Driver assignment',
   referralJoined: 'Referral joined',
   commissionCredited: 'Commission credited',
+  tripUpdates: 'Trip updates: driver on the way and arrived',
 };
 
 const policySectionSchema = new mongoose.Schema(
@@ -229,6 +230,7 @@ const settingsSchema = new mongoose.Schema({
     driverAssignment: { type: Boolean, default: true },
     referralJoined: { type: Boolean, default: true },
     commissionCredited: { type: Boolean, default: true },
+    tripUpdates: { type: Boolean, default: true },
   },
   offerSettings: {
     autoApplyEnabled: { type: Boolean, default: true },
