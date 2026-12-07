@@ -168,7 +168,7 @@ laundryMediaGateway.get("/content/driver", (req, res) => forward(req, res, servi
 
 laundryMediaGateway.get("/:kind/:id/image", (req, res) => {
   const { kind, id } = req.params;
-  if (!["banners", "offers"].includes(kind) || !/^[a-f0-9]{24}$/i.test(id)) {
+  if (!["banners", "offers", "categories", "subcategories"].includes(kind) || !/^[a-f0-9]{24}$/i.test(id)) {
     return fail(res, 404, "Not found");
   }
   return forward(req, res, serviceUrl(`/api/${kind}/${id}/image`));

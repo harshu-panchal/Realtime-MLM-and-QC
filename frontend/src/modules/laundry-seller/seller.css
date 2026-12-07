@@ -428,4 +428,14 @@ img.ls-avatar { object-fit: cover; }
 .ls-reasons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ls-reasons [aria-pressed='true'] { background: var(--blue); color: #fff; }
 .ls-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ls-badges--start { justify-content: flex-start; margin-top: 6px; }
 .ls-badge--amber { background: #fff4df; color: #7a470a; }
+.ls-success { border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; background: #def5ec; color: #0b5a47; }
+.ls-field-error { color: #b42318; font-size: 12px; font-weight: 600; }
+.ls-select__field:disabled { opacity: 0.65; cursor: not-allowed; }
+.ls-select__placeholder { color: var(--muted); }
+.ls-select__empty { padding: 10px 12px; color: var(--muted); font-size: 13px; }
+.ls-select__list button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ls-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls-chips button { min-height: 34px; border-radius: 999px; border: 1px solid #dfe3ec; background: #fff; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.ls-chips button[aria-pressed='true'] { border-color: var(--blue); background: var(--blue-soft); color: #0433c2; font-weight: 700; }

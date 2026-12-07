@@ -36,7 +36,15 @@ export const laundryNavItems = [
       { label: "Commission & Payouts", path: `${BASE}/sellers/payouts` },
     ],
   },
-  { label: "Services & Pricing", path: `${BASE}/services`, icon: WashingMachine },
+  {
+    label: "Service Management",
+    icon: WashingMachine,
+    children: [
+      { label: "Category Management", path: `${BASE}/categories` },
+      { label: "Subcategory Management", path: `${BASE}/subcategories` },
+      { label: "Services & Pricing", path: `${BASE}/services` },
+    ],
+  },
   { label: "Offers & Discounts", path: `${BASE}/offers`, icon: BadgePercent },
   { label: "Banners", path: `${BASE}/banners`, icon: Image },
   { label: "Fees, GST & Commission", path: `${BASE}/billing`, icon: Receipt },

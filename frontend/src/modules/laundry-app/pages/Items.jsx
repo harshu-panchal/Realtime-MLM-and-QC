@@ -143,6 +143,7 @@ export default function Items() {
                     <li key={item.id} className="card item">
                       <div>
                         <h2>{item.name}</h2>
+                        {item.subcategoryName && <p className="muted">{item.subcategoryName}</p>}
                         <p className="item__price">
                           <strong>{formatRupees(item.price)}</strong> / {item.unit}
                         </p>

@@ -1351,7 +1351,7 @@ async function adminGetOfferAnalytics(query = {}) {
         serviceId: svc?.id ?? null,
         name: svc?.name ?? item.name,
         category: item.category || svc?.category || '',
-        categoryLabel: SERVICE_CATEGORIES[item.category || svc?.category] || 'Other',
+        categoryLabel: item.categoryName || SERVICE_CATEGORIES[item.category || svc?.category] || 'Other',
         orders: 0,
         units: 0,
         grossRevenue: 0,

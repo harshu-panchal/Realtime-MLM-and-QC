@@ -26,6 +26,10 @@ const itemSchema = new mongoose.Schema(
     serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
     name: String,
     category: String,
+    categoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
+    categoryName: String,
+    subcategoryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Subcategory', default: null },
+    subcategoryName: String,
     // For a partner shop's item: the general service type of its category.
     serviceType: String,
     unit: String,

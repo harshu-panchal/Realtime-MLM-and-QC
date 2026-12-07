@@ -1,7 +1,11 @@
 /** The laundry seller app's API: sign up, shop details, price list and orders. */
 const crypto = require('node:crypto');
 const express = require('express');
+const mongoose = require('mongoose');
 const { Shop, ShopSession, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../../models/Shop');
+const { Category } = require('../../models/Category');
+const { Subcategory } = require('../../models/Subcategory');
+const { SellerService, SERVICE_STATUSES } = require('../../models/SellerService');
 const { ShopPayout } = require('../../models/ShopPayout');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
@@ -20,8 +24,6 @@ const { sendOtp, verifyOtp, sha256 } = require('../../utils/otp');
 const { HttpError, text, parsePhone, parseWholeNumber } = require('../../utils/http');
 
 const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
-const MAX_CATEGORIES = 20;
-const MAX_ITEMS = 100;
 
 const router = express.Router();
 
@@ -226,15 +228,6 @@ router.patch('/me/open', async (req, res) => {
   await respond(res, req.shop);
 });
 
-function readName(value, label, max) {
-  const name = text(value);
-  if (name.length < 2 || name.length > max) throw new HttpError(400, `Enter a ${label} name (2 to ${max} characters)`);
-  return name;
-}
-
-const isTaken = (list, name, except) =>
-  list.some((entry) => entry !== except && entry.name.toLowerCase() === name.toLowerCase());
-
 function readType(value) {
   const type = text(value);
   if (!Object.hasOwn(SERVICE_CATEGORIES, type)) throw new HttpError(400, 'Choose a service type');
@@ -242,6 +235,55 @@ function readType(value) {
 }
 
 const price = (value) => parseWholeNumber(value, { label: 'Price', min: 1, max: 100000 });
+
+function parseServicePrice(value) {
+  const raw = text(value);
+  const num = Number(raw);
+  if (!raw || !Number.isFinite(num) || num <= 0 || num > 100000) {
+    throw new HttpError(400, 'Price must be greater than zero (up to ₹1,00,000)');
+  }
+  return Math.round(num * 100) / 100;
+}
+
+function parseItemName(value) {
+  const itemName = text(value);
+  if (itemName.length < 2 || itemName.length > 80) {
+    throw new HttpError(400, 'Item name must be between 2 and 80 characters');
+  }
+  return itemName;
+}
+
+function serviceToClient(svc) {
+  const cat = svc.categoryId && typeof svc.categoryId === 'object' && svc.categoryId._id ? svc.categoryId : null;
+  const sub = svc.subcategoryId && typeof svc.subcategoryId === 'object' && svc.subcategoryId._id ? svc.subcategoryId : null;
+  return {
+    id: String(svc._id),
+    sellerId: String(svc.sellerId),
+    categoryId: cat ? String(cat._id) : String(svc.categoryId),
+    categoryName: cat?.name ?? '',
+    categorySlug: cat?.slug ?? '',
+    categoryStatus: cat?.status ?? '',
+    categoryImageUrl: cat?.image ? `/api/categories/${cat._id}/image?v=${cat.image.split('/').pop()}` : '',
+    subcategoryId: sub ? String(sub._id) : String(svc.subcategoryId),
+    subcategoryName: sub?.name ?? '',
+    subcategorySlug: sub?.slug ?? '',
+    subcategoryStatus: sub?.status ?? '',
+    subcategoryImageUrl: sub?.image ? `/api/subcategories/${sub._id}/image?v=${sub.image.split('/').pop()}` : '',
+    itemName: svc.itemName,
+    price: svc.price,
+    status: svc.status,
+    createdAt: svc.createdAt,
+    updatedAt: svc.updatedAt,
+  };
+}
+
+async function listSellerServices(shopId) {
+  const rows = await SellerService.find({ sellerId: shopId })
+    .populate('categoryId', 'name slug status image displayOrder')
+    .populate('subcategoryId', 'name slug status image displayOrder')
+    .sort({ createdAt: -1 });
+  return rows.map(serviceToClient);
+}
 
 function findCategory(req) {
   requireApproved(req);
@@ -257,15 +299,205 @@ function findItem(req) {
   return { category, item };
 }
 
-router.post('/categories', async (req, res) => {
+router.get('/categories', async (_req, res) => {
+  const categories = await Category.find({ status: 'active' }).sort({ displayOrder: 1, name: 1 });
+  res.json({
+    categories: categories.map((cat) => ({
+      id: String(cat._id),
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description || '',
+      imageUrl: cat.image ? `/api/categories/${cat._id}/image?v=${cat.image.split('/').pop()}` : '',
+      displayOrder: cat.displayOrder ?? 0,
+      status: cat.status,
+    })),
+  });
+});
+
+router.get('/subcategories/:categoryId', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.categoryId)) {
+    throw new HttpError(404, 'Category not found');
+  }
+  const category = await Category.findById(req.params.categoryId);
+  if (!category) throw new HttpError(404, 'Category not found');
+
+  // If parent category is deactivated, none of its subcategories are available to sellers.
+  if (category.status !== 'active') {
+    return res.json({ subcategories: [], categoryActive: false });
+  }
+
+  const subcategories = await Subcategory.find({ categoryId: category._id, status: 'active' }).sort({
+    displayOrder: 1,
+    name: 1,
+  });
+  return res.json({
+    categoryActive: true,
+    subcategories: subcategories.map((sub) => ({
+      id: String(sub._id),
+      categoryId: String(sub.categoryId),
+      name: sub.name,
+      slug: sub.slug,
+      description: sub.description || '',
+      imageUrl: sub.image ? `/api/subcategories/${sub._id}/image?v=${sub.image.split('/').pop()}` : '',
+      displayOrder: sub.displayOrder ?? 0,
+      status: sub.status,
+    })),
+  });
+});
+
+router.post('/categories', async () => {
+  throw new HttpError(403, 'Sellers cannot create categories. Select a category created by admin.');
+});
+
+router.post('/subcategories', async () => {
+  throw new HttpError(403, 'Sellers cannot create subcategories. Select a subcategory created by admin.');
+});
+
+router.get('/services', async (req, res) => {
   requireApproved(req);
-  const { categories } = req.shop;
-  const name = readName(req.body?.name, 'category', 40);
-  if (categories.length >= MAX_CATEGORIES) throw new HttpError(409, `You can have up to ${MAX_CATEGORIES} categories`);
-  if (isTaken(categories, name)) throw new HttpError(409, 'This category already exists');
-  categories.push({ name, type: readType(req.body?.type), items: [] });
-  await req.shop.save();
-  await respond(res, req.shop, 201);
+  const services = await listSellerServices(req.shop._id);
+  res.json({
+    services,
+    legacyCategories: req.shop.categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      type: category.type ?? '',
+      days: category.days,
+      items: category.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        pricingModel: item.pricingModel,
+        price: item.price,
+        available: item.available,
+      })),
+    })),
+  });
+});
+
+router.post('/services', async (req, res) => {
+  requireApproved(req);
+  const rawCategoryId = text(req.body?.categoryId);
+  const rawSubcategoryId = text(req.body?.subcategoryId);
+  if (!mongoose.isValidObjectId(rawCategoryId)) throw new HttpError(400, 'Select a valid category');
+  if (!mongoose.isValidObjectId(rawSubcategoryId)) throw new HttpError(400, 'Select a valid subcategory');
+
+  const [category, subcategory] = await Promise.all([
+    Category.findById(rawCategoryId),
+    Subcategory.findById(rawSubcategoryId),
+  ]);
+
+  if (!category || category.status !== 'active') {
+    throw new HttpError(400, 'Selected category does not exist or is inactive');
+  }
+  if (!subcategory || subcategory.status !== 'active') {
+    throw new HttpError(400, 'Selected subcategory does not exist or is inactive');
+  }
+  if (String(subcategory.categoryId) !== String(category._id)) {
+    throw new HttpError(400, 'Selected subcategory does not belong to the chosen category');
+  }
+
+  const itemName = parseItemName(req.body?.itemName);
+  const servicePrice = parseServicePrice(req.body?.price);
+  const itemNameLower = itemName.toLowerCase();
+
+  const duplicate = await SellerService.findOne({
+    sellerId: req.shop._id,
+    categoryId: category._id,
+    subcategoryId: subcategory._id,
+    itemNameLower,
+  }).lean();
+  if (duplicate) {
+    throw new HttpError(409, 'This item already exists under the selected category and subcategory');
+  }
+
+  const created = await SellerService.create({
+    sellerId: req.shop._id,
+    categoryId: category._id,
+    subcategoryId: subcategory._id,
+    itemName,
+    price: servicePrice,
+    status: 'active',
+  });
+  await created.populate([
+    { path: 'categoryId', select: 'name slug status image displayOrder' },
+    { path: 'subcategoryId', select: 'name slug status image displayOrder' },
+  ]);
+
+  const services = await listSellerServices(req.shop._id);
+  res.status(201).json({ service: serviceToClient(created), services });
+});
+
+router.put('/services/:id', async (req, res) => {
+  requireApproved(req);
+  const serviceId = requireId(req.params.id, 'Service');
+  const existing = await SellerService.findById(serviceId);
+  if (!existing) throw new HttpError(404, 'Service not found');
+  if (String(existing.sellerId) !== String(req.shop._id)) {
+    throw new HttpError(403, 'You can only manage your own services');
+  }
+
+  const rawCategoryId = req.body?.categoryId !== undefined ? text(req.body.categoryId) : String(existing.categoryId);
+  const rawSubcategoryId =
+    req.body?.subcategoryId !== undefined ? text(req.body.subcategoryId) : String(existing.subcategoryId);
+
+  if (!mongoose.isValidObjectId(rawCategoryId)) throw new HttpError(400, 'Select a valid category');
+  if (!mongoose.isValidObjectId(rawSubcategoryId)) throw new HttpError(400, 'Select a valid subcategory');
+
+  const categoryChanged = String(rawCategoryId) !== String(existing.categoryId);
+  const subcategoryChanged = String(rawSubcategoryId) !== String(existing.subcategoryId);
+
+  const [category, subcategory] = await Promise.all([
+    Category.findById(rawCategoryId),
+    Subcategory.findById(rawSubcategoryId),
+  ]);
+  if (!category) throw new HttpError(400, 'Selected category does not exist');
+  if (!subcategory) throw new HttpError(400, 'Selected subcategory does not exist');
+  if (String(subcategory.categoryId) !== String(category._id)) {
+    throw new HttpError(400, 'Selected subcategory does not belong to the chosen category');
+  }
+
+  // Allow keeping a historical deactivated mapping when only editing item name/price/status,
+  // but reject any new/changed assignment to an inactive category or subcategory.
+  if (categoryChanged && category.status !== 'active') {
+    throw new HttpError(400, 'Cannot assign a deactivated category');
+  }
+  if ((categoryChanged || subcategoryChanged) && (category.status !== 'active' || subcategory.status !== 'active')) {
+    throw new HttpError(400, 'Cannot assign an inactive category or subcategory');
+  }
+
+  const itemName = req.body?.itemName !== undefined ? parseItemName(req.body.itemName) : existing.itemName;
+  const servicePrice = req.body?.price !== undefined ? parseServicePrice(req.body.price) : existing.price;
+  const nextStatus = req.body?.status !== undefined ? text(req.body.status) : existing.status;
+  if (!SERVICE_STATUSES.includes(nextStatus)) {
+    throw new HttpError(400, 'Status must be active or inactive');
+  }
+
+  const duplicate = await SellerService.findOne({
+    _id: { $ne: existing._id },
+    sellerId: req.shop._id,
+    categoryId: category._id,
+    subcategoryId: subcategory._id,
+    itemNameLower: itemName.toLowerCase(),
+  }).lean();
+  if (duplicate) {
+    throw new HttpError(409, 'This item already exists under the selected category and subcategory');
+  }
+
+  existing.set({
+    categoryId: category._id,
+    subcategoryId: subcategory._id,
+    itemName,
+    price: servicePrice,
+    status: nextStatus,
+  });
+  await existing.save();
+  await existing.populate([
+    { path: 'categoryId', select: 'name slug status image displayOrder' },
+    { path: 'subcategoryId', select: 'name slug status image displayOrder' },
+  ]);
+
+  const services = await listSellerServices(req.shop._id);
+  res.json({ service: serviceToClient(existing), services });
 });
 
 router.patch('/categories/:category', async (req, res) => {
@@ -284,16 +516,8 @@ router.delete('/categories/:category', async (req, res) => {
   await respond(res, req.shop);
 });
 
-router.post('/categories/:category/items', async (req, res) => {
-  const { items } = findCategory(req);
-  const name = readName(req.body?.name, 'item', 60);
-  const pricingModel = text(req.body?.pricingModel);
-  if (!Object.hasOwn(PRICING_MODELS, pricingModel)) throw new HttpError(400, 'Choose a pricing model');
-  if (items.length >= MAX_ITEMS) throw new HttpError(409, `A category can have up to ${MAX_ITEMS} items`);
-  if (isTaken(items, name)) throw new HttpError(409, 'This item already exists in the category');
-  items.push({ name, pricingModel, price: price(req.body?.price) });
-  await req.shop.save();
-  await respond(res, req.shop, 201);
+router.post('/categories/:category/items', async () => {
+  throw new HttpError(403, 'Add services by selecting an existing admin category and subcategory.');
 });
 
 router.patch('/categories/:category/items/:item', async (req, res) => {

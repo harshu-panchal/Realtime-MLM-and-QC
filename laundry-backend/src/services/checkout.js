@@ -48,13 +48,17 @@ async function readItems(input, { session, shop } = {}) {
 
   // A partner shop sells from its own list.
   const services = shop
-    ? shopServices(shop)
+    ? (await shopServices(shop, { session }))
         .filter((s) => quantities.has(s.id))
         .map((s) => ({
           _id: s.id,
           id: s.id,
           name: s.name,
-          category: s.categoryName,
+          category: s.categoryName || s.category,
+          categoryId: s.categoryId ?? null,
+          categoryName: s.categoryName || '',
+          subcategoryId: s.subcategoryId ?? null,
+          subcategoryName: s.subcategoryName || '',
           serviceType: s.serviceType,
           days: s.days,
           pricingModel: s.unit,
@@ -69,6 +73,10 @@ async function readItems(input, { session, shop } = {}) {
     serviceId: s._id,
     name: s.name,
     category: s.category,
+    categoryId: s.categoryId ?? null,
+    categoryName: s.categoryName ?? '',
+    subcategoryId: s.subcategoryId ?? null,
+    subcategoryName: s.subcategoryName ?? '',
     serviceType: s.serviceType,
     days: s.days,
     unit: s.pricingModel,
@@ -184,8 +192,8 @@ async function nextOrderCode() {
 }
 
 function serviceName(items) {
-  const categories = [...new Set(items.map((item) => item.category))];
-  return categories.length > 1 ? 'Mixed services' : SERVICE_CATEGORIES[categories[0]] ?? categories[0];
+  const names = [...new Set(items.map((item) => item.categoryName || SERVICE_CATEGORIES[item.category] || item.category))];
+  return names.length > 1 ? 'Mixed services' : names[0];
 }
 
 const otp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');

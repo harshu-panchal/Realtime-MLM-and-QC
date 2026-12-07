@@ -13,6 +13,10 @@ const adminRoutes = require('./src/routes/admin');
 const { Job } = require('./src/models/Job');
 const { Offer } = require('./src/models/Offer');
 const { OfferRedemption } = require('./src/models/OfferRedemption');
+const { Category } = require('./src/models/Category');
+const { Subcategory } = require('./src/models/Subcategory');
+const { SellerService } = require('./src/models/SellerService');
+const { categoryMediaRouter, subcategoryMediaRouter } = require('./src/routes/categoryMedia');
 const { startDispatcher } = require('./src/services/dispatch');
 const { startNotifier } = require('./src/services/notifier');
 const { expireStaleReservations } = require('./src/services/offerService');
@@ -49,6 +53,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/customer', require('./src/routes/customer'));
 app.use('/api/offers', customerOfferRouter);
 app.use('/api/banners', require('./src/routes/banners'));
+app.use('/api/categories', categoryMediaRouter);
+app.use('/api/subcategories', subcategoryMediaRouter);
 app.use('/api/content', require('./src/routes/content').router);
 app.use(notFound);
 app.use(errorHandler);
@@ -71,7 +77,14 @@ function startServer() {
       }, 60_000);
       timer.unref();
       // Replaces job and offer indexes left by earlier versions without delaying API readiness.
-      Promise.all([Job.syncIndexes(), Offer.syncIndexes(), OfferRedemption.syncIndexes()]).catch((err) => {
+      Promise.all([
+        Job.syncIndexes(),
+        Offer.syncIndexes(),
+        OfferRedemption.syncIndexes(),
+        Category.syncIndexes(),
+        Subcategory.syncIndexes(),
+        SellerService.syncIndexes(),
+      ]).catch((err) => {
         console.error('Index sync failed:', err.message);
       });
     })

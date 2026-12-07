@@ -29,16 +29,18 @@ router.get('/shops', async (req, res) => {
   const address = findAddress(req.customer, req.query.addressId);
   const zones = await activeZones();
   const { zone } = placeIn(zones, address?.location);
-  res.json({ shops: (await shopsIn(zones, zone)).map(summary) });
+  const available = await shopsIn(zones, zone);
+  res.json({ shops: available.map(({ shop, categories }) => summary(shop, categories)) });
 });
 
 // With ?shopId, the price list is that shop's own.
 router.get('/catalog', async (req, res) => {
   const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
-  const [services, settings, zones] = await Promise.all([
+  const [services, settings, zones, shopList] = await Promise.all([
     Service.find({ available: true }).sort({ _id: 1 }),
     getSettings(),
     activeZones(),
+    shop ? shopServices(shop) : null,
   ]);
   const full = await fullDays(settings.slots);
   // Minimum order and pickup times for each saved address, by its zone.
@@ -57,15 +59,22 @@ router.get('/catalog', async (req, res) => {
     ];
   });
   const list = shop
-    ? shopServices(shop)
+    ? shopList
     : services.map((s) => ({ id: s.id, category: s.category, name: s.name, unit: s.pricingModel, price: s.price }));
-  // A shop's categories are its own, so their names go with the list.
+  // A shop's categories are resolved from its active SellerServices and any unmigrated legacy categories.
   const shopCategories =
     shop &&
-    [...new Map(list.map((s) => [s.category, { id: s.category, label: s.categoryName, type: s.serviceType }])).values()];
+    [
+      ...new Map(
+        list.map((s) => [
+          s.category,
+          { id: s.category, label: s.categoryName, type: s.serviceType, imageUrl: s.categoryImageUrl || '' },
+        ]),
+      ).values(),
+    ];
   res.json({
     categories: shop ? Object.fromEntries(shopCategories.map((c) => [c.id, c.label])) : SERVICE_CATEGORIES,
-    shop: shop ? summary(shop) : null,
+    shop: shop ? summary(shop, shopCategories.map((c) => c.label)) : null,
     ...(shop && { shopCategories }),
     services: list,
     slots: openSlots(settings.slots, full),

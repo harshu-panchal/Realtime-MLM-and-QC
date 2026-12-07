@@ -2628,3 +2628,89 @@
 .laundry-admin .order-view__manage .panel__actions > :only-child {
   grid-column: 1 / -1;
 }
+
+/* ---------- Service Category & Subcategory Management ---------- */
+.laundry-admin .inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.laundry-admin .catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.laundry-admin .catalog-filter-select {
+  height: 48px;
+  min-width: 210px;
+  padding: 0 14px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.laundry-admin .catalog-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.laundry-admin .catalog-thumb {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--card-border);
+  background: var(--surface);
+}
+
+.laundry-admin .catalog-thumb--placeholder {
+  display: inline-grid;
+  place-items: center;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+
+.laundry-admin .catalog-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.laundry-admin .catalog-preview img {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+.laundry-admin .catalog-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.laundry-admin .catalog-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.laundry-admin .catalog-summary-grid .block strong {
+  display: block;
+  font-size: 22px;
+}

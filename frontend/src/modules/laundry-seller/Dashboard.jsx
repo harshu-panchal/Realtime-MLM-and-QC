@@ -1,32 +1,46 @@
-import { useState } from 'react'
-import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Trash2, UserRound, Wallet, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
 import Avatar from './Avatar.jsx'
-import Select from './Select.jsx'
-import Dialog from './Dialog.jsx'
+import ServiceForm from './ServiceForm.jsx'
 import Orders from './Orders.jsx'
 import useOrders from './useOrders.js'
 
-const DAY_OPTIONS = Object.fromEntries(
-  [1, 2, 3, 4, 5, 7, 10, 14].map((n) => [String(n), `Delivery in ${n} ${n === 1 ? 'day' : 'days'}`]),
-)
-
 const TABS = [
-  ['catalog', 'Categories', LayoutGrid],
+  ['services', 'Services', LayoutGrid],
   ['orders', 'Orders', ClipboardList],
   ['earnings', 'Earnings', Wallet],
   ['profile', 'Profile', UserRound],
 ]
 
 export default function Dashboard({ data, act, request, error, onLogout }) {
-  const { shop, pricingModels, serviceTypes } = data
-  // A shop with nothing on sale starts on its menu; otherwise on its orders.
+  const { shop } = data
+  const [services, setServices] = useState([])
+  const [legacyCategories, setLegacyCategories] = useState(() => shop.categories ?? [])
+  const [loadingServices, setLoadingServices] = useState(true)
+  const [servicesError, setServicesError] = useState('')
   const [tab, setTab] = useState(() =>
-    shop.categories.some((c) => c.items.some((i) => i.available)) ? 'orders' : 'catalog',
+    shop.categories.some((c) => c.items.some((i) => i.available)) ? 'orders' : 'services',
   )
-  // Watched on every section, so a new order is noticed wherever the owner is.
   const orders = useOrders(request, tab === 'orders')
+
+  const refreshServices = useCallback(async () => {
+    setServicesError('')
+    try {
+      const res = await request('/services')
+      setServices(res?.services ?? [])
+      if (res?.legacyCategories) setLegacyCategories(res.legacyCategories)
+    } catch (err) {
+      setServicesError(err.message)
+    } finally {
+      setLoadingServices(false)
+    }
+  }, [request])
+
+  useEffect(() => {
+    refreshServices()
+  }, [refreshServices])
 
   return (
     <div className="ls-shell">
@@ -82,12 +96,14 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
             {error}
           </p>
         )}
-        {tab === 'catalog' && (
-          <Catalog
-            shop={shop}
-            pricingModels={pricingModels}
-            serviceTypes={serviceTypes}
-            act={act}
+        {tab === 'services' && (
+          <ServicesCatalog
+            services={services}
+            legacyCategories={legacyCategories}
+            loading={loadingServices}
+            error={servicesError}
+            onReload={refreshServices}
+            onServicesChange={setServices}
             request={request}
           />
         )}
@@ -104,29 +120,63 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
   )
 }
 
-function Catalog({ shop, pricingModels, serviceTypes, act, request }) {
-  const [name, setName] = useState('')
-  const [type, setType] = useState('')
-  const [adding, setAdding] = useState(false)
+function ServicesCatalog({
+  services,
+  legacyCategories,
+  loading,
+  error,
+  onReload,
+  onServicesChange,
+  request,
+}) {
+  // null | { mode: 'add' } | { mode: 'edit', service }
+  const [formState, setFormState] = useState(null)
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [togglingId, setTogglingId] = useState('')
 
-  const addCategory = async (event) => {
-    event.preventDefault()
-    if (await act('/categories', { method: 'POST', body: { name, type } })) {
-      setName('')
-      setType('')
-      setAdding(false)
-    }
+  const categoriesUsed = [
+    ...new Map(services.map((s) => [s.categoryId, { id: s.categoryId, name: s.categoryName }])).values(),
+  ]
+  const visible =
+    categoryFilter === 'all' ? services : services.filter((s) => s.categoryId === categoryFilter)
+
+  const handleSaved = (response, successText) => {
+    if (response?.services) onServicesChange(response.services)
+    else onReload()
+    setFormState(null)
+    setActionError('')
+    setNotice(successText)
   }
 
-  const items = shop.categories.flatMap((c) => c.items)
+  const toggleStatus = async (service) => {
+    setTogglingId(service.id)
+    setActionError('')
+    setNotice('')
+    const nextStatus = service.status === 'active' ? 'inactive' : 'active'
+    try {
+      const response = await request(`/services/${service.id}`, {
+        method: 'PUT',
+        body: { status: nextStatus },
+      })
+      if (response?.services) onServicesChange(response.services)
+      else onReload()
+      setNotice(`${service.itemName} ${nextStatus === 'active' ? 'activated' : 'paused'}`)
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setTogglingId('')
+    }
+  }
 
   return (
     <>
       <div className="ls-stats ls-stats--three">
         {[
-          ['Categories', shop.categories.length],
-          ['Items', items.length],
-          ['On sale', items.filter((i) => i.available).length],
+          ['Services', services.length],
+          ['Active', services.filter((s) => s.status === 'active').length],
+          ['Categories', categoriesUsed.length],
         ].map(([label, value]) => (
           <div key={label} className="ls-card">
             <strong>{value}</strong>
@@ -136,211 +186,152 @@ function Catalog({ shop, pricingModels, serviceTypes, act, request }) {
       </div>
 
       <div className="ls-line">
-        <h2>Your menu</h2>
-        <button type="button" className={adding ? 'ls-soft' : 'ls-primary'} onClick={() => setAdding(!adding)}>
-          {adding ? <X size={16} /> : <Plus size={16} />}
-          {adding ? 'Cancel' : 'Category'}
-        </button>
-      </div>
-
-      {adding && (
-        <form className="ls-card ls-form" onSubmit={addCategory}>
-          <label>
-            Category name
-            <input
-              required
-              autoFocus
-              minLength={2}
-              maxLength={40}
-              placeholder="e.g. Curtains"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <div className="ls-field">
-            Service type
-            <Select label="Service type" placeholder="Choose a type" options={serviceTypes} value={type} onChange={setType} />
-          </div>
-          <p className="ls-muted">Offers for this service type apply to the category.</p>
-          <button type="submit" className="ls-primary" disabled={!type}>
-            Add category
-          </button>
-        </form>
-      )}
-      {shop.categories.length === 0 && (
-        <div className="ls-card ls-empty">
-          <Shirt size={32} />
-          <p>Add a category and its items. Customers see your shop once it has an item on sale.</p>
-        </div>
-      )}
-      {shop.categories.map((category) => (
-        <Category
-          key={category.id}
-          category={category}
-          pricingModels={pricingModels}
-          serviceTypes={serviceTypes}
-          act={act}
-          request={request}
-        />
-      ))}
-    </>
-  )
-}
-
-const EMPTY_ITEM = { name: '', price: '', pricingModel: 'piece' }
-
-function Category({ category, pricingModels, serviceTypes, act, request }) {
-  // The price change or removal waiting to be confirmed.
-  const [asking, setAsking] = useState(null)
-  const [price, setPrice] = useState('')
-  const [item, setItem] = useState(EMPTY_ITEM)
-  const [adding, setAdding] = useState(category.items.length === 0)
-  const path = `/categories/${category.id}`
-  const bind = (field) => ({
-    value: item[field],
-    onChange: (e) => setItem((i) => ({ ...i, [field]: e.target.value })),
-  })
-
-  const addItem = async (event) => {
-    event.preventDefault()
-    if (await act(`${path}/items`, { method: 'POST', body: item })) setItem(EMPTY_ITEM)
-  }
-
-  const editPrice = (entry) => {
-    setPrice(String(entry.price))
-    setAsking({ type: 'price', entry })
-  }
-
-  return (
-    <section className="ls-card">
-      <div className="ls-line">
-        <div>
-          <h2>{category.name}</h2>
-          <span className="ls-muted">
-            {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
-          </span>
-        </div>
+        <h2>Your services</h2>
         <button
           type="button"
-          className="ls-icon ls-icon--danger"
-          aria-label={`Remove ${category.name}`}
-          onClick={() => setAsking({ type: 'category' })}
+          className={formState ? 'ls-ghost' : 'ls-primary'}
+          onClick={() => {
+            setNotice('')
+            setActionError('')
+            setFormState(formState ? null : { mode: 'add' })
+          }}
         >
-          <Trash2 size={17} />
+          {formState ? <X size={16} /> : <Plus size={16} />}
+          {formState ? 'Close' : 'Add Service'}
         </button>
       </div>
-      <Select
-        label="Service type"
-        placeholder="Choose a service type"
-        options={serviceTypes}
-        value={category.type}
-        onChange={(value) => act(path, { method: 'PATCH', body: { type: value } })}
-      />
-      <Select
-        label="Delivery time"
-        options={DAY_OPTIONS}
-        value={String(category.days)}
-        onChange={(days) => act(path, { method: 'PATCH', body: { days: Number(days) } })}
-      />
-      <ul>
-        {category.items.map((entry) => (
-          <li key={entry.id} className="ls-line ls-divided">
-            <div>
-              <strong>{entry.name}</strong>
-              <p className="ls-muted">
-                <span className="ls-price">₹{entry.price}</span> · {pricingModels[entry.pricingModel]}
-              </p>
-              {!entry.available && <span className="ls-badge ls-badge--grey">Not on sale</span>}
-            </div>
-            <div className="ls-actions">
-              <button type="button" className="ls-icon" aria-label={`Change price of ${entry.name}`} onClick={() => editPrice(entry)}>
-                <Pencil size={16} />
-              </button>
-              <button
-                type="button"
-                className="ls-icon"
-                aria-label={`${entry.available ? 'Pause' : 'Resume'} ${entry.name}`}
-                onClick={() =>
-                  act(`${path}/items/${entry.id}`, { method: 'PATCH', body: { available: !entry.available } })
-                }
-              >
-                {entry.available ? <Pause size={16} /> : <Play size={16} />}
-              </button>
-              <button
-                type="button"
-                className="ls-icon ls-icon--danger"
-                aria-label={`Delete ${entry.name}`}
-                onClick={() => setAsking({ type: 'item', entry })}
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {adding ? (
-        <form className="ls-form ls-additem" onSubmit={addItem}>
-          <input required minLength={2} maxLength={60} aria-label="Item name" placeholder="Item name" {...bind('name')} />
-          <div className="ls-row">
-            <input required type="number" min={1} max={100000} step={1} aria-label="Price" placeholder="Price ₹" {...bind('price')} />
-            <Select
-              label="Pricing"
-              options={pricingModels}
-              value={item.pricingModel}
-              onChange={(pricingModel) => setItem((i) => ({ ...i, pricingModel }))}
-            />
-          </div>
-          <div className="ls-row">
-            <button type="button" className="ls-ghost" onClick={() => setAdding(false)}>
-              Close
-            </button>
-            <button type="submit" className="ls-primary">
-              Add item
-            </button>
-          </div>
-        </form>
-      ) : (
-        <button type="button" className="ls-soft" onClick={() => setAdding(true)}>
-          <Plus size={16} /> Add item
-        </button>
+
+      {notice && (
+        <p className="ls-success" role="status">
+          {notice}
+        </p>
       )}
-      {asking?.type === 'price' && (
-        <Dialog
-          title={`New price for ${asking.entry.name}`}
-          submitLabel="Save price"
-          disabled={!price}
-          onSubmit={() => request(`${path}/items/${asking.entry.id}`, { method: 'PATCH', body: { price } })}
-          onClose={() => setAsking(null)}
-        >
-          <input
-            required
-            autoFocus
-            type="number"
-            min={1}
-            max={100000}
-            step={1}
-            aria-label="Price in rupees"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-          />
-        </Dialog>
+      {(error || actionError) && (
+        <p className="ls-alert" role="alert">
+          {actionError || error}
+        </p>
       )}
-      {(asking?.type === 'item' || asking?.type === 'category') && (
-        <Dialog
-          danger
-          title={asking.type === 'item' ? `Delete ${asking.entry.name}?` : `Remove ${category.name}?`}
-          message={
-            asking.type === 'item'
-              ? 'To stop selling it for a while, pause it instead.'
-              : 'All the items in this category are removed too.'
-          }
-          submitLabel="Delete"
-          onSubmit={() =>
-            request(asking.type === 'item' ? `${path}/items/${asking.entry.id}` : path, { method: 'DELETE' })
-          }
-          onClose={() => setAsking(null)}
+
+      {formState && (
+        <ServiceForm
+          key={formState.mode === 'edit' ? formState.service.id : 'new'}
+          editing={formState.mode === 'edit' ? formState.service : null}
+          request={request}
+          onSaved={handleSaved}
+          onCancel={() => setFormState(null)}
         />
       )}
-    </section>
+
+      {categoriesUsed.length > 1 && (
+        <div className="ls-chips" role="group" aria-label="Filter by category">
+          <button
+            type="button"
+            aria-pressed={categoryFilter === 'all'}
+            onClick={() => setCategoryFilter('all')}
+          >
+            All ({services.length})
+          </button>
+          {categoriesUsed.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              aria-pressed={categoryFilter === cat.id}
+              onClick={() => setCategoryFilter(cat.id)}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="ls-card ls-center">
+          <span className="ls-spinner" role="status" aria-label="Loading services" />
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="ls-card ls-empty">
+          <Shirt size={32} />
+          <p>
+            No services added yet. Tap <strong>Add Service</strong> and choose an admin-configured category
+            and subcategory.
+          </p>
+        </div>
+      ) : (
+        <section className="ls-card">
+          <ul>
+            {visible.map((service, index) => {
+              const parentDeactivated =
+                service.categoryStatus !== 'active' || service.subcategoryStatus !== 'active'
+              return (
+                <li key={service.id} className={index > 0 ? 'ls-line ls-divided' : 'ls-line'}>
+                  <div>
+                    <strong>{service.itemName}</strong>
+                    <p className="ls-muted">
+                      <span className="ls-price">₹{service.price}</span> · {service.categoryName || 'Category'} →{' '}
+                      {service.subcategoryName || 'Subcategory'}
+                    </p>
+                    <div className="ls-badges ls-badges--start">
+                      {service.status !== 'active' && (
+                        <span className="ls-badge ls-badge--grey">Paused</span>
+                      )}
+                      {parentDeactivated && (
+                        <span className="ls-badge ls-badge--amber">
+                          {service.categoryStatus !== 'active' ? 'Category Inactive' : 'Subcategory Inactive'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="ls-actions">
+                    <button
+                      type="button"
+                      className="ls-icon"
+                      aria-label={`Edit ${service.itemName}`}
+                      onClick={() => {
+                        setNotice('')
+                        setActionError('')
+                        setFormState({ mode: 'edit', service })
+                      }}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="ls-icon"
+                      disabled={togglingId === service.id}
+                      aria-label={`${service.status === 'active' ? 'Pause' : 'Activate'} ${service.itemName}`}
+                      onClick={() => toggleStatus(service)}
+                    >
+                      {service.status === 'active' ? <Pause size={16} /> : <Play size={16} />}
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {legacyCategories.length > 0 && (
+        <section className="ls-card">
+          <div className="ls-line">
+            <h2>Legacy Categories</h2>
+            <span className="ls-badge ls-badge--grey">Read-only</span>
+          </div>
+          <p className="ls-muted">
+            Existing items from your previous menu are preserved until migrated or replaced.
+          </p>
+          <ul>
+            {legacyCategories.map((cat) => (
+              <li key={cat.id} className="ls-divided">
+                <strong>{cat.name}</strong>
+                <p className="ls-muted">
+                  {(cat.items ?? []).map((i) => `${i.name} (₹${i.price})`).join(', ') || 'No items'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )
 }

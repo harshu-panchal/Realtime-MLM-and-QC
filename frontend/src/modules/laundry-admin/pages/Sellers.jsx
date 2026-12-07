@@ -279,10 +279,26 @@ export default function Sellers() {
               </button>
             </p>
           ))}
-          {viewed.categories.length === 0 && <p>No categories added yet.</p>}
+          <h3>Services</h3>
+          {!(viewed.services?.length || viewed.categories.length) && <p>No services added yet.</p>}
+          {viewed.services?.length > 0 && (
+            <ul className="list">
+              {viewed.services.map((svc) => (
+                <li key={svc.id}>
+                  <div>
+                    <strong>{svc.name}</strong>
+                    <p>
+                      {svc.categoryName} → {svc.subcategoryName} · ₹{svc.price}
+                      {svc.status !== 'active' ? ' (Inactive)' : ''}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
           {viewed.categories.map((category) => (
             <div key={category.id}>
-              <h3>{category.name}</h3>
+              <h3>{category.name} (Legacy)</h3>
               <p>{category.items.map((i) => `${i.name} ₹${i.price}`).join(', ') || 'No items'}</p>
             </div>
           ))}

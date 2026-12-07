@@ -12,6 +12,8 @@ router.use('/orders', require('./orders'));
 router.use('/customers', require('./customers'));
 router.use('/drivers', require('./drivers'));
 router.use('/catalog', require('./catalog'));
+router.use('/categories', require('./categories'));
+router.use('/subcategories', require('./subcategories'));
 router.use('/offers', adminOfferRouter);
 router.use('/banners', require('./banners'));
 router.use('/billing', require('./billing'));

@@ -1,6 +1,7 @@
 /** Partner shops: approving them, their commission and paying them. */
 const express = require('express');
 const { Shop, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../../models/Shop');
+const { SellerService } = require('../../models/SellerService');
 const { ShopPayout } = require('../../models/ShopPayout');
 const { getSettings } = require('../../models/Settings');
 const { activeZones, zoneAt } = require('../../services/zones');
@@ -12,14 +13,32 @@ const { HttpError, text } = require('../../utils/http');
 const router = express.Router();
 
 async function respond(res, status = 200) {
-  const [shops, zones, settings, owed, payouts] = await Promise.all([
+  const [shops, sellerServices, zones, settings, owed, payouts] = await Promise.all([
     // Drafts have not asked for approval yet.
     Shop.find({ status: { $ne: 'draft' } }).sort({ submittedAt: -1 }),
+    SellerService.find()
+      .populate('categoryId', 'name status')
+      .populate('subcategoryId', 'name status')
+      .sort({ itemName: 1 }),
     activeZones(),
     getSettings(),
     owedOrders({}),
     ShopPayout.find().sort({ at: -1 }).limit(100).populate('shop', 'name'),
   ]);
+  const servicesByShop = new Map();
+  for (const svc of sellerServices) {
+    const sid = String(svc.sellerId);
+    const list = servicesByShop.get(sid) ?? [];
+    list.push({
+      id: svc.id,
+      name: svc.itemName,
+      price: svc.price,
+      status: svc.status,
+      categoryName: svc.categoryId?.name || '',
+      subcategoryName: svc.subcategoryId?.name || '',
+    });
+    servicesByShop.set(sid, list);
+  }
   res.status(status).json({
     commissionRate: settings.shopCommissionRate,
     documentTypes: SHOP_DOCUMENTS,
@@ -39,6 +58,7 @@ async function respond(res, status = 200) {
       payTo: shop.payTo ? { method: shop.payTo.method, account: shop.payTo.account } : null,
       documents: Object.keys(SHOP_DOCUMENTS).filter((type) => shop.documents?.[type]?.file),
       owed: totals(owed.filter((order) => String(order.shop.id) === shop.id)),
+      services: servicesByShop.get(shop.id) ?? [],
       categories: shop.categories.map((c) => ({
         id: c.id,
         name: c.name,

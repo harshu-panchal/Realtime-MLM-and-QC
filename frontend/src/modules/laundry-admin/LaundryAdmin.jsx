@@ -8,6 +8,8 @@ import Zones from './pages/Zones.jsx'
 import Sellers from './pages/Sellers.jsx'
 import Dispatch from './pages/Dispatch.jsx'
 import Services from './pages/Services.jsx'
+import CategoryManagement from './pages/CategoryManagement.jsx'
+import SubcategoryManagement from './pages/SubcategoryManagement.jsx'
 import Offers from './pages/Offers.jsx'
 import Banners from './pages/Banners.jsx'
 import Billing from './pages/Billing.jsx'
@@ -27,6 +29,8 @@ const ROUTES = {
   '/sellers/all': Sellers,
   '/sellers/payouts': Sellers,
   '/live': Dispatch,
+  '/categories': CategoryManagement,
+  '/subcategories': SubcategoryManagement,
   '/services': Services,
   '/offers': Offers,
   '/banners': Banners,
