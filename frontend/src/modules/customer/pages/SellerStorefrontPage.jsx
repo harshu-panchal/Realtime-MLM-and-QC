@@ -321,7 +321,7 @@ const SellerStorefrontPage = () => {
                               key={sub._id}
                               type="button"
                               onClick={() => handleSubcategoryClick(cat, sub)}
-                              className="snap-start shrink-0 w-[76px] sm:w-[92px] flex flex-col items-center gap-2 group active:scale-95 transition-transform"
+                              className="snap-start shrink-0 w-[76px] sm:w-[92px] flex flex-col items-center gap-1 group active:scale-95 transition-transform"
                             >
                               <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
                                 <img
