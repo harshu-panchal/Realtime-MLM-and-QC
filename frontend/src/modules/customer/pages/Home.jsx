@@ -572,7 +572,7 @@ const Home = () => {
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
 
   // Header categories (ALL + headers from DB) in one horizontal row below the banner — Quick and E-commerce.
-  const renderHeaderCategoryTabs = (onSelect) =>
+  const renderHeaderCategoryTabs = (onSelect, keepSize = false) =>
     displayCategories.length > 0 ? (
       <div className="flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1">
         {[displayCategories[0], LAUNDRY_TAB, ...displayCategories.slice(1)].map((cat) => (
@@ -581,6 +581,7 @@ const Home = () => {
             cat={cat}
             isActive={(activeCategory?.id || activeCategory?._id) === (cat.id || cat._id)}
             onCategorySelect={cat === LAUNDRY_TAB ? () => navigate("/laundry") : onSelect}
+            keepSize={keepSize}
           />
         ))}
       </div>
@@ -599,6 +600,9 @@ const Home = () => {
       />
 
       <>
+        {/* E-commerce only: header categories (ALL + headers) above the banner */}
+        {mode !== COMMERCE_MODES.QUICK && renderHeaderCategoryTabs(handleHeaderCategorySelect, true)}
+
         {/* Hero Banners (displayed in both Quick and ShopAll modes) */}
         {(() => {
           const isAllCategory = !activeCategory || activeCategory._id === "all" || activeCategory.id === "all";
@@ -637,8 +641,6 @@ const Home = () => {
         ) : (
           /* SHOP ALL MODE: Full E-commerce view with Admin Sections, Offer Banners, Today's Deals, Bestsellers, etc. */
           <>
-            {/* E-commerce header categories (ALL + headers) — shown below the banner */}
-            {renderHeaderCategoryTabs(handleHeaderCategorySelect)}
             {/* Selected header: its main categories (name) with subcategory images in a horizontal row (from DB) */}
             <EcomHeaderCategorySections
               header={activeCategory}
