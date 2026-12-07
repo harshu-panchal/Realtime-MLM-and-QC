@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { UserPlus, Users } from 'lucide-react'
 import Dialog from './Dialog.jsx'
+import Select from './Select.jsx'
 
-const VEHICLES = [
-  ['', 'Vehicle type (optional)'],
-  ['two_wheeler', 'Two wheeler'],
-  ['three_wheeler', 'Three wheeler'],
-  ['four_wheeler', 'Four wheeler'],
-  ['van', 'Van'],
-]
+const VEHICLES = {
+  two_wheeler: 'Two wheeler',
+  three_wheeler: 'Three wheeler',
+  four_wheeler: 'Four wheeler',
+  van: 'Van',
+}
 
 const VERIFICATION = {
   not_registered: ['grey', 'Not registered yet'],
@@ -153,13 +153,13 @@ function InviteDialog({ onSend, onClose }) {
         {...bind('phone')}
       />
       <input type="email" maxLength={120} placeholder="Email (optional)" aria-label="Email" {...bind('email')} />
-      <select aria-label="Vehicle type" {...bind('vehicleType')}>
-        {VEHICLES.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <Select
+        label="Vehicle type"
+        value={form.vehicleType}
+        options={VEHICLES}
+        placeholder="Vehicle type (optional)"
+        onChange={(vehicleType) => setForm((f) => ({ ...f, vehicleType }))}
+      />
       <input maxLength={20} placeholder="Vehicle number (optional)" aria-label="Vehicle number" {...bind('vehiclePlate')} />
     </Dialog>
   )
