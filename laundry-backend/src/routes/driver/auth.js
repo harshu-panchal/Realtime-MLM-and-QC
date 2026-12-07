@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { Driver } = require('../../models/Driver');
 const { Session } = require('../../models/Session');
+const { assertMayRegister } = require('../../services/sellerDrivers');
 const { requireDriver } = require('../../middleware/auth');
 const { sendOtp, verifyOtp, sha256 } = require('../../utils/otp');
 const { HttpError, text, parsePhone } = require('../../utils/http');
@@ -52,6 +53,7 @@ router.post('/register', async (req, res) => {
   const otp = parseOtp(req.body?.otp);
 
   await verifyOtp(phone, otp);
+  await assertMayRegister(phone);
 
   try {
     const driver = await Driver.create({ name, phone });

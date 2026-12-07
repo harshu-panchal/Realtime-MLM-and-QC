@@ -142,6 +142,7 @@ router.post('/auth/logout', async (req, res) => {
 });
 
 router.use('/push', pushRouter('shop', (req) => req.shop._id));
+router.use('/drivers', require('./drivers'));
 
 router.get('/me', (req, res) => respond(res, req.shop));
 
