@@ -13,10 +13,10 @@ const timeAgo = (iso) => {
 }
 
 /**
- * Floating bell + modal sheet showing the shop's /api/seller/notifications inbox.
- * Keeps customer bookings, change requests, cancellations, and driver alerts visible across tabs.
+ * Top-bar bell + modal sheet showing the shop's /api/seller/notifications inbox.
+ * Keeps customer bookings, change requests, cancellations, and driver alerts accessible from any tab.
  */
-export default function SellerNotifications({ request }) {
+export default function SellerNotifications({ request, onOpenOrders }) {
   const dialogRef = useRef(null)
   const [data, setData] = useState(null)
   const [open, setOpen] = useState(false)
@@ -76,21 +76,20 @@ export default function SellerNotifications({ request }) {
 
   const unread = data?.unread ?? 0
   const recent = (data?.notifications ?? []).slice(0, 20)
-  if (!data) return null
 
   return (
     <>
       <button
         type="button"
-        className="ls-notif-fab"
+        className="ls-topbar__action ls-notif-btn"
         aria-label={unread > 0 ? `${unread} unread booking alerts` : 'Booking alerts'}
         onClick={() => {
           load()
           setOpen(true)
         }}
       >
-        <Bell size={20} />
-        {unread > 0 && <span className="ls-notif-fab__badge">{unread > 99 ? '99+' : unread}</span>}
+        <Bell size={19} />
+        {unread > 0 && <span className="ls-notif-btn__badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
 
       {open && (
@@ -116,13 +115,21 @@ export default function SellerNotifications({ request }) {
               <ul className="ls-notif-list">
                 {recent.map((item) => (
                   <li key={item.id}>
-                    <div className={item.read ? 'ls-notif-item' : 'ls-notif-item is-unread'}>
+                    <button
+                      type="button"
+                      className={item.read ? 'ls-notif-item' : 'ls-notif-item is-unread'}
+                      onClick={() => {
+                        if (!item.read) markAllRead()
+                        setOpen(false)
+                        onOpenOrders?.()
+                      }}
+                    >
                       <div className="ls-line">
                         <strong>{item.title}</strong>
                         <span className="ls-muted">{timeAgo(item.at)}</span>
                       </div>
                       {item.body && <p className="ls-muted">{item.body}</p>}
-                    </div>
+                    </button>
                   </li>
                 ))}
               </ul>

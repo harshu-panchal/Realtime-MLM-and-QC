@@ -6,6 +6,7 @@ import Avatar from './Avatar.jsx'
 import ServiceForm from './ServiceForm.jsx'
 import Orders from './Orders.jsx'
 import Drivers from './Drivers.jsx'
+import SellerNotifications from './SellerNotifications.jsx'
 import useOrders from './useOrders.js'
 
 const TABS = [
@@ -64,6 +65,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
           >
             {shop.open ? 'Open' : 'Closed'} ⇄
           </button>
+          <SellerNotifications request={request} onOpenOrders={() => setTab('orders')} />
         </div>
       </header>
 

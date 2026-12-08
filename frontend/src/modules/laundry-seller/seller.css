@@ -454,39 +454,29 @@ img.ls-avatar { object-fit: cover; }
 .ls-card .ls-soft,
 .ls-card .ls-ghost { padding: 8px 16px; text-align: center; line-height: 1.25; }
 
-/* Seller in-app notification bell & drawer */
-.ls-notif-fab {
-  position: fixed;
-  right: max(16px, calc((100vw - 560px) / 2 + 14px));
-  bottom: calc(92px + env(safe-area-inset-bottom));
-  z-index: 11;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: 1px solid #d5dfff;
-  background: #fff;
-  color: var(--blue);
-  box-shadow: 0 8px 20px rgb(16 24 40 / 16%);
+/* Seller in-app notification bell in top bar & drawer */
+.ls-notif-btn {
+  position: relative;
+  flex: none;
+  color: #fff;
 }
-.ls-notif-fab__badge {
+.ls-notif-btn__badge {
   position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
   border-radius: 99px;
   background: #e5383b;
   color: #fff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
-  line-height: 19px;
+  line-height: 18px;
   text-align: center;
 }
 .ls-notif-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
-.ls-notif-item { display: flex; flex-direction: column; gap: 3px; width: 100%; border-radius: 12px; padding: 10px 12px; background: var(--field); }
+.ls-notif-item { display: flex; flex-direction: column; gap: 3px; width: 100%; border-radius: 12px; padding: 10px 12px; background: var(--field); text-align: left; }
 .ls-notif-item.is-unread { background: var(--blue-soft); }
 .ls-notif-item strong { font-size: 13px; }
 
