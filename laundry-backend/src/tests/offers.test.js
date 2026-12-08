@@ -307,7 +307,8 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     assert.equal(mixedRes.data.bill.eligibleAmount, 300);
     assert.equal(mixedRes.data.bill.discount, 60);
     assert.equal(mixedRes.data.bill.discountedServiceAmount, 440);
-    assert.equal(mixedRes.data.bill.deliveryFee, 30); // delivery fee untouched
+    assert.equal(mixedRes.data.bill.platformFee, 0);
+    assert.equal(mixedRes.data.bill.deliveryFee, 0); // no customer delivery fee charged
 
     // Test 4 & 7: Multiple eligible services (Wash & Fold 400 + Shirt 200 = 600 eligible) -> 20% = 120 -> capped at 100!
     const capRes = await api('/api/offers/validate', {
@@ -606,7 +607,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
 
     const sched = nextPickupSlot();
     const items = [{ id: svcDryCleanBlazer.id, qty: 2 }]; // subtotal 400 -> 20% = 80 -> discounted = 320
-    // Fees = platform 10 + delivery 30 = 40. GST 18% on (320 + 40 = 360) = 64.80 -> exact = 424.80 -> total = 425!
+    // Customer pays no fees. GST 18% on 320 = 57.60 -> exact = 377.60 -> total = 378!
     const quote = await api('/api/customer/quote', {
       method: 'POST',
       token: custB.token,
@@ -622,11 +623,14 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     assert.equal(quote.data.bill.subtotal, 400);
     assert.equal(quote.data.bill.discount, 80);
     assert.equal(quote.data.bill.discountedServiceAmount, 320);
-    assert.equal(quote.data.bill.tax, 64.8);
-    assert.equal(quote.data.bill.total, 425);
-    assert.equal(quote.data.bill.walletDeduction, 425); // custB has 500 -> covers full 425 if useWallet=true!
+    assert.equal(quote.data.bill.platformFee, 0);
+    assert.equal(quote.data.bill.pickupFee, 0);
+    assert.equal(quote.data.bill.deliveryFee, 0);
+    assert.equal(quote.data.bill.tax, 57.6);
+    assert.equal(quote.data.bill.total, 378);
+    assert.equal(quote.data.bill.walletDeduction, 378); // custB has 500 -> covers full 378 if useWallet=true!
 
-    // Now test partial wallet (custC has 100 wallet balance!) + online gateway for remainder (325)
+    // Now test partial wallet (custC has 100 wallet balance!) + online gateway for remainder (278)
     const quoteC = await api('/api/customer/quote', {
       method: 'POST',
       token: custC.token,
@@ -639,9 +643,9 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
       },
     });
     assert.equal(quoteC.status, 200);
-    assert.equal(quoteC.data.bill.total, 425);
+    assert.equal(quoteC.data.bill.total, 378);
     assert.equal(quoteC.data.bill.walletDeduction, 100);
-    assert.equal(quoteC.data.bill.finalPayable, 325);
+    assert.equal(quoteC.data.bill.finalPayable, 278);
 
     // 12. Initiate online payment -> reserves coupon & holds 100 from custC wallet -> THEN FAIL payment!
     const initFail = await api('/api/customer/payments/initiate', {
@@ -653,12 +657,12 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
         ...sched,
         couponCode: offer.code,
         useWallet: true,
-        expectedTotal: 325,
+        expectedTotal: 278,
       },
     });
     assert.equal(initFail.status, 201);
     const psFail = initFail.data.paymentSession;
-    assert.equal(psFail.amount, 325);
+    assert.equal(psFail.amount, 278);
     assert.equal(psFail.walletDeduction, 100);
 
     // Verify coupon reservedCount === 1 and wallet balance dropped to 0
@@ -692,7 +696,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     custCDoc = await Customer.findById(custC.customer._id);
     assert.equal(custCDoc.walletBalance, 100); // Wallet refunded exactly once!
 
-    // 13 & 17 & 18. Now initiate a successful online payment with partial wallet (100) + online (325)
+    // 13 & 17 & 18. Now initiate a successful online payment with partial wallet (100) + online (278)
     const initOk = await api('/api/customer/payments/initiate', {
       method: 'POST',
       token: custC.token,
@@ -702,7 +706,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
         ...sched,
         couponCode: offer.code,
         useWallet: true,
-        expectedTotal: 325,
+        expectedTotal: 278,
       },
     });
     assert.equal(initOk.status, 201);
@@ -748,16 +752,16 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     assert.equal(orderDoc.offerSnapshot.code, offer.code);
     assert.equal(orderDoc.offerSnapshot.discountAmount, 80);
     assert.equal(orderDoc.walletDeduction, 100);
-    assert.equal(orderDoc.finalPayable, 325);
+    assert.equal(orderDoc.finalPayable, 278);
     await setStage(orderDoc, STAGE.DELIVERED);
     const deliveredOrder = await Order.findOne({ code: orderDoc.code });
     assert.ok(deliveredOrder.invoice?.number);
     const inv = invoiceView(deliveredOrder);
     assert.equal(inv.gst.serviceTaxable, 320);
-    assert.equal(inv.gst.feeTaxable, 40);
+    assert.equal(inv.gst.feeTaxable, 0);
     assert.equal(inv.discount, 80);
     assert.equal(inv.walletDeduction, 100);
-    assert.equal(inv.finalPayable, 325);
+    assert.equal(inv.finalPayable, 278);
 
     // Test 16: Refund handling must NOT restore redeemed coupons!
     await refundOrder(deliveredOrder, 100, 'Partial garment damage test');
@@ -1128,7 +1132,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     });
     assert.equal(shoe2.status, 200);
     assert.equal(shoe2.data.bill.discount, 50);
-    assert.equal(shoe2.data.bill.deliveryDiscount, 30);
+    assert.equal(shoe2.data.bill.deliveryDiscount, 0);
     assert.equal(shoe2.data.bill.deliveryFee, 0);
 
     // 5. Multipart banner upload + GET /api/offers/:id/image + DELETE cleanup

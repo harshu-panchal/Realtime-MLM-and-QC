@@ -8,7 +8,6 @@ export default function Bill({ items = [], bill }) {
   const cgst = round((gst.serviceCgst ?? 0) + (gst.feeCgst ?? 0))
   const sgst = round((gst.serviceSgst ?? 0) + (gst.feeSgst ?? 0))
   const signed = (amount) => `${amount < 0 ? '− ' : ''}${formatRupees(amount)}`
-  const freeDelivery = bill.freeDeliveryAbove > 0 && bill.subtotal >= bill.freeDeliveryAbove
   const hasDiscount = (bill.discount ?? 0) > 0
   const showEligible = hasDiscount && bill.eligibleAmount > 0
   const walletDeduction = bill.walletDeduction ?? 0
@@ -28,10 +27,6 @@ export default function Bill({ items = [], bill }) {
       formatRupees(bill.discountedServiceAmount ?? bill.subtotal - bill.discount),
       'bill__muted',
     ],
-    bill.platformFee > 0 && ['Platform fee', formatRupees(bill.platformFee), 'bill__muted'],
-    bill.pickupFee > 0 && ['Pickup charges', formatRupees(bill.pickupFee), 'bill__muted'],
-    bill.deliveryFee > 0 && ['Delivery charges', formatRupees(bill.deliveryFee), 'bill__muted'],
-    freeDelivery && bill.deliveryFee === 0 && ['Delivery charges', 'Free', 'bill__offer'],
     gst.enabled && ['CGST', formatRupees(cgst), 'bill__muted'],
     gst.enabled && ['SGST', formatRupees(sgst), 'bill__muted'],
     !gst.enabled && bill.tax > 0 && ['Applicable taxes', formatRupees(bill.tax), 'bill__muted'],

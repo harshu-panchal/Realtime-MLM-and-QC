@@ -18,9 +18,6 @@ const FLAGS = [
   ['sellerPickupEnabled', 'Seller pickup'],
   ['selfCollectionEnabled', 'Customer self collection'],
   ['sellerDeliveryEnabled', 'Seller return delivery'],
-  ['pickupChargesEnabled', 'Charge for pickup'],
-  ['returnChargesEnabled', 'Charge for return delivery'],
-  ['sellerFeeOverride', 'Sellers may set their own pickup and delivery fees'],
   ['sellerZoneOverride', 'Sellers may serve zones beyond their own'],
   ['customerChangesEnabled', 'Customers may change their pickup or return method'],
   ['returnChangeAfterHandover', 'Allow return changes after the clothes reach the shop (with seller approval)'],
@@ -36,11 +33,8 @@ const NUMBERS = [
   ['maxChangesPerOrder', 'Most method changes per booking', 0, 20],
 ];
 
-// The default fees live with the other fees in billing, so there is one source.
-const FEES = [
-  ['pickupFee', 'Default pickup fee (₹)'],
-  ['deliveryFee', 'Default return delivery fee (₹)'],
-];
+// Customer booking charges are disabled; commission is deducted from the seller.
+const FEES = [];
 const MAX_FEE = 10000;
 
 function describeAdmin(settings) {
@@ -48,15 +42,13 @@ function describeAdmin(settings) {
   return {
     values: {
       ...Object.fromEntries([...FLAGS, ...NUMBERS].map(([key]) => [key, rules[key]])),
-      ...Object.fromEntries(FEES.map(([key]) => [key, settings.billing[key] ?? 0])),
     },
     fields: {
       flags: FLAGS.map(([key, label]) => ({ key, label })),
       numbers: NUMBERS.map(([key, label, min, max]) => ({ key, label, min, max })),
-      fees: FEES.map(([key, label]) => ({ key, label, min: 0, max: MAX_FEE })),
+      fees: [],
     },
-    // Zones may set their own delivery fee; shown so the admin knows the default is not everywhere.
-    note: 'A zone with its own delivery fee (Service Zones) uses that fee instead of the default.',
+    note: '',
   };
 }
 
@@ -103,6 +95,13 @@ async function updateAdmin(input, actor) {
     if (FEES.some(([k]) => k === key)) settings.billing[key] = value;
     else settings.logistics[key] = value;
   }
+  settings.logistics.pickupChargesEnabled = false;
+  settings.logistics.returnChargesEnabled = false;
+  settings.logistics.sellerFeeOverride = false;
+  settings.billing.platformFee = 0;
+  settings.billing.pickupFee = 0;
+  settings.billing.deliveryFee = 0;
+  settings.billing.freeDeliveryAbove = 0;
   await settings.save();
   await AssignmentAuditLog.create({
     actor,
@@ -161,14 +160,14 @@ async function describeSeller(shop, settings, zones) {
       sellerPickup: rules.sellerPickupEnabled,
       selfCollection: rules.selfCollectionEnabled,
       sellerDelivery: rules.sellerDeliveryEnabled,
-      ownFees: rules.sellerFeeOverride,
+      ownFees: false,
       extraZones: rules.sellerZoneOverride,
     },
     platform: {
-      pickupFee: rules.pickupChargesEnabled ? (settings.billing.pickupFee ?? 0) : 0,
-      deliveryFee: rules.returnChargesEnabled ? (settings.billing.deliveryFee ?? 0) : 0,
-      pickupChargesEnabled: rules.pickupChargesEnabled,
-      returnChargesEnabled: rules.returnChargesEnabled,
+      pickupFee: 0,
+      deliveryFee: 0,
+      pickupChargesEnabled: false,
+      returnChargesEnabled: false,
     },
     shop: {
       name: shop.name,
@@ -265,8 +264,8 @@ async function updateSeller(shop, input, actor) {
   for (const [key, label] of [['pickupFee', 'Pickup fee'], ['returnFee', 'Return delivery fee']]) {
     if (input[key] === undefined) continue;
     next[key] = readFee(input[key], label);
-    if (next[key] !== null && next[key] !== current[key] && !rules.sellerFeeOverride) {
-      throw new HttpError(409, 'Sellers cannot set their own fees on the platform. Leave it empty for the platform fee.');
+    if (next[key] !== null) {
+      throw new HttpError(409, 'Customer booking charges are disabled; commission is deducted from the seller.');
     }
   }
   if (input.pickupPrepMinutes !== undefined) next.pickupPrepMinutes = readMinutes(input.pickupPrepMinutes, 'Pickup preparation time');

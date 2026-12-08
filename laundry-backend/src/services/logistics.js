@@ -135,28 +135,19 @@ function servesCustomerZone(settings, shop, zones, zone) {
  * seller's own fee applies only when the admin allows it; otherwise the
  * platform's, with the zone's delivery fee where the zone sets one.
  */
-function legFees(settings, shop, methods, { pickupBilling, returnBilling }) {
-  const rules = settings.logistics;
-  const own = rules.sellerFeeOverride ? shop?.logistics : null;
-  const pickupFee =
-    methods.pickup === PICKUP.SELLER && rules.pickupChargesEnabled
-      ? (own?.pickupFee ?? pickupBilling.pickupFee ?? 0)
-      : 0;
-  const deliveryFee =
-    methods.ret === RETURN.SELLER && rules.returnChargesEnabled
-      ? (own?.returnFee ?? returnBilling.deliveryFee ?? 0)
-      : 0;
-  return { pickupFee, deliveryFee };
+/** Customers are not charged pickup or return delivery fees while booking. */
+function legFees(_settings, _shop, _methods, _billingByLeg) {
+  return { pickupFee: 0, deliveryFee: 0 };
 }
 
-/** The billing rules with the leg fees in place, ready for computeBill. Charged once, here. */
-function billingWithFees(billing, fees, methods) {
+/** The billing rules with customer fees zeroed, ready for computeBill. */
+function billingWithFees(billing, _fees, _methods) {
   return {
     ...billing,
-    pickupFee: fees.pickupFee,
-    deliveryFee: fees.deliveryFee,
-    // "Free delivery above" means nothing when there is no delivery.
-    freeDeliveryAbove: methods.ret === RETURN.SELLER ? billing.freeDeliveryAbove : 0,
+    platformFee: 0,
+    pickupFee: 0,
+    deliveryFee: 0,
+    freeDeliveryAbove: 0,
   };
 }
 

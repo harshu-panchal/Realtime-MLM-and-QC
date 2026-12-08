@@ -55,7 +55,10 @@ function rulesFor(settings, zone, vendor) {
   return {
     billing: {
       ...billing,
-      deliveryFee: zone?.deliveryFee ?? billing.deliveryFee,
+      platformFee: 0,
+      pickupFee: 0,
+      deliveryFee: 0,
+      freeDeliveryAbove: 0,
       driver,
       // Trips for a partner shop's order start at that shop.
       shop: hasPoint(vendor)

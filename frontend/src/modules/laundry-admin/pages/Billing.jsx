@@ -26,8 +26,9 @@ export default function Billing() {
       <div className="split">
         {/* A saved change resets the form to what the server kept. */}
         <BillingForm
-          key={JSON.stringify(data.billing)}
+          key={JSON.stringify({ billing: data.billing, shopCommissionRate: data.shopCommissionRate })}
           billing={data.billing}
+          shopCommissionRate={data.shopCommissionRate ?? 10}
           roadDistance={data.roadDistance}
           busy={busy}
           onSave={save}
@@ -38,8 +39,8 @@ export default function Billing() {
   )
 }
 
-function BillingForm({ billing, roadDistance, busy, onSave }) {
-  const [values, setValues] = useState(billing)
+function BillingForm({ billing, shopCommissionRate, roadDistance, busy, onSave }) {
+  const [values, setValues] = useState({ ...billing, shopCommissionRate })
 
   /** Props for an input bound to `values[group][name]`, or `values[name]`. */
   const bind = (name, group) => ({
@@ -52,7 +53,6 @@ function BillingForm({ billing, roadDistance, busy, onSave }) {
     },
   })
   const setShop = (changes) => setValues((v) => ({ ...v, shop: { ...v.shop, ...changes } }))
-  const amount = { type: 'number', min: 0, inputMode: 'numeric' }
   const rate = { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' }
 
   return (
@@ -64,24 +64,15 @@ function BillingForm({ billing, roadDistance, busy, onSave }) {
       }}
     >
       <section className="card block">
-        <h2>Customer charges</h2>
-        <p className="hint">Added to the item total at checkout. Use 0 to switch a charge off.</p>
+        <h2>Seller commission</h2>
+        <p className="hint">
+          Deducted from each seller&apos;s item total on completed orders. Customers pay no booking charges. You
+          can also set a custom rate per shop in Sellers.
+        </p>
         <div className="billing__fields">
-          <label className="field">
-            Platform fee (₹ per order)
-            <input {...amount} {...bind('platformFee')} />
-          </label>
-          <label className="field">
-            Pickup fee (₹ per order)
-            <input {...amount} value={values.pickupFee ?? 0} onChange={bind('pickupFee').onChange} />
-          </label>
-          <label className="field">
-            Delivery fee (₹ per order)
-            <input {...amount} {...bind('deliveryFee')} />
-          </label>
-          <label className="field">
-            Free delivery from item total (₹, 0 = never)
-            <input {...amount} {...bind('freeDeliveryAbove')} />
+          <label className="field billing__wide">
+            General seller commission (%, up to 100)
+            <input {...rate} max={100} {...bind('shopCommissionRate')} />
           </label>
         </div>
       </section>

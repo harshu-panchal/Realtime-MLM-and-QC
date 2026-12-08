@@ -69,7 +69,7 @@ async function readZone(body) {
     name: readName(body.name),
     active: body.active,
     boundary: readBoundary(body.boundary),
-    deliveryFee: amount(body.deliveryFee, 'Delivery fee', 10000),
+    deliveryFee: null,
     minOrder: amount(body.minOrder, 'Minimum order', 100000),
     pickupPerKm: rate(body.pickupPerKm, 'Pickup rate per km'),
     deliveryPerKm: rate(body.deliveryPerKm, 'Delivery rate per km'),
@@ -106,7 +106,7 @@ async function respond(res, status = 200) {
     })),
     // What a zone follows where it has no value of its own.
     general: {
-      deliveryFee: billing.deliveryFee,
+      deliveryFee: 0,
       minOrder: orderRules.minOrder,
       pickupPerKm: billing.driver.pickupPerKm,
       deliveryPerKm: billing.driver.deliveryPerKm,

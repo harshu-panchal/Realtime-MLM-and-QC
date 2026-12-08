@@ -345,7 +345,6 @@ export default function Review() {
             <p>
               {longDate(date)}, {slot.label} ·{' '}
               {booking.pickupMethod === 'SELF_DROP_OFF' ? catalog.shop?.address || catalog.shop?.name : `${address.label}, ${address.area}`}
-              {quote.data?.logistics && ` · ${quote.data.logistics.pickupFee > 0 ? formatRupees(quote.data.logistics.pickupFee) : 'Free'}`}
             </p>
             <h2>{booking.returnMethod === 'SELF_COLLECTION' ? 'You collect from the shop' : 'We deliver to you'}</h2>
             <p>
@@ -354,7 +353,6 @@ export default function Review() {
               {booking.returnMethod === 'SELF_COLLECTION'
                 ? catalog.shop?.address || catalog.shop?.name
                 : `${returnAddress?.label}, ${returnAddress?.area}`}
-              {quote.data?.logistics && ` · ${quote.data.logistics.deliveryFee > 0 ? formatRupees(quote.data.logistics.deliveryFee) : 'Free'}`}
             </p>
           </section>
         ) : (
@@ -451,15 +449,7 @@ export default function Review() {
             )}
           </>
         ) : (
-          <>
-            <Bill items={quote.data.items} bill={bill} />
-            {bill.deliveryFee > 0 && bill.freeDeliveryAbove > bill.subtotal && (
-              <p className="note">
-                Add items worth {formatRupees(bill.freeDeliveryAbove - bill.subtotal)} more for free
-                delivery.
-              </p>
-            )}
-          </>
+          <Bill items={quote.data.items} bill={bill} />
         )}
 
         {/* Wallet Deduction Option for COD / Online */}

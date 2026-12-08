@@ -11,8 +11,6 @@ const METHODS = [
 
 const toForm = (values) => ({
   ...values,
-  pickupFee: values.pickupFee ?? '',
-  returnFee: values.returnFee ?? '',
 })
 
 /**
@@ -61,8 +59,8 @@ export default function Preferences({ request }) {
     try {
       const body = {
         ...form,
-        pickupFee: form.pickupFee === '' ? null : Number(form.pickupFee),
-        returnFee: form.returnFee === '' ? null : Number(form.returnFee),
+        pickupFee: null,
+        returnFee: null,
         pickupPrepMinutes: Number(form.pickupPrepMinutes),
         returnPrepMinutes: Number(form.returnPrepMinutes),
       }
@@ -74,7 +72,7 @@ export default function Preferences({ request }) {
     setBusy(false)
   }
 
-  const { allowed, effective, platform, shop } = data
+  const { allowed, effective, shop } = data
 
   return (
     <form className="ls-form" onSubmit={save}>
@@ -207,28 +205,6 @@ export default function Preferences({ request }) {
         ) : (
           <p className="ls-muted">You pick up and deliver in your own zone{shop.zone ? `: ${shop.zone.name}` : ''}.</p>
         )}
-        {[
-          ['pickupFee', 'Pickup charge (₹)', platform.pickupFee, platform.pickupChargesEnabled],
-          ['returnFee', 'Return delivery charge (₹)', platform.deliveryFee, platform.returnChargesEnabled],
-        ].map(([key, label, fallback, charged]) => (
-          <label key={key}>
-            {label}
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={10000}
-              step="0.01"
-              disabled={!allowed.ownFees || !charged}
-              placeholder={`Platform: ₹${fallback}`}
-              value={form[key]}
-              onChange={(e) => change({ [key]: e.target.value })}
-            />
-            <span className="ls-muted">
-              {!charged ? 'The platform does not charge for this right now.' : allowed.ownFees ? 'Leave empty for the platform charge.' : 'The platform charge applies.'}
-            </span>
-          </label>
-        ))}
         {[
           ['pickupPrepMinutes', 'Minimum notice before a pickup or drop-off (minutes)'],
           ['returnPrepMinutes', 'Minimum time after ready before a delivery (minutes)'],

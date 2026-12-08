@@ -157,7 +157,7 @@ const settingsSchema = new mongoose.Schema({
     codEnabled: { type: Boolean, default: true },
   },
   slots: { type: [slotSchema], default: defaultSlots },
-  // Fees, GST and driver pay. Nothing extra is charged until an admin sets it.
+  // Fees, GST and driver pay. Customers pay ₹0 in booking fees; GST applies only when enabled.
   billing: {
     platformFee: { type: Number, default: 0 },
     pickupFee: { type: Number, default: 0 },
@@ -184,7 +184,7 @@ const settingsSchema = new mongoose.Schema({
     shop: { address: String, lat: Number, lng: Number },
   },
   // The platform's share of a partner shop's item total, in percent.
-  shopCommissionRate: { type: Number, default: 0, min: 0, max: 100 },
+  shopCommissionRate: { type: Number, default: 10, min: 0, max: 100 },
   // Automatic assignment of trips to drivers by live location.
   dispatch: {
     enabled: { type: Boolean, default: true },
@@ -225,11 +225,11 @@ const settingsSchema = new mongoose.Schema({
     sellerPickupEnabled: { type: Boolean, default: true },
     selfCollectionEnabled: { type: Boolean, default: true },
     sellerDeliveryEnabled: { type: Boolean, default: true },
-    // Off: the leg is free whatever the fee settings say.
-    pickupChargesEnabled: { type: Boolean, default: true },
-    returnChargesEnabled: { type: Boolean, default: true },
-    // Whether a seller may set their own fees and serve zones beyond their own.
-    sellerFeeOverride: { type: Boolean, default: true },
+    // Disabled: customers pay no pickup or delivery charges while booking.
+    pickupChargesEnabled: { type: Boolean, default: false },
+    returnChargesEnabled: { type: Boolean, default: false },
+    // Disabled: sellers may not add customer pickup or delivery charges.
+    sellerFeeOverride: { type: Boolean, default: false },
     sellerZoneOverride: { type: Boolean, default: true },
     // A slot must start at least this long after booking.
     minLeadMinutes: { type: Number, default: 0, min: 0, max: 1440 },

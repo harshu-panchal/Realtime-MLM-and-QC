@@ -570,25 +570,6 @@ export default function OfferForm({ offer, preset, onSaved, onCancel }) {
               </div>
             </div>
           )}
-
-          <div className="offer-check-row">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={form.applyToDelivery}
-                onChange={(e) => set('applyToDelivery', e.target.checked)}
-              />
-              Also discount delivery fee (off by default)
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={form.applyToPickup}
-                onChange={(e) => set('applyToPickup', e.target.checked)}
-              />
-              Also discount pickup charges (off by default)
-            </label>
-          </div>
         </section>
 
         {/* 3. Service-Specific Selection */}

@@ -8,7 +8,6 @@ import ZoneMap from '../components/ZoneMap.jsx'
 import { Badge, LoadState, PageHeader, Stale, Table } from '../components/ui.jsx'
 
 const AMOUNTS = [
-  ['deliveryFee', 'Delivery fee (₹)', { step: '1' }],
   ['minOrder', 'Minimum order (₹)', { step: '1' }],
   ['pickupPerKm', 'Pickup rate per km (₹)', { step: '0.01' }],
   ['deliveryPerKm', 'Delivery rate per km (₹)', { step: '0.01' }],
@@ -33,7 +32,7 @@ export default function Zones() {
     <>
       <PageHeader
         title="Service zones"
-        subtitle="The areas you serve, with their own charges, driver rates, shop and pickup times."
+        subtitle="The areas you serve, with their own minimum order, driver rates, shop and pickup times."
       >
         <Link to="/zones?edit=new" className="button button--blue">
           + New zone
@@ -68,7 +67,6 @@ export default function Zones() {
 
 function summaryOf(zone) {
   return [
-    zone.deliveryFee !== null && `delivery ${formatRupees(zone.deliveryFee)}`,
     zone.minOrder !== null && `minimum ${formatRupees(zone.minOrder)}`,
     zone.pickupPerKm !== null && `pickup ${formatRupees(zone.pickupPerKm)}/km`,
     zone.deliveryPerKm !== null && `drop ${formatRupees(zone.deliveryPerKm)}/km`,
@@ -158,7 +156,7 @@ function ZoneEditor({ zone, data, onSaved }) {
         </section>
 
         <section className="card block">
-          <h2>Charges and driver rates</h2>
+          <h2>Minimum order and driver rates</h2>
           <p className="hint">Leave a box empty to use the general setting shown in it.</p>
           <div className="billing__fields">
             {AMOUNTS.map(([key, label, props]) => (
@@ -245,7 +243,7 @@ function ZoneEditor({ zone, data, onSaved }) {
       {deleting && (
         <ConfirmModal
           title={`Delete ${zone.name}?`}
-          message="Open orders in this zone will use the general charges, rates and shop for their next trips. To only stop new orders, switch the zone off instead."
+          message="Open orders in this zone will use the general minimum order, driver rates and shop for their next trips. To only stop new orders, switch the zone off instead."
           confirmLabel="Delete zone"
           danger
           busy={busy}

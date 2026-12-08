@@ -105,7 +105,6 @@ export default function ScheduleLegs() {
   const returnSlot =
     backOpen.find((s) => s.id === booking.returnSlot) ?? backOpen.find((s) => s.id === slot?.id) ?? backOpen[0]
 
-  const fee = (choice) => (choice.fee > 0 ? formatRupees(choice.fee) : 'Free')
   const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
   const needsPickupAddress = pickupMethod === 'SELLER_PICKUP'
   const needsReturnAddress = returnMethod === 'SELLER_DELIVERY'
@@ -157,9 +156,7 @@ export default function ScheduleLegs() {
             onChange={() => actions.setBooking({ [field]: choice.method })}
           />
           <span>
-            <strong>
-              {TEXT[choice.method][0]} <em>{fee(choice)}</em>
-            </strong>
+            <strong>{TEXT[choice.method][0]}</strong>
             <small>{choice.enabled ? TEXT[choice.method][1] : choice.reason}</small>
           </span>
         </label>
@@ -246,14 +243,7 @@ export default function ScheduleLegs() {
         {returnMethod === 'SELF_COLLECTION' && data.shop && (
           <ShopPlace {...data.shop} instructions={data.shop.collectionInstructions} showMap={pickupMethod !== 'SELF_DROP_OFF'} />
         )}
-        {needsReturnAddress && (
-          <>
-            {addressCard('return', returnAddress, 'Delivery address')}
-            {returnOpt?.freeDeliveryAbove > 0 && (
-              <p className="muted">Delivery is free on orders above {formatRupees(returnOpt.freeDeliveryAbove)}.</p>
-            )}
-          </>
-        )}
+        {needsReturnAddress && addressCard('return', returnAddress, 'Delivery address')}
         {returnMethod && returnDay && (
           <>
             <h3 className="section-title">

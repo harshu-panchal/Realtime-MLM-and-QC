@@ -249,9 +249,9 @@ describe('Customer-selectable pickup and return', () => {
     const back = by(view.return);
     assert.equal(pickup.SELF_DROP_OFF.enabled, true);
     assert.equal(pickup.SELF_DROP_OFF.fee, 0);
-    assert.equal(pickup.SELLER_PICKUP.fee, PICKUP_FEE);
+    assert.equal(pickup.SELLER_PICKUP.fee, 0);
     assert.equal(back.SELF_COLLECTION.fee, 0);
-    assert.equal(back.SELLER_DELIVERY.fee, DELIVERY_FEE);
+    assert.equal(back.SELLER_DELIVERY.fee, 0);
     assert.equal(view.shop.address, '2 Shop Street, Indore');
     assert.ok(pickup.SELF_DROP_OFF.slots.some((s) => s.id === SLOT && !s.closedDays[TOMORROW]));
   });
@@ -269,9 +269,10 @@ describe('Customer-selectable pickup and return', () => {
         deliveryFee: 0,
       },
     });
+    assert.equal(quote.bill.platformFee, 0);
     assert.equal(quote.bill.pickupFee, 0);
-    assert.equal(quote.bill.deliveryFee, DELIVERY_FEE);
-    assert.equal(quote.bill.total, 200 + DELIVERY_FEE);
+    assert.equal(quote.bill.deliveryFee, 0);
+    assert.equal(quote.bill.total, 200);
     assert.equal(quote.logistics.pickupMethod, 'SELF_DROP_OFF');
   });
 
@@ -364,8 +365,9 @@ describe('Customer-selectable pickup and return', () => {
   it('B. seller pickup + seller delivery: the hybrid assignment for both trips', async () => {
     const code = await place('SELLER_PICKUP', 'SELLER_DELIVERY');
     let order = await orderOf(code);
-    assert.equal(order.pickupFee, PICKUP_FEE);
-    assert.equal(order.deliveryFee, DELIVERY_FEE);
+    assert.equal(order.pickupFee, 0);
+    assert.equal(order.deliveryFee, 0);
+    assert.equal(order.shop.commissionRate, 10);
     assert.equal(order.assignment.state, 'AWAITING_ESTIMATE');
     assert.equal((await customerOrder(code)).statusKey, 'PICKUP_DRIVER_PENDING');
 
@@ -415,7 +417,7 @@ describe('Customer-selectable pickup and return', () => {
     const code = await place('SELF_DROP_OFF', 'SELLER_DELIVERY', { returnAddressId: who.office });
     let order = await orderOf(code);
     assert.equal(order.pickupFee, 0);
-    assert.equal(order.deliveryFee, DELIVERY_FEE);
+    assert.equal(order.deliveryFee, 0);
     assert.equal(order.assignment, undefined);
     assert.equal(order.returnDetails.address, '9 Office Road');
 
@@ -481,7 +483,7 @@ describe('Customer-selectable pickup and return', () => {
   it('D. seller pickup + self collection: no return trip', async () => {
     const code = await place('SELLER_PICKUP', 'SELF_COLLECTION');
     let order = await orderOf(code);
-    assert.equal(order.pickupFee, PICKUP_FEE);
+    assert.equal(order.pickupFee, 0);
     assert.equal(order.deliveryFee, 0);
 
     const pickupJob = await personalTrip(code, 'pickup');
@@ -533,18 +535,24 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(both.status, 400);
   });
 
-  it('uses the seller’s own fee and opening hours', async () => {
+  it('blocks seller customer-fee overrides while keeping the seller’s own opening hours', async () => {
+    const deniedFee = await call('/seller/logistics', {
+      method: 'PUT',
+      token: who.seller,
+      body: { pickupFee: 15 },
+    });
+    assert.equal(deniedFee.status, 409);
+
     await ok('/seller/logistics', {
       method: 'PUT',
       token: who.seller,
       body: {
-        pickupFee: 15,
         // Open tomorrow 09:00–18:00 only, so the 7–9 PM drop-off slot is closed.
         hours: [{ day: new Date(`${TOMORROW}T12:00:00Z`).getUTCDay(), open: '09:00', close: '18:00' }],
       },
     });
     const view = await ok(`/customer/logistics/options?shopId=${who.shopId}&addressId=${who.home}`, { token: who.customer });
-    assert.equal(view.pickup.find((m) => m.method === 'SELLER_PICKUP').fee, 15);
+    assert.equal(view.pickup.find((m) => m.method === 'SELLER_PICKUP').fee, 0);
     const dropOff = view.pickup.find((m) => m.method === 'SELF_DROP_OFF').slots.find((s) => s.id === SLOT);
     assert.ok(dropOff.closedDays[TOMORROW]);
     assert.equal((await book('SELF_DROP_OFF', 'SELF_COLLECTION')).status, 409);
@@ -553,7 +561,7 @@ describe('Customer-selectable pickup and return', () => {
 
   // ---------------------------------------------------------------- changes
 
-  it('applies a customer’s change before the shop acts, and settles the fee', async () => {
+  it('applies a customer’s change before the shop acts with zero customer fee', async () => {
     const code = await place('SELLER_PICKUP', 'SELLER_DELIVERY');
     const before = await orderOf(code);
     const { applied } = await ok(`/customer/orders/${code}/changes`, {
@@ -564,25 +572,18 @@ describe('Customer-selectable pickup and return', () => {
     const order = await orderOf(code);
     assert.equal(order.pickupMethod, 'SELF_DROP_OFF');
     assert.equal(order.assignment, undefined, 'the pickup assignment is closed');
-    assert.equal(order.pickupFee, before.pickupFee, 'the original charge is kept');
-    assert.equal(order.adjustments[0].amount, -PICKUP_FEE);
-    assert.equal(order.balanceDue, -PICKUP_FEE, 'nothing was paid yet, so the cash due goes down');
-    assert.equal((await customerOrder(code)).cashDue, before.finalPayable - PICKUP_FEE);
+    assert.equal(order.pickupFee, 0);
+    assert.equal(order.adjustments?.length ?? 0, 0);
+    assert.equal(order.balanceDue, 0);
+    assert.equal((await customerOrder(code)).cashDue, before.finalPayable);
   });
 
-  it('needs the shop’s approval once it has acted, and confirmation of a higher fee', async () => {
+  it('needs the shop’s approval once it has acted, without charging a delivery fee', async () => {
     const code = await place('SELF_DROP_OFF', 'SELF_COLLECTION');
     await step(code, 'accept');
-    const unconfirmed = await call(`/customer/orders/${code}/changes`, {
-      token: who.customer,
-      body: { leg: 'return', method: 'SELLER_DELIVERY', addressId: who.home },
-    });
-    assert.equal(unconfirmed.status, 409);
-    assert.equal(unconfirmed.data.details.amount, DELIVERY_FEE);
-
     const asked = await ok(`/customer/orders/${code}/changes`, {
       token: who.customer,
-      body: { leg: 'return', method: 'SELLER_DELIVERY', addressId: who.home, confirmAmount: DELIVERY_FEE },
+      body: { leg: 'return', method: 'SELLER_DELIVERY', addressId: who.home },
     });
     assert.equal(asked.applied, false);
     assert.equal((await orderOf(code)).returnMethod, 'SELF_COLLECTION', 'nothing changes until approved');
@@ -592,7 +593,8 @@ describe('Customer-selectable pickup and return', () => {
     await ok(`/seller/orders/${code}/changes/${pending.id}/approve`, { token: who.seller, method: 'POST' });
     const order = await orderOf(code);
     assert.equal(order.returnMethod, 'SELLER_DELIVERY');
-    assert.equal(order.balanceDue, DELIVERY_FEE);
+    assert.equal(order.deliveryFee, 0);
+    assert.equal(order.balanceDue, 0);
     assert.equal(order.changes[0].status, 'applied');
     assert.ok((await pushed()).includes('customer: Change approved'));
   });
@@ -655,8 +657,8 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(status, 201, JSON.stringify(data));
     const order = await orderOf(data.order.code);
     assert.equal(order.pickupMethod, undefined);
-    assert.equal(order.pickupFee, PICKUP_FEE);
-    assert.equal(order.deliveryFee, DELIVERY_FEE);
+    assert.equal(order.pickupFee, 0);
+    assert.equal(order.deliveryFee, 0);
     assert.equal(order.assignment.state, 'AWAITING_ESTIMATE');
     assert.equal((await customerOrder(order.code)).statusLabel, 'Booking confirmed');
   });
@@ -691,5 +693,45 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal((await sellerOrder(code)).customerConfirmed, true);
     assert.deepEqual(await actions(code), []);
     assert.equal((await customerOrder(code)).statusKey, 'COMPLETED');
+  });
+
+  it('keeps customer fees at 0 and takes commission from the seller', async () => {
+    const initial = await ok('/admin/billing', { headers: ADMIN });
+    assert.equal(initial.shopCommissionRate, 10);
+    assert.equal(initial.billing.platformFee, 0);
+    assert.equal(initial.billing.pickupFee, 0);
+    assert.equal(initial.billing.deliveryFee, 0);
+    assert.equal(initial.billing.freeDeliveryAbove, 0);
+
+    const updated = await ok('/admin/billing', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: {
+        ...initial.billing,
+        platformFee: 25,
+        pickupFee: 30,
+        deliveryFee: 40,
+        freeDeliveryAbove: 500,
+        shopCommissionRate: 15,
+      },
+    });
+    assert.equal(updated.shopCommissionRate, 15);
+    assert.equal(updated.billing.platformFee, 0);
+    assert.equal(updated.billing.pickupFee, 0);
+    assert.equal(updated.billing.deliveryFee, 0);
+    assert.equal(updated.billing.freeDeliveryAbove, 0);
+
+    const earnings = await ok('/seller/earnings', { token: who.seller });
+    const row = earnings.orders[0];
+    assert.equal(row.gross, 200);
+    assert.equal(row.rate, 10);
+    assert.equal(row.commission, 20);
+    assert.equal(row.net, -20);
+
+    await ok('/admin/billing', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: { ...updated.billing, shopCommissionRate: 10 },
+    });
   });
 });

@@ -55,7 +55,7 @@ function describe(entry, fields) {
 }
 
 const METHOD_FLAGS = ['selfDropOffEnabled', 'sellerPickupEnabled', 'selfCollectionEnabled', 'sellerDeliveryEnabled']
-const CHARGE_FLAGS = ['pickupChargesEnabled', 'returnChargesEnabled', 'sellerFeeOverride', 'sellerZoneOverride']
+const ZONE_FLAGS = ['sellerZoneOverride']
 const CHANGE_FLAGS = ['customerChangesEnabled', 'returnChangeAfterHandover']
 
 function SettingsForm({ data, busy, onSave }) {
@@ -67,21 +67,15 @@ function SettingsForm({ data, busy, onSave }) {
     const n = Number(values[key])
     return values[key] === '' || !Number.isInteger(n) || n < min || n > max
   })
-  const badFee = data.fields.fees.find(({ key, min, max }) => {
-    const n = Number(values[key])
-    return values[key] === '' || !Number.isFinite(n) || n < min || n > max
-  })
   const noWayIn = !values.selfDropOffEnabled && !values.sellerPickupEnabled
   const noWayBack = !values.selfCollectionEnabled && !values.sellerDeliveryEnabled
   const problem = badNumber
     ? `${badNumber.label} must be a whole number from ${badNumber.min} to ${badNumber.max}.`
-    : badFee
-      ? `${badFee.label} must be from ₹${badFee.min} to ₹${badFee.max}.`
-      : noWayIn
-        ? 'Keep at least one way for clothes to reach the shop.'
-        : noWayBack
-          ? 'Keep at least one way for clothes to go back.'
-          : ''
+    : noWayIn
+      ? 'Keep at least one way for clothes to reach the shop.'
+      : noWayBack
+        ? 'Keep at least one way for clothes to go back.'
+        : ''
 
   const checks = (keys) =>
     keys.map((key) => (
@@ -110,28 +104,9 @@ function SettingsForm({ data, busy, onSave }) {
       </section>
 
       <section className="card block">
-        <h2>Charges</h2>
-        <div className="choice-list">{checks(CHARGE_FLAGS)}</div>
-        <div className="billing__fields">
-          {data.fields.fees.map(({ key, label, min, max }) => (
-            <label key={key} className="field">
-              {label}
-              <input
-                type="number"
-                inputMode="decimal"
-                min={min}
-                max={max}
-                step="0.01"
-                value={values[key]}
-                onChange={(e) => set(key, e.target.value)}
-              />
-            </label>
-          ))}
-        </div>
-        <p className="muted">
-          A self drop-off or self collection is always free. {data.note} These are the same fees as in Fees, GST
-          &amp; Commission.
-        </p>
+        <h2>Service areas</h2>
+        <div className="choice-list">{checks(ZONE_FLAGS)}</div>
+        <p className="muted">Customers pay no booking charges; commission is deducted from the seller.</p>
       </section>
 
       <section className="card block">

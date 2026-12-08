@@ -315,6 +315,10 @@ describe('A laundry order across all the apps', () => {
 
     const earnings = await ok('/seller/earnings', { token: people.seller });
     assert.equal(earnings.orders[0].code, people.code);
+    assert.equal(earnings.orders[0].gross, 200);
+    assert.equal(earnings.orders[0].rate, 10);
+    assert.equal(earnings.orders[0].commission, 20);
+    assert.equal(earnings.orders[0].net, 180);
   });
 
   it('shows the admin the codes, photos and trips', async () => {

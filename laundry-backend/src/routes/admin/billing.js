@@ -2,11 +2,11 @@ const express = require('express');
 const { getSettings } = require('../../models/Settings');
 const { computeBill, driverPay } = require('../../services/billing');
 const { readShop, hasPoint, hasRoadKey } = require('../../services/distance');
-const { HttpError, text, parseWholeNumber } = require('../../utils/http');
+const { HttpError, text } = require('../../utils/http');
 
-const MAX_FEE = 10000;
 const MAX_GST_RATE = 40;
 const MAX_COMMISSION_RATE = 50;
+const MAX_SELLER_COMMISSION_RATE = 100;
 const MAX_PER_KM = 1000;
 const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 // The item total and trip length used in the examples.
@@ -14,8 +14,6 @@ const SAMPLE_SUBTOTAL = 200;
 const SAMPLE_KM = 5;
 
 const router = express.Router();
-
-const rupees = (value, label) => parseWholeNumber(value, { label, min: 0, max: MAX_FEE });
 
 /** A percentage with up to two decimals. */
 function percent(value, label, max) {
@@ -45,17 +43,25 @@ function words(value, label, { max, required }) {
 }
 
 async function respond(res) {
-  const { billing: saved } = (await getSettings()).toObject();
+  const { billing: saved, shopCommissionRate } = (await getSettings()).toObject();
+  const billing = {
+    ...saved,
+    platformFee: 0,
+    pickupFee: 0,
+    deliveryFee: 0,
+    freeDeliveryAbove: 0,
+  };
   res.json({
-    billing: saved,
+    billing,
+    shopCommissionRate: shopCommissionRate ?? 10,
     // False means distances are straight-line estimates.
     roadDistance: hasRoadKey(),
     example: {
       subtotal: SAMPLE_SUBTOTAL,
       km: SAMPLE_KM,
-      bill: computeBill({ subtotal: SAMPLE_SUBTOTAL, billing: saved }),
-      pickup: driverPay(saved, 'pickup', SAMPLE_KM),
-      delivery: driverPay(saved, 'delivery', SAMPLE_KM),
+      bill: computeBill({ subtotal: SAMPLE_SUBTOTAL, billing }),
+      pickup: driverPay(billing, 'pickup', SAMPLE_KM),
+      delivery: driverPay(billing, 'delivery', SAMPLE_KM),
     },
   });
 }
@@ -86,15 +92,14 @@ router.put('/', async (req, res) => {
   }
 
   const settings = await getSettings();
+  if (body.shopCommissionRate !== undefined) {
+    settings.shopCommissionRate = percent(body.shopCommissionRate, 'Seller commission', MAX_SELLER_COMMISSION_RATE);
+  }
   settings.billing = {
-    platformFee: rupees(body.platformFee, 'Platform fee'),
-    pickupFee: rupees(body.pickupFee ?? settings.billing?.pickupFee ?? 0, 'Pickup fee'),
-    deliveryFee: rupees(body.deliveryFee, 'Delivery fee'),
-    freeDeliveryAbove: parseWholeNumber(body.freeDeliveryAbove, {
-      label: 'Free delivery value',
-      min: 0,
-      max: 100000,
-    }),
+    platformFee: 0,
+    pickupFee: 0,
+    deliveryFee: 0,
+    freeDeliveryAbove: 0,
     gst: {
       enabled,
       serviceRate: percent(gst.serviceRate, 'GST on services', MAX_GST_RATE),

@@ -47,16 +47,14 @@ function computeBill({
   const eligibleAmount = offer ? (offer.eligibleAmount ?? subtotal) : subtotal;
   const discountedServiceAmount = round2(subtotal - discount);
 
-  const { platformFee = 0, freeDeliveryAbove = 0 } = billing;
-  const freeDelivery = freeDeliveryAbove > 0 && subtotal >= freeDeliveryAbove;
-  const baseDeliveryFee = freeDelivery ? 0 : (billing.deliveryFee ?? 0);
-  const basePickupFee = billing.pickupFee ?? 0;
-
-  const deliveryDiscount = Math.min(offer?.deliveryDiscount ?? 0, baseDeliveryFee);
-  const pickupDiscount = Math.min(offer?.pickupDiscount ?? 0, basePickupFee);
-  const deliveryFee = round2(baseDeliveryFee - deliveryDiscount);
-  const pickupFee = round2(basePickupFee - pickupDiscount);
-  const feeValue = round2(platformFee + deliveryFee + pickupFee);
+  // Customers are not charged platform, pickup, or delivery fees while booking; commission is taken from the seller.
+  const platformFee = 0;
+  const freeDeliveryAbove = 0;
+  const deliveryDiscount = 0;
+  const pickupDiscount = 0;
+  const deliveryFee = 0;
+  const pickupFee = 0;
+  const feeValue = 0;
 
   const { gst } = billing;
   const serviceRate = gst.enabled ? gst.serviceRate : 0;

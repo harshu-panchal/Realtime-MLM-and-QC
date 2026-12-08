@@ -37,8 +37,6 @@ export default function RevenueSummary() {
               rows={[
                 ['Service sales (after offers)', data.orders.serviceSales],
                 ['Offers given', data.orders.discounts],
-                ['Platform fees', data.orders.platformFees],
-                ['Delivery fees', data.orders.deliveryFees],
                 ['Billed to customers', data.orders.billed, true],
               ]}
             />

@@ -256,7 +256,7 @@ function optionsView({ settings, zones, shop, customer, query }) {
       method(L.RETURN.SELLER, {
         fee: fees.deliveryFee,
         problem: returnReach,
-        freeDeliveryAbove: returnRules.billing.freeDeliveryAbove ?? 0,
+        freeDeliveryAbove: 0,
         slots: table(L.RETURN.SELLER, returnDays, returnRules.slots),
       }),
     ],
