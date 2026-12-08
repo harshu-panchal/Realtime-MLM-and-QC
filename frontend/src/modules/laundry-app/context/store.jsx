@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLaundryPush } from '@core/firebase/useLaundryPush'
 import { getStoredAuthToken } from '@core/utils/authStorage'
 import { STORAGE_KEYS } from '@core/utils/storage'
-import { api } from '../api/client.js'
+import { api, mediaUrl } from '../api/client.js'
 import { describePosition, getPosition } from '../api/geo.js'
 import { useLiveShare } from '../hooks/useLiveShare.js'
 
@@ -69,6 +69,15 @@ function savedBooking(key) {
   }
 }
 
+/** A shop's category pictures come back as a gateway path, not a loadable address. */
+function withCategoryImages(catalog) {
+  if (!catalog?.shopCategories) return catalog
+  return {
+    ...catalog,
+    shopCategories: catalog.shopCategories.map((c) => (c.imageUrl ? { ...c, imageUrl: mediaUrl(c.imageUrl) } : c)),
+  }
+}
+
 const SIGNED_OUT = { customer: null, catalog: null, error: null }
 const INITIAL_LOCATION = { status: 'idle', error: '', zone: null, outside: false, updatedAt: null }
 
@@ -113,14 +122,14 @@ export function StoreProvider({ children }) {
     const { shopId } = booking
     if (shopId) {
       try {
-        return await request(`/catalog?shopId=${encodeURIComponent(shopId)}`)
+        return withCategoryImages(await request(`/catalog?shopId=${encodeURIComponent(shopId)}`))
       } catch (err) {
         // The shop has closed since it was chosen.
         if (err.status !== 409) throw err
         setBookingState((b) => ({ ...b, shopId: null, cart: {} }))
       }
     }
-    return request('/catalog')
+    return withCategoryImages(await request('/catalog'))
     // Only a change of shop needs a different list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request, booking.shopId])

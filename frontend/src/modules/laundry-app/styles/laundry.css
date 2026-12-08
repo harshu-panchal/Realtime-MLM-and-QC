@@ -796,6 +796,13 @@
   color: var(--blue);
 }
 
+.laundry-app .services__image {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
 .laundry-app .banners {
   margin-top: 15px;
 }
@@ -1142,7 +1149,10 @@
 }
 
 .laundry-app .chips button {
+  display: flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
   height: 40px;
   padding: 0 17px;
   background: #fff;
@@ -1150,6 +1160,13 @@
   border-radius: 20px;
   font-size: 13px;
   font-weight: 700;
+}
+
+.laundry-app .chips__image {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .laundry-app .chips button[aria-pressed='true'] {

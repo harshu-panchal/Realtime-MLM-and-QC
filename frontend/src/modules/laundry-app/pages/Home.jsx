@@ -46,6 +46,7 @@ export default function Home() {
     ? catalog.shopCategories.map((c) => ({
         label: c.label,
         icon: ICONS[c.type] ?? 'washer',
+        image: c.imageUrl || '',
         category: c.id,
       }))
     : []
@@ -154,7 +155,11 @@ export default function Home() {
         <div className="services">
           {services.map((service) => (
             <button type="button" key={service.category} onClick={() => book(service.category)}>
-              <Icon name={service.icon} size={26} />
+              {service.image ? (
+                <img className="services__image" src={service.image} alt="" />
+              ) : (
+                <Icon name={service.icon} size={26} />
+              )}
               {service.label}
             </button>
           ))}

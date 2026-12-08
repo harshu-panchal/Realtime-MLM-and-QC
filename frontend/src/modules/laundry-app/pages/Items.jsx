@@ -76,6 +76,7 @@ export default function Items() {
             aria-pressed={c.id === category.id}
             onClick={() => actions.setBooking({ category: c.id })}
           >
+            {c.imageUrl && <img className="chips__image" src={c.imageUrl} alt="" />}
             {c.label}
             {picked(c.id) > 0 && <span className="chips__count">{picked(c.id)}</span>}
           </button>
