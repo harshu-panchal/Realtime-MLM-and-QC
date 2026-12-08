@@ -64,6 +64,12 @@ const LaundrySellerApp = lazy(() => import('../../modules/laundry-seller/SellerA
 const PosApp = lazy(() => import('../../modules/pos/PosApp'));
 const DynamicLegalPage = lazy(() => import('../../shared/components/DynamicLegalPage'));
 
+const laundrySellerElement = (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center font-outfit">Loading...</div>}>
+        <LaundrySellerApp />
+    </Suspense>
+);
+
 import CustomerLayout from '../../modules/customer/components/layout/CustomerLayout';
 
 const CustomerLayoutWrapper = () => {
@@ -150,6 +156,32 @@ const AppRouter = () => {
                     path: 'pos',
                     element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><PosApp /></Suspense>,
                 },
+                // Laundry driver app (own OTP login, separate session)
+                {
+                    path: 'driver/*',
+                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DriverApp /></Suspense>,
+                },
+                // Laundry shop owner app (own OTP login, separate session — never routed to /seller/auth)
+                {
+                    path: 'laundaryseller/*',
+                    element: laundrySellerElement,
+                },
+                {
+                    path: 'laundryseller/*',
+                    element: laundrySellerElement,
+                },
+                {
+                    path: 'laundry-seller/*',
+                    element: laundrySellerElement,
+                },
+                {
+                    path: 'seller/laundry/*',
+                    element: <Navigate to="/laundaryseller" replace />,
+                },
+                {
+                    path: 'seller/laundary/*',
+                    element: <Navigate to="/laundaryseller" replace />,
+                },
                 {
                     path: 'seller/*',
                     element: (
@@ -179,16 +211,6 @@ const AppRouter = () => {
                             </RoleGuard>
                         </ProtectedRoute>
                     ),
-                },
-                // Laundry driver app (own OTP login, separate session)
-                {
-                    path: 'driver/*',
-                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center">Loading...</div>}><DriverApp /></Suspense>,
-                },
-                // Laundry shop owner app (own OTP login, separate session)
-                {
-                    path: 'laundaryseller/*',
-                    element: <Suspense fallback={<div className="flex h-screen items-center justify-center font-outfit">Loading...</div>}><LaundrySellerApp /></Suspense>,
                 },
                 {
                     path: 'laundry/*',

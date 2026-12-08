@@ -4,6 +4,7 @@ import { getWithDedupe } from '@core/api/dedupe';
 import { getStoredAuthToken } from '@core/utils/authStorage';
 import {
     getActiveRole,
+    isStandalonePortalPath,
     subscribeActiveRole,
 } from '@core/auth/activeRoleStore';
 import {
@@ -73,7 +74,7 @@ export const AuthProvider = ({ children }) => {
 
     // Register FCM token after login (non-blocking).
     useEffect(() => {
-        if (!token) return;
+        if (!token || isStandalonePortalPath()) return;
         let cancelled = false;
         let cleanupDeferredRegistration = null;
 
@@ -123,6 +124,10 @@ export const AuthProvider = ({ children }) => {
 
     // Fetch user profile on mount or token change
     useEffect(() => {
+        if (isStandalonePortalPath()) {
+            setIsLoading(false);
+            return;
+        }
         const fetchProfile = async () => {
             if (token) {
                 try {
@@ -226,6 +231,7 @@ export const AuthProvider = ({ children }) => {
         // Final fallback: redirect based on current path if needed
         // (ProtectedRoute usually handles this, but explicit navigation is safer for some UI edge cases)
         const path = window.location.pathname;
+        if (isStandalonePortalPath(path)) return;
         if (path.startsWith('/admin')) window.location.href = '/admin/auth';
         else if (path.startsWith('/seller')) window.location.href = '/seller/auth';
         else if (path.startsWith('/delivery')) window.location.href = '/delivery/auth';

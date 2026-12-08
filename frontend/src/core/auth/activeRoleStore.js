@@ -71,6 +71,14 @@ export function subscribeActiveRole(fn) {
     return () => _listeners.delete(fn);
 }
 
+/**
+ * Standalone portals (laundry seller, laundry driver, POS) manage their own
+ * independent OTP/PIN tokens and must never share e-com AuthContext redirects.
+ */
+export function isStandalonePortalPath(pathname = typeof window !== 'undefined' ? window.location.pathname : '') {
+    return /^\/(laundaryseller|laundryseller|laundry-seller|driver|pos)(\/|$)/.test(pathname || '');
+}
+
 /** Test helper. Resets store state between tests. */
 export function __resetActiveRoleForTests() {
     _activeRole = null;
