@@ -549,18 +549,19 @@ router.delete('/categories/:category/items/:item', async (req, res) => {
 // What a shop can do with a booking. `otp` steps need the customer's code;
 // `pieces` steps ask for the number of pieces counted at the hand-over.
 const STEPS = {
-  accept: { label: 'Accept booking' },
-  dropoff: { label: 'Confirm customer drop-off', otp: 'pickupOtp', pieces: true },
+  accept: { label: 'Confirm booking' },
+  dropoff: { label: 'Receive clothes (Enter OTP)', otp: 'pickupOtp', pieces: true },
   collect: { label: 'Picked up by us', otp: 'pickupOtp' },
   receive: { label: 'Confirm clothes received', pieces: true },
-  wash: { label: 'Start washing' },
+  wash: { label: 'Laundry processing' },
   quality: { label: 'Quality check done' },
-  ready: { label: 'Mark ready for delivery' },
-  readyCollect: { label: 'Mark ready for collection' },
+  ready: { label: 'Ready for delivery' },
+  readyCollect: { label: 'Ready for collection' },
   handback: { label: 'Hand over to customer', otp: 'deliveryOtp' },
   handover: { label: 'Handed to delivery driver' },
   dispatch: { label: 'Out for delivery by us' },
   deliver: { label: 'Mark delivered', otp: 'deliveryOtp' },
+  complete: { label: 'Mark as completed' },
 };
 const MAX_OTP_ATTEMPTS = 5;
 const OTP_LOCK_MS = 15 * 60 * 1000;
@@ -597,6 +598,8 @@ function stepsFor(order, trips) {
       if (order.shopDelivers) return ['deliver'];
       if (driverHas('delivery')) return order.shopHandedAt ? [] : ['handover'];
       return order.stage === STAGE.READY ? ['dispatch'] : [];
+    case STAGE.DELIVERED:
+      return !legacy && !order.returnDetails?.customerConfirmedAt ? ['complete'] : [];
     default:
       return [];
   }
@@ -748,6 +751,13 @@ router.post('/orders/:code/advance', async (req, res) => {
       await setStage(order, STAGE.DELIVERED);
       break;
     }
+    case 'complete':
+      await claimHandover(
+        order,
+        { stage: STAGE.DELIVERED, 'returnDetails.customerConfirmedAt': null },
+        { 'returnDetails.customerConfirmedAt': now },
+      );
+      break;
     default: {
       const receive = step === 'receive';
       await claimHandover(
@@ -837,6 +847,7 @@ router.get('/orders', async (req, res) => {
       assignment: assignmentView(order.assignment),
       returnAssignment: assignmentView(order.returnAssignment),
       accepted: Boolean(order.sellerAcceptedAt),
+      customerConfirmed: Boolean(order.returnDetails?.customerConfirmedAt),
       pendingChange: require('../../services/logisticsChanges').pendingView(order),
       changeHistory: require('../../services/logisticsChanges').historyView(order),
       timeline: logistics.timeline(order),

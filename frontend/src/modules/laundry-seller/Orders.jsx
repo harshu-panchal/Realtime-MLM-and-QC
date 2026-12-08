@@ -31,10 +31,27 @@ const LEG_STATUS = {
 }
 const REJECT_REASONS = ['Shop is too busy', 'We do not clean these items', 'Shop is closed that day']
 
-const isDone = (order) => order.status === 'Cancelled' || order.stage === DELIVERED
+const isDone = (order) =>
+  order.status === 'Cancelled' ||
+  (order.stage === DELIVERED && (order.legacy || order.customerConfirmed || !order.actions?.length))
 
 const dayLabel = (day) =>
   day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '–'
+
+/**
+ * Single sequential button per step:
+ * Confirm booking -> Receive clothes (OTP) -> Laundry processing
+ * -> Ready for collection/delivery -> Hand over to customer (OTP) -> Mark as completed.
+ */
+function primaryAction(order) {
+  const actions = order.actions ?? []
+  if (!actions.length) return null
+  return (
+    actions.find((a) => a.step === 'accept') ??
+    actions.find((a) => a.step === 'readyCollect' || a.step === 'ready') ??
+    actions[0]
+  )
+}
 
 const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 
@@ -42,7 +59,7 @@ const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkat
 const dueDay = (order) => (order.stage < PICKED_UP ? order.pickupDay : order.deliveryDay) ?? '9999-99-99'
 
 function dueBadge(order) {
-  if (isDone(order)) return null
+  if (isDone(order) || order.stage >= DELIVERED) return null
   const day = dueDay(order)
   const today = todayKey()
   const first = order.pickupMethod === 'SELF_DROP_OFF' ? 'Drop-off' : 'Pickup'
@@ -210,18 +227,21 @@ export default function Orders({ request, orders, error, load }) {
                 {failed.message}
               </p>
             )}
-            {order.actions.map((action, index) => (
-              <button
-                key={action.step}
-                type="button"
-                className={index === 0 ? 'ls-primary' : 'ls-soft'}
-                disabled={busy === order.code}
-                onClick={() => advance(order, action)}
-              >
-                {action.label}
-              </button>
-            ))}
-            {!isDone(order) && !order.pendingChange && !order.legacy && (
+            {(() => {
+              const action = primaryAction(order)
+              if (!action) return null
+              return (
+                <button
+                  type="button"
+                  className="ls-primary"
+                  disabled={busy === order.code}
+                  onClick={() => advance(order, action)}
+                >
+                  {action.label}
+                </button>
+              )
+            })()}
+            {!isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && (
               <button type="button" className="ls-ghost" onClick={() => setAsking({ type: 'propose', order })}>
                 Offer another option
               </button>

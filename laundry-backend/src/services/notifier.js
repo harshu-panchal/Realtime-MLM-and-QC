@@ -25,7 +25,7 @@ let lastSweep = 0;
 const TICK_MS = 5000;
 const BATCH = 200;
 
-// An order's state as one string, e.g. "2:false:1" (stage:cancelled:accepted).
+// An order's state as one string, e.g. "2:false:1:0" (stage:cancelled:accepted:confirmed).
 const STATE = {
   $concat: [
     { $toString: '$stage' },
@@ -33,6 +33,8 @@ const STATE = {
     { $toString: '$cancelled' },
     ':',
     { $cond: [{ $ifNull: ['$sellerAcceptedAt', false] }, '1', '0'] },
+    ':',
+    { $cond: [{ $ifNull: ['$returnDetails.customerConfirmedAt', false] }, '1', '0'] },
   ],
 };
 
@@ -58,7 +60,8 @@ async function orders(auto) {
   for (const order of changed) {
     const before = order.pushedState ?? null;
     const accepted = order.sellerAcceptedAt ? '1' : '0';
-    const state = `${order.stage}:${order.cancelled}:${accepted}`;
+    const confirmed = order.returnDetails?.customerConfirmedAt ? '1' : '0';
+    const state = `${order.stage}:${order.cancelled}:${accepted}:${confirmed}`;
     if (!(await claim(Order, { _id: order._id, pushedState: before }, { pushedState: state }))) continue;
 
     const tag = `${order.code}:${state}`;

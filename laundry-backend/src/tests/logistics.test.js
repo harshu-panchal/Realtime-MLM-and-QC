@@ -677,5 +677,19 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(sellerView.accepted, true);
     const inbox = await ok('/customer/notifications', { token: who.customer });
     assert.ok(inbox.notifications.some((n) => n.type === 'order.accepted' && n.orderCode === code));
+
+    const freshOrder = await orderOf(code);
+    await step(code, 'dropoff', { otp: freshOrder.pickupOtp, pieces: 1 });
+    await step(code, 'wash');
+    await step(code, 'readyCollect');
+    await step(code, 'handback', { otp: (await orderOf(code)).deliveryOtp });
+
+    sellerView = await sellerOrder(code);
+    assert.equal(sellerView.customerConfirmed, false);
+    assert.deepEqual(await actions(code), ['complete']);
+    await step(code, 'complete');
+    assert.equal((await sellerOrder(code)).customerConfirmed, true);
+    assert.deepEqual(await actions(code), []);
+    assert.equal((await customerOrder(code)).statusKey, 'COMPLETED');
   });
 });
