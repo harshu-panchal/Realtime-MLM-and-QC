@@ -407,9 +407,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
             </div>
 
             <div className="max-w-2xl mx-auto px-4 pt-1 relative z-20 space-y-4">
-                <div className="bg-white rounded-3xl border border-slate-100 p-6 shadow-xs flex items-center justify-between overflow-hidden relative">
+                <div className="bg-white rounded-3xl border border-slate-100 p-5 sm:p-6 shadow-xs flex items-center justify-between gap-2 overflow-hidden relative">
                     {/* Left Column */}
-                    <div className="flex flex-col items-start text-left">
+                    <div className="flex flex-col items-start text-left min-w-0 flex-1">
                         <p className="text-xs font-bold text-slate-800 tracking-tight">My Wallet</p>
                         <h2 className="text-3xl sm:text-4xl font-black text-slate-900 mt-1.5 leading-none tracking-tight">
                             {loading ? '...' : `₹${(balance || 0).toFixed(2)}`}
