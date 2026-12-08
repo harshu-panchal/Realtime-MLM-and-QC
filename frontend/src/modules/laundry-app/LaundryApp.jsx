@@ -8,6 +8,7 @@ import DeliveredNotice from './components/DeliveredNotice.jsx'
 import Shops from './pages/Shops.jsx'
 import Home from './pages/Home.jsx'
 import Items from './pages/Items.jsx'
+import Location from './pages/Location.jsx'
 import Schedule from './pages/Schedule.jsx'
 import Review from './pages/Review.jsx'
 import Orders from './pages/Orders.jsx'
@@ -24,6 +25,7 @@ const ROUTES = {
   '/shops': Shops,
   '/home': Home,
   '/items': Items,
+  '/location': Location,
   '/schedule': Schedule,
   '/review': Review,
   '/orders': Orders,

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
-import { useDefaultAddress, useStore } from '../context/store.jsx'
+import { useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { STAGES } from '../data/data.js'
 import { formatRupees, priceCart, shortDate } from '../utils/utils.js'
@@ -26,7 +26,6 @@ export default function Home() {
   const orders = useResource('/orders', { interval: 15_000 })
   const wallet = useResource('/wallet')
   const offersRes = useResource('/offers/available')
-  const address = useDefaultAddress()
 
   const [withdrawing, setWithdrawing] = useState(false)
 
@@ -61,14 +60,13 @@ export default function Home() {
             </button>
             <div>
               <h1>Hi, {customer.name.split(' ')[0]}</h1>
-              <p>{address ? `Pickup from ${address.label}, ${address.area}` : 'Book your first pickup'}</p>
             </div>
             <div className="home__header-actions">
               <button
                 type="button"
                 className="home__bell"
                 aria-label="Change pickup location"
-                onClick={() => navigate('/account', { transition: 'fade' })}
+                onClick={() => navigate('/location')}
               >
                 <Icon name="pin" size={19} />
               </button>
