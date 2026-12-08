@@ -89,29 +89,12 @@
   animation: celebrate-pop 600ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
 
-.laundry-app .celebrate__ripple {
-  fill: none;
-  stroke: var(--blue);
-  stroke-width: 1.5;
-  opacity: 0;
-  animation: celebrate-ripple 2.4s 500ms ease-out infinite;
-}
-
-.laundry-app .celebrate__ripple--late {
-  animation-delay: 1.7s;
-}
-
 .laundry-app .celebrate__drum {
   fill: none;
   stroke: #9dc0ff;
   stroke-width: 6;
   stroke-linecap: round;
   stroke-dasharray: 28 18;
-  animation: laundry-spin 9s linear infinite;
-}
-
-.laundry-app .celebrate__water {
-  animation: celebrate-slosh 1.8s ease-in-out infinite alternate;
 }
 
 .laundry-app .celebrate__pile rect,
@@ -152,18 +135,6 @@
   animation: celebrate-draw 450ms 800ms ease both;
 }
 
-.laundry-app .celebrate__bubble {
-  fill: rgb(91 155 255 / 18%);
-  stroke: #5b9bff;
-  stroke-width: 1.5;
-  animation: celebrate-float 3s ease-in-out infinite both;
-}
-
-.laundry-app .celebrate__spark {
-  fill: #ffb629;
-  animation: celebrate-twinkle 1.8s ease-in-out infinite both;
-}
-
 @keyframes celebrate-fade {
   from {
     opacity: 0;
@@ -174,25 +145,6 @@
   from {
     opacity: 0;
     transform: scale(0.3);
-  }
-}
-
-@keyframes celebrate-ripple {
-  from {
-    opacity: 0.5;
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.45);
-  }
-}
-
-@keyframes celebrate-slosh {
-  from {
-    transform: rotate(-7deg);
-  }
-  to {
-    transform: rotate(7deg);
   }
 }
 
@@ -210,30 +162,6 @@
   }
   10% {
     opacity: 1;
-  }
-}
-
-@keyframes celebrate-float {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: translateY(6px);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes celebrate-twinkle {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1) rotate(45deg);
   }
 }
 

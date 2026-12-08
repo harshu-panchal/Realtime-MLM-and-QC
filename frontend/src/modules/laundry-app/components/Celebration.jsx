@@ -1,19 +1,12 @@
 import { useEffect, useRef } from 'react'
 import './Celebration.css'
 
-const BUBBLES = [
-  [34, 62, 13], [58, 138, 7], [48, 190, 10], [206, 44, 9], [232, 96, 15],
-  [214, 178, 8], [92, 28, 6], [170, 206, 12],
-]
 const AUTO_VIEW_MS = 3500
-const SPARKS = [[52, 36], [222, 140], [30, 132], [180, 26]]
 
 /** A washer drum for a new booking, or a folded pile for a delivery. */
 function Art({ type }) {
   return (
     <svg className="celebrate__art" viewBox="0 0 260 230" aria-hidden="true">
-      <circle className="celebrate__ripple" cx="130" cy="115" r="82" />
-      <circle className="celebrate__ripple celebrate__ripple--late" cx="130" cy="115" r="82" />
       <g className="celebrate__pop">
         <circle cx="130" cy="115" r="78" fill="#e8f0ff" />
         {type === 'booked' ? (
@@ -39,24 +32,6 @@ function Art({ type }) {
         <circle r="30" />
         <path className="celebrate__check" d="M-13 1l9 9 18-19" pathLength="1" />
       </g>
-      {BUBBLES.map(([x, y, r], i) => (
-        <circle
-          key={`${x}-${y}`}
-          className="celebrate__bubble"
-          style={{ animationDelay: `${i * 0.35}s` }}
-          cx={x}
-          cy={y}
-          r={r}
-        />
-      ))}
-      {SPARKS.map(([x, y], i) => (
-        <path
-          key={`${x}-${y}`}
-          className="celebrate__spark"
-          style={{ animationDelay: `${0.7 + i * 0.4}s` }}
-          d={`M${x} ${y - 8}q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8z`}
-        />
-      ))}
     </svg>
   )
 }
