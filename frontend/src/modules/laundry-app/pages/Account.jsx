@@ -32,7 +32,6 @@ export default function Account() {
     { label: 'Notifications', onClick: () => navigate('/notifications') },
     { label: 'Offers & coupons', onClick: () => navigate('/offers') },
     { label: 'Order history', onClick: () => navigate('/orders?tab=past') },
-    { label: 'My sponsor & team', onClick: () => navigate('/refer') },
     { label: 'Support & helpline', onClick: () => navigate('/support?tab=support') },
     { label: 'Terms, conditions & policies', onClick: () => navigate('/support?tab=terms') },
   ]

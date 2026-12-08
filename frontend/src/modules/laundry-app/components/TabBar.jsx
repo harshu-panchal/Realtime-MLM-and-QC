@@ -4,7 +4,6 @@ import Icon from './Icon.jsx'
 export const TABS = [
   { label: 'Home', icon: 'home', path: '/home' },
   { label: 'Orders', icon: 'receipt', path: '/orders' },
-  { label: 'Refer', icon: 'users', path: '/refer' },
   { label: 'Wallet', icon: 'wallet', path: '/wallet' },
   { label: 'Account', icon: 'user', path: '/account' },
 ]

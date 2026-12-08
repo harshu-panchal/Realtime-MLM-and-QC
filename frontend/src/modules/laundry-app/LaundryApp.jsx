@@ -13,7 +13,6 @@ import Review from './pages/Review.jsx'
 import Orders from './pages/Orders.jsx'
 import OrderDetail from './pages/OrderDetail.jsx'
 import Invoice from './pages/Invoice.jsx'
-import Refer from './pages/Refer.jsx'
 import Wallet from './pages/Wallet.jsx'
 import Account from './pages/Account.jsx'
 import Offers from './pages/Offers.jsx'
@@ -28,7 +27,6 @@ const ROUTES = {
   '/schedule': Schedule,
   '/review': Review,
   '/orders': Orders,
-  '/refer': Refer,
   '/wallet': Wallet,
   '/account': Account,
   '/offers': Offers,

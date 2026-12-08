@@ -3,7 +3,6 @@ import { useLaundryPush } from '@core/firebase/useLaundryPush'
 import { getStoredAuthToken } from '@core/utils/authStorage'
 import { STORAGE_KEYS } from '@core/utils/storage'
 import { api } from '../api/client.js'
-import { forgetReferralCode } from '../referral.js'
 import { describePosition, getPosition } from '../api/geo.js'
 import { useLiveShare } from '../hooks/useLiveShare.js'
 
@@ -100,7 +99,6 @@ export function StoreProvider({ children }) {
     async (path, options) => {
       const data = await api(path, { ...options, token })
       if (data?.customer) {
-        forgetReferralCode()
         setAccount((a) => ({ ...a, customer: data.customer }))
       }
       return data

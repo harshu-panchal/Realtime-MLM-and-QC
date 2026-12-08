@@ -1,5 +1,4 @@
 import { resolveApiBaseUrl } from '@core/api/resolveApiBaseUrl'
-import { savedReferralCode } from '../referral.js'
 
 // Requests go through this project's API, which checks the shop login and
 // forwards them to the laundry service.
@@ -22,9 +21,6 @@ export class ApiError extends Error {
 export async function api(path, { method = 'GET', body, token } = {}) {
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
-  // Used only when this customer's laundry account is first created.
-  const referral = savedReferralCode()
-  if (referral) headers['X-Referral-Code'] = referral
   if (body) headers['Content-Type'] = 'application/json'
 
   let response

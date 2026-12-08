@@ -942,16 +942,17 @@
 
 .laundry-app .home__stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  margin-top: 15px;
+  margin: 15px 0 16px;
 }
 
 .laundry-app .home__stat {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 13px 14px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
 }
 
 .laundry-app .home__stat p {

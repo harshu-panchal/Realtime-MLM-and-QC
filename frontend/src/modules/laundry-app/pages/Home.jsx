@@ -3,12 +3,11 @@ import { Link, useRouter } from '../routes/router.jsx'
 import { useDefaultAddress, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { STAGES } from '../data/data.js'
-import { formatRupees, priceCart, shareInvite, shortDate } from '../utils/utils.js'
+import { formatRupees, priceCart, shortDate } from '../utils/utils.js'
 import Banners from '../components/Banners.jsx'
 import Basket from '../components/Basket.jsx'
 import Icon from '../components/Icon.jsx'
 import WithdrawSheet from '../components/WithdrawSheet.jsx'
-import { useToast } from '../components/Toast.jsx'
 
 // Icons for a shop's categories, by their service type. The categories
 // themselves always come from the chosen shop.
@@ -26,18 +25,15 @@ export default function Home() {
   const shop = booking.shopId && catalog.shop?.id === booking.shopId ? catalog.shop : null
   const orders = useResource('/orders', { interval: 15_000 })
   const wallet = useResource('/wallet')
-  const referrals = useResource('/referrals')
   const offersRes = useResource('/offers/available')
   const address = useDefaultAddress()
 
-  const showToast = useToast()
   const [withdrawing, setWithdrawing] = useState(false)
 
   const active = orders.data?.orders.filter((o) => o.status === 'active') ?? []
   const order = active[0]
   const basket = priceCart(booking.cart, catalog.services)
   const money = wallet.data?.wallet
-  const team = referrals.data
   const activeOffers = offersRes.data?.applicable ?? []
 
   // A shop has its own categories, so a general one is matched by service type.
@@ -175,8 +171,10 @@ export default function Home() {
 
         <div className="home__stats">
           <section className="card home__stat">
-            <p>Wallet balance</p>
-            <strong>{money ? formatRupees(money.balance) : '–'}</strong>
+            <div>
+              <p>Wallet balance</p>
+              <strong>{money ? formatRupees(money.balance) : '–'}</strong>
+            </div>
             <button
               type="button"
               className="text-button"
@@ -186,26 +184,7 @@ export default function Home() {
               Withdraw ›
             </button>
           </section>
-          <section className="card home__stat home__stat--earned">
-            <p>Earned this month</p>
-            <strong>{team ? formatRupees(team.monthEarned) : '–'}</strong>
-            <Link to="/refer" transition="fade">
-              Team of {team?.team.length ?? 0} ›
-            </Link>
-          </section>
         </div>
-
-        <section className="invite">
-          <div>
-            <h2>Invite friends, earn rewards</h2>
-            <p>
-              Your code: <strong>{customer.referralCode}</strong>
-            </p>
-          </div>
-          <button type="button" onClick={() => shareInvite(customer.referralCode, showToast)}>
-            Share
-          </button>
-        </section>
 
         <button type="button" className="primary-button home__cta" onClick={() => navigate('/items')}>
           Book laundry
