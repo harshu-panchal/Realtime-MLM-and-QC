@@ -4,7 +4,6 @@ import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush
 import Auth from './Auth.jsx'
 import Onboarding from './Onboarding.jsx'
 import Dashboard from './Dashboard.jsx'
-import '@fontsource-variable/inter'
 import './seller.css'
 
 const TOKEN_KEY = 'laundry-seller-token'

@@ -25,7 +25,7 @@
   --hero: linear-gradient(150deg, #0433c2 0%, #0a55f0 60%, #2f7bff 100%);
   --hero-fade: linear-gradient(180deg, #0433c2 0%, #0b55ee 32%, #5b9bff 58%, #cfe2ff 82%, #fff 100%);
   
-  font-family: 'Inter Variable', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
@@ -2713,7 +2713,7 @@
 .laundry-app {
   min-height: 100vh;
   min-height: 100dvh;
-  font-family: 'Inter Variable', 'Inter', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 /* Back to the shop, beside the greeting. */

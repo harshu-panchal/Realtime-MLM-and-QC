@@ -33,7 +33,7 @@
   --text-lg: 19px;
   --text-xl: 32px;
 
-  font-family: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: var(--text-base);
   line-height: 1.5;
   color: var(--ink);
@@ -2477,7 +2477,7 @@
 /* The page sits inside the main admin layout, which already provides spacing. */
 .laundry-admin {
   border-radius: 20px;
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 .laundry-admin .page {

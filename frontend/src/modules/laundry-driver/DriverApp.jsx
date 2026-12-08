@@ -1,4 +1,3 @@
-import '@fontsource-variable/inter'
 import './styles/host.css'
 import './styles/index.css'
 import './styles/pages.css'
