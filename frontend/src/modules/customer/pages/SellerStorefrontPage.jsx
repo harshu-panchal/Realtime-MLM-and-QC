@@ -9,7 +9,6 @@ import {
   Search,
   Sparkles,
   X,
-  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { customerApi } from "../services/customerApi";
@@ -36,10 +35,8 @@ const SellerStorefrontPage = () => {
   const [isLoadingMeta, setIsLoadingMeta] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
-  // Main category opened on this page -> its subcategories (from DB) shown below its name.
-  const [openCategoryId, setOpenCategoryId] = useState(null);
+  // Subcategories (from DB) of every main category, shown right below its name.
   const [subcategoriesByCat, setSubcategoriesByCat] = useState({});
-  const [loadingSubsFor, setLoadingSubsFor] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,33 +76,27 @@ const SellerStorefrontPage = () => {
     });
   };
 
-  // Tap a main category name: open its subcategories below it (same page).
-  // If it has no subcategories, open its products page directly (existing flow).
-  const handleCategoryNameClick = (cat) => {
-    const cid = String(cat._id);
-    if (openCategoryId === cid) {
-      setOpenCategoryId(null);
-      return;
-    }
-    const cached = subcategoriesByCat[cid];
-    if (cached) {
-      if (!cached.length) handleCategoryClick(cat);
-      else setOpenCategoryId(cid);
-      return;
-    }
-    setLoadingSubsFor(cid);
-    customerApi
-      .getCategories({ type: "subcategory", parentId: cid, page: 1, limit: 100 })
-      .then((res) => {
-        const result = res.data?.result;
-        const items = Array.isArray(result?.items) ? result.items : [];
-        setSubcategoriesByCat((prev) => ({ ...prev, [cid]: items }));
-        if (!items.length) handleCategoryClick(cat);
-        else setOpenCategoryId(cid);
-      })
-      .catch(() => handleCategoryClick(cat))
-      .finally(() => setLoadingSubsFor(null));
-  };
+  // Load the subcategories of all main categories of this store (shown without any tap).
+  useEffect(() => {
+    if (!categories.length) return undefined;
+    let cancelled = false;
+    Promise.all(
+      categories.map((cat) =>
+        customerApi
+          .getCategories({ type: "subcategory", parentId: String(cat._id), page: 1, limit: 100 })
+          .then((res) => {
+            const result = res.data?.result;
+            return [String(cat._id), Array.isArray(result?.items) ? result.items : []];
+          })
+          .catch(() => [String(cat._id), []]),
+      ),
+    ).then((entries) => {
+      if (!cancelled) setSubcategoriesByCat(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [categories]);
 
   // Tap a subcategory: products page of that category with this subcategory selected.
   const handleSubcategoryClick = (cat, sub) => {
@@ -290,54 +281,59 @@ const SellerStorefrontPage = () => {
                 </div>
               )
             ) : (
-              <div className="pb-4 divide-y divide-slate-100 rounded-2xl border border-slate-100 bg-white">
+              <div className="pb-4 space-y-5">
                 {filteredCategories.map((cat) => {
                   const cid = String(cat._id);
-                  const isOpen = openCategoryId === cid;
-                  const subs = subcategoriesByCat[cid] || [];
+                  const subs = subcategoriesByCat[cid];
+                  const loaded = Array.isArray(subs);
+
+                  // No subcategories: the name opens this category's products (existing flow).
+                  if (loaded && !subs.length) {
+                    return (
+                      <section key={cid}>
+                        <button
+                          type="button"
+                          onClick={() => handleCategoryClick(cat)}
+                          className="w-full text-left text-[16px] sm:text-[17px] font-bold text-slate-900 truncate"
+                        >
+                          {cat.name}
+                        </button>
+                      </section>
+                    );
+                  }
+
                   return (
                     <section key={cid}>
-                      <button
-                        type="button"
-                        onClick={() => handleCategoryNameClick(cat)}
-                        className="w-full flex items-center justify-between gap-2 px-3.5 py-3 text-left"
-                      >
-                        <span className={cn("text-[15px] sm:text-base font-bold truncate", isOpen ? "text-primary" : "text-slate-900")}>
-                          {cat.name}
-                        </span>
-                        {loadingSubsFor === cid ? (
-                          <span className="w-4 h-4 shrink-0 rounded-full border-2 border-slate-300 border-t-transparent animate-spin" />
-                        ) : (
-                          <ChevronDown
-                            size={18}
-                            className={cn("shrink-0 text-slate-500 transition-transform duration-200", isOpen && "rotate-180")}
-                          />
-                        )}
-                      </button>
-                      {isOpen && subs.length > 0 && (
-                        <div className="flex gap-3 overflow-x-auto no-scrollbar px-3.5 pb-3.5 snap-x animate-in fade-in slide-in-from-top-1 duration-200">
-                          {subs.map((sub) => (
-                            <button
-                              key={sub._id}
-                              type="button"
-                              onClick={() => handleSubcategoryClick(cat, sub)}
-                              className="snap-start shrink-0 w-[76px] sm:w-[92px] flex flex-col items-center gap-1 group active:scale-95 transition-transform"
-                            >
-                              <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
-                                <img
-                                  src={applyCloudinaryTransform(sub.image || SUB_FALLBACK_IMG, "f_auto,q_auto,w_300")}
-                                  alt={sub.name}
-                                  loading="lazy"
-                                  className="w-full h-full object-contain"
-                                />
+                      <h3 className="text-[16px] sm:text-[17px] font-bold text-slate-900 truncate mb-3">{cat.name}</h3>
+                      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-4">
+                        {!loaded
+                          ? Array.from({ length: 4 }).map((_, i) => (
+                              <div key={i} className="flex flex-col items-center gap-1">
+                                <div className="w-full aspect-square rounded-2xl bg-slate-100 animate-pulse" />
+                                <div className="h-3 w-3/4 rounded bg-slate-100 animate-pulse" />
                               </div>
-                              <span className="w-full text-center text-[12px] font-medium text-slate-800 leading-snug line-clamp-2 break-words">
-                                {sub.name}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                            ))
+                          : subs.map((sub) => (
+                              <button
+                                key={sub._id}
+                                type="button"
+                                onClick={() => handleSubcategoryClick(cat, sub)}
+                                className="min-w-0 flex flex-col items-center gap-1 group active:scale-95 transition-transform"
+                              >
+                                <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
+                                  <img
+                                    src={applyCloudinaryTransform(sub.image || SUB_FALLBACK_IMG, "f_auto,q_auto,w_300")}
+                                    alt={sub.name}
+                                    loading="lazy"
+                                    className="w-full h-full object-contain"
+                                  />
+                                </div>
+                                <span className="w-full text-center text-[12px] sm:text-[13px] font-medium text-slate-800 leading-snug line-clamp-2 break-words">
+                                  {sub.name}
+                                </span>
+                              </button>
+                            ))}
+                      </div>
                     </section>
                   );
                 })}
