@@ -156,6 +156,8 @@ const Orders = () => {
                     ? 'Cash on Delivery'
                     : 'Online Paid',
                 directUtr: order.directPayment?.utr || '',
+                directScreenshot: order.directPayment?.screenshot || '',
+                directAmount: Number(order.directPayment?.amount || 0),
                 directMethod: ({ qr: 'QR', upi: 'UPI', bank: 'Bank Transfer' })[order.directPayment?.method] || '',
                 isDirect: order.paymentMode === 'DIRECT' || order.payment?.method === 'direct',
                 paymentVerification: order.directPayment?.verification || ''
@@ -920,6 +922,32 @@ const Orders = () => {
                                                         <span className="text-xs font-bold tracking-tight">{selectedOrder.payment}</span>
                                                         {selectedOrder.directUtr && (<span className="block text-[11px] font-semibold opacity-80">{selectedOrder.directMethod ? `Paid via ${selectedOrder.directMethod} • ` : ''}UTR: {selectedOrder.directUtr}</span>)}
                                                     </div>
+                                                    {/* Pay to Seller: payment proof from the customer + Approve / Reject */}
+                                                    {selectedOrder.isDirect && (
+                                                        <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                                                            {selectedOrder.directAmount > 0 && (
+                                                                <p className="text-[11px] font-semibold opacity-90">Amount to receive: <b>₹{selectedOrder.directAmount.toFixed(2)}</b></p>
+                                                            )}
+                                                            <p className="text-[11px] font-semibold opacity-90 break-all">UTR / Transaction ID: <b>{selectedOrder.directUtr || "Not given"}</b></p>
+                                                            {selectedOrder.directScreenshot ? (
+                                                                <a href={selectedOrder.directScreenshot} target="_blank" rel="noreferrer" className="block">
+                                                                    <img src={selectedOrder.directScreenshot} alt="Payment screenshot" className="w-full max-h-56 object-contain rounded-xl bg-white/10 border border-white/10" />
+                                                                    <span className="mt-1 block text-[10px] font-bold underline opacity-80">Tap to open the payment screenshot</span>
+                                                                </a>
+                                                            ) : (
+                                                                <p className="text-[11px] font-semibold text-amber-300">No payment screenshot uploaded.</p>
+                                                            )}
+                                                            {String(selectedOrder.status).toLowerCase() === "pending" && (
+                                                                <>
+                                                                    <p className="text-[10px] font-semibold opacity-70">Check this payment in your own bank / UPI app first. Approve only if the money is received.</p>
+                                                                    <div className="grid grid-cols-2 gap-2">
+                                                                        <button type="button" onClick={() => handleStatusUpdate(selectedOrder.id, 'cancelled')} className="rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black py-2.5 transition-colors">Reject Payment</button>
+                                                                        <button type="button" onClick={() => handleStatusUpdate(selectedOrder.id, 'confirmed')} className="rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black py-2.5 transition-colors">Approve Payment</button>
+                                                                    </div>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         </div>

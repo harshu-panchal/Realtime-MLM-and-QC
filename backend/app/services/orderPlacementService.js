@@ -529,17 +529,69 @@ export async function placeOrderAtomic({
     }
     const directUtr = String(normalizedPayload.directPaymentUtr || "").trim().slice(0, 60);
     const directMethod = String(normalizedPayload.directPaymentMethod || "").trim().toLowerCase();
-    if (paymentMode === "DIRECT") {
+    const directScreenshot = String(normalizedPayload.directPaymentScreenshot || "").trim().slice(0, 600);
+    // One payment proof (UTR + screenshot) per shop; falls back to the single UTR / screenshot fields.
+    const directProofBySeller = new Map(
+      (Array.isArray(normalizedPayload.directPaymentProofs) ? normalizedPayload.directPaymentProofs : [])
+        .filter((p) => p && p.sellerId)
+        .map((p) => [
+          String(p.sellerId),
+          {
+            utr: String(p.utr || "").trim().slice(0, 60),
+            screenshot: String(p.screenshot || "").trim().slice(0, 600),
+          },
+        ]),
+    );
+    const directProofFor = (sellerId) => {
+      const own = directProofBySeller.get(String(sellerId));
+      return {
+        utr: own?.utr || directUtr,
+        screenshot: own?.screenshot || directScreenshot,
+      };
+    };
+    // Nothing to pay the seller (order fully covered by wallet) -> no payment proof needed.
+    const directPayableTotal = Math.max(
+      0,
+      Number(pricingSnapshot.aggregateBreakdown?.grandTotal || 0) - walletAmount,
+    );
+    const directProofRequired = paymentMode === "DIRECT" && directPayableTotal > 0.009;
+    if (directProofRequired) {
       // Customer must choose how they paid (QR / UPI / bank) and enter the UTR / transaction ID.
       if (!["qr", "upi", "bank"].includes(directMethod)) {
         const error = new Error("Please select how you paid: QR, UPI or Bank transfer");
         error.statusCode = 400;
         throw error;
       }
-      if (!/^[A-Za-z0-9]{6,30}$/.test(directUtr)) {
-        const error = new Error("Please enter a valid UTR / Transaction ID (6-30 letters or numbers)");
-        error.statusCode = 400;
-        throw error;
+      const seenUtrs = new Set();
+      for (const sid of sellerIdsInCheckout) {
+        const proof = directProofFor(sid);
+        if (!/^[A-Za-z0-9]{6,30}$/.test(proof.utr)) {
+          const error = new Error("Please enter a valid UTR / Transaction ID (6-30 letters or numbers)");
+          error.statusCode = 400;
+          throw error;
+        }
+        // Each shop is paid separately, so each shop needs its own transaction ID.
+        if (directProofBySeller.size > 0) {
+          const key = proof.utr.toUpperCase();
+          if (seenUtrs.has(key)) {
+            const error = new Error("Each shop needs its own UTR / Transaction ID. The same UTR was entered for two shops.");
+            error.statusCode = 400;
+            throw error;
+          }
+          seenUtrs.add(key);
+        }
+        // The same transaction ID cannot be used again for another order of this shop.
+        const utrAlreadyUsed = await Order.exists({
+          seller: sid,
+          paymentMode: "DIRECT",
+          "directPayment.utr": new RegExp(`^${proof.utr}$`, "i"),
+          status: { $ne: "cancelled" },
+        }).session(session);
+        if (utrAlreadyUsed) {
+          const error = new Error("This UTR / Transaction ID is already used for another order. Please enter the correct UTR of this payment.");
+          error.statusCode = 400;
+          throw error;
+        }
       }
       for (const [, pd] of sellerPaymentDetailsById) {
         const available =
@@ -618,10 +670,15 @@ export async function placeOrderAtomic({
         ...(paymentMode === "DIRECT"
           ? (() => {
               const pd = sellerPaymentDetailsById.get(String(entry.actualSellerId)) || {};
+              const proof = directProofRequired
+                ? directProofFor(entry.actualSellerId)
+                : { utr: "", screenshot: "" };
               return {
                 directPayment: {
-                  utr: directUtr,
-                  method: directMethod,
+                  utr: proof.utr,
+                  method: directProofRequired ? directMethod : "",
+                  screenshot: proof.screenshot,
+                  amount: Math.max(0, Math.round((orderGrandTotal - proportionateWallet) * 100) / 100),
                   upiId: pd.upiId || "",
                   accountHolderName: pd.accountHolderName || "",
                   accountNumber: pd.accountNumber || "",

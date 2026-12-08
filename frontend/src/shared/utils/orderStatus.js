@@ -24,6 +24,9 @@ const LEGACY_ENUM = new Set([
   "cancelled",
 ]);
 
+// Order of the normal (non-cancelled) statuses, used to compare how far an order is.
+const STATUS_RANK = { pending: 0, confirmed: 1, packed: 2, out_for_delivery: 3, delivered: 4 };
+
 function legacyFromWorkflow(workflowStatus) {
   switch (workflowStatus) {
     case WORKFLOW_STATUS.CREATED:
@@ -68,14 +71,15 @@ export function getLegacyStatusFromOrder(order) {
     if (workflowStatus === WORKFLOW_STATUS.DELIVERED) {
       return "delivered";
     }
-    if (
-      workflowStatus === WORKFLOW_STATUS.DELIVERY_ASSIGNED ||
-      workflowStatus === WORKFLOW_STATUS.PICKUP_READY
-    ) {
-      return "confirmed";
-    }
+    // (DELIVERY_ASSIGNED / PICKUP_READY map to "confirmed" in legacyFromWorkflow below.)
 
-    return legacyFromWorkflow(workflowStatus);
+    // The seller can also move the order forward by hand (Packed / Out for Delivery):
+    // show whichever is further along, the workflow status or that manual status.
+    const derived = legacyFromWorkflow(workflowStatus);
+    if (derived !== "cancelled" && (STATUS_RANK[rawStatus] ?? -1) > (STATUS_RANK[derived] ?? -1)) {
+      return rawStatus;
+    }
+    return derived;
   }
 
   const riderStep = Number(order.deliveryRiderStep) || 0;

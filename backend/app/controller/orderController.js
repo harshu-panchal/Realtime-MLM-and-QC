@@ -54,6 +54,7 @@ import * as walletService from "../services/finance/walletService.js";
 import { OWNER_TYPE } from "../constants/finance.js";
 import { processPayout } from "../services/finance/payoutService.js";
 import { buildKey, invalidate } from "../services/cacheService.js";
+import { emitOrderStatusUpdate } from "../services/orderSocketEmitter.js";
 import { computeReturnWindowForOrder } from "../utils/returnWindow.js";
 import logger from "../services/logger.js";
 import { validateBody as validateWithJoi } from "../middleware/validate.js";
@@ -406,6 +407,27 @@ export const getReturnDetails = async (req, res) => {
 /* ===============================
    UPDATE ORDER STATUS (Admin/Seller/Delivery)
 ================================ */
+// 'Pay to Seller' orders: the seller's Approve (accept) / Reject decision is also the
+// payment verification result. Never blocks the accept / reject itself.
+async function markDirectPaymentOnSellerDecision(order, verification) {
+  if (!order || order.paymentMode !== "DIRECT") return;
+  try {
+    await Order.updateOne(
+      { _id: order._id, paymentMode: "DIRECT" },
+      {
+        $set: {
+          "directPayment.verification": verification,
+          "directPayment.verifiedAt": new Date(),
+          "payment.status": verification === "completed" ? "completed" : "pending",
+        },
+      },
+    );
+    await invalidate(buildKey("orders", "customer", `${String(order.customer)}:*`));
+  } catch (e) {
+    console.error("markDirectPaymentOnSellerDecision failed:", e.message);
+  }
+}
+
 export const updateOrderStatus = async (req, res) => {
   try {
     const { orderId } = req.params;
@@ -437,6 +459,8 @@ export const updateOrderStatus = async (req, res) => {
       if (status === "confirmed") {
         try {
           const updated = await sellerAcceptAtomic(userId, canonicalOrderId);
+          // 'Pay to Seller': accepting the order = the seller approved the payment.
+          await markDirectPaymentOnSellerDecision(order, "completed");
           return handleResponse(res, 200, "Order accepted", updated);
         } catch (e) {
           return handleResponse(res, e.statusCode || 500, e.message);
@@ -445,6 +469,8 @@ export const updateOrderStatus = async (req, res) => {
       if (status === "cancelled") {
         try {
           const updated = await sellerRejectAtomic(userId, canonicalOrderId);
+          // 'Pay to Seller': rejecting the order = the seller did not approve the payment.
+          await markDirectPaymentOnSellerDecision(order, "incomplete");
           return handleResponse(res, 200, "Order rejected", updated);
         } catch (e) {
           return handleResponse(res, e.statusCode || 500, e.message);
@@ -561,11 +587,19 @@ export const updateOrderStatus = async (req, res) => {
         deliveryId: order.deliveryBoy,
       });
 
+      // Live update for the customer's order screen (status changed by seller / rider / admin).
+      emitOrderStatusUpdate(canonicalOrderId, { status: "delivered" }, order.customer);
+
       const refreshed = await Order.findById(order._id);
       return handleResponse(res, 200, "Order status updated", refreshed || order);
     }
 
     await order.save();
+
+    // Live update for the customer's order screen (status changed by seller / rider / admin).
+    if (status && status !== oldStatus) {
+      emitOrderStatusUpdate(canonicalOrderId, { status }, order.customer);
+    }
 
     try {
       await invalidate(buildKey("orders", "customer", `${order.customer.toString()}:*`));

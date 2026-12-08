@@ -66,7 +66,7 @@ import CheckoutAddressSection from "./checkout/components/CheckoutAddressSection
 import CheckoutCartSummary from "./checkout/components/CheckoutCartSummary";
 import CheckoutPricingBreakdown from "./checkout/components/CheckoutPricingBreakdown";
 import CheckoutPaymentSelector from "./checkout/components/CheckoutPaymentSelector";
-import DirectPaymentDetails from "./checkout/components/DirectPaymentDetails";
+import DirectPaymentDetails, { sellerPayableAmount } from "./checkout/components/DirectPaymentDetails";
 import CheckoutCouponSection from "./checkout/components/CheckoutCouponSection";
 import CheckoutRecommendedProducts from "./checkout/components/CheckoutRecommendedProducts";
 import CheckoutWishlistSection from "./checkout/components/CheckoutWishlistSection";
@@ -148,8 +148,13 @@ const CheckoutPage = () => {
   const [selectedTimeSlot, setSelectedTimeSlot] = useState("now");
   // Order payment: customer pays the seller directly (QR / UPI / bank). COD and online gateway removed.
   const [selectedPayment, setSelectedPayment] = useState("direct");
-  const [directUtr, setDirectUtr] = useState("");
   const [directMethod, setDirectMethod] = useState(""); // "qr" | "upi" | "bank"
+  // Payment proof per shop: { [sellerId]: { utr, screenshot, uploading } }
+  const [directProofs, setDirectProofs] = useState({});
+  // Payment step (Pay Amount -> UTR + screenshot) shown after the customer places the order
+  const [showPaymentStep, setShowPaymentStep] = useState(false);
+  const handleDirectProofChange = (sellerId, patch) =>
+    setDirectProofs((prev) => ({ ...prev, [sellerId]: { ...(prev[sellerId] || {}), ...patch } }));
   const [previewSellerBreakdowns, setPreviewSellerBreakdowns] = useState([]);
   const [selectedTip, setSelectedTip] = useState(0);
   // "delivery" | "takeaway" (customer collects from the shop)
@@ -765,7 +770,7 @@ const CheckoutPage = () => {
       .catch(() => {});
   }, [cartProductIdKey]);
 
-  const handlePlaceOrder = async () => {
+  const handlePlaceOrder = async (fromPaymentStep = false) => {
     const orderAddress = buildAddressForOrder();
     
     // Validate address before placing order
@@ -774,15 +779,48 @@ const CheckoutPage = () => {
       return;
     }
 
-    // Pay to Seller: one option must be selected and the UTR is required.
-    if (!directMethod) {
-      showToast("Please select how you paid: QR, UPI or Bank transfer.", "error");
+    // Pay to Seller: order placed -> payment step (Pay Amount, then UTR + screenshot).
+    // Nothing to pay (fully covered by wallet) -> no payment step.
+    const needsDirectPayment = finalAmountToPay > 0;
+    const groupTotal = Number(pricingPreview?.grandTotal || 0);
+    const payableSellers = needsDirectPayment
+      ? previewSellerBreakdowns.filter((s) => sellerPayableAmount(s, walletAmountToUse, groupTotal) > 0)
+      : [];
+    if (needsDirectPayment && fromPaymentStep !== true) {
+      setShowPaymentStep(true);
       return;
     }
-    if (!/^[A-Za-z0-9]{6,30}$/.test(directUtr.trim())) {
-      showToast("Please enter a valid UTR / Transaction ID (6-30 letters or numbers).", "error");
-      return;
+    if (needsDirectPayment) {
+      if (!directMethod) {
+        showToast("Please pay the seller first: tap Pay with UPI App, or select QR / UPI ID / Bank.", "error");
+        return;
+      }
+      for (const s of payableSellers) {
+        const proof = directProofs[String(s.sellerId)] || {};
+        if (proof.uploading) {
+          showToast("Please wait, the payment screenshot is still uploading.", "error");
+          return;
+        }
+        if (!/^[A-Za-z0-9]{6,30}$/.test(String(proof.utr || "").trim())) {
+          showToast("Please enter a valid UTR / Transaction ID (6-30 letters or numbers).", "error");
+          return;
+        }
+        if (!proof.screenshot) {
+          showToast("Please upload the payment screenshot.", "error");
+          return;
+        }
+      }
+      const utrList = payableSellers.map((s) => String(directProofs[String(s.sellerId)]?.utr || "").trim().toUpperCase());
+      if (new Set(utrList).size !== utrList.length) {
+        showToast("Each shop needs its own UTR / Transaction ID.", "error");
+        return;
+      }
     }
+    const directProofList = payableSellers.map((s) => ({
+      sellerId: String(s.sellerId),
+      utr: String(directProofs[String(s.sellerId)]?.utr || "").trim(),
+      screenshot: directProofs[String(s.sellerId)]?.screenshot || "",
+    }));
     
     setIsPlacingOrder(true);
     try {
@@ -790,8 +828,10 @@ const CheckoutPage = () => {
       const orderData = {
         address: orderAddress,
         paymentMode: "DIRECT",
-        directPaymentUtr: directUtr.trim(),
-        directPaymentMethod: directMethod,
+        directPaymentUtr: directProofList[0]?.utr || "",
+        directPaymentMethod: needsDirectPayment ? directMethod : "",
+        directPaymentScreenshot: directProofList[0]?.screenshot || "",
+        directPaymentProofs: directProofList,
         orderType,
         discountTotal: discountAmount,
         taxTotal: taxAmount,
@@ -908,6 +948,7 @@ const CheckoutPage = () => {
         }
 
         // COD flow
+        setShowPaymentStep(false);
         clearCart();
         showToast("Order placed — the seller will verify your payment and accept the order.", "success");
         setOrderId(mainOrderId);
@@ -1197,14 +1238,7 @@ const CheckoutPage = () => {
               walletAmountToUse={walletAmountToUse}
             />
 
-            {/* Pay to Seller: that seller's QR / UPI / bank details (from DB) */}
-            <DirectPaymentDetails
-              sellerBreakdowns={previewSellerBreakdowns}
-              utr={directUtr}
-              onUtrChange={setDirectUtr}
-              method={directMethod}
-              onMethodChange={setDirectMethod}
-            />
+            {/* Pay to Seller: the payment step (Pay Amount, UTR, screenshot) opens after "Order Now" */}
 
             {/* Desktop Slide to Pay */}
             <div className="hidden lg:block">
@@ -1233,6 +1267,50 @@ const CheckoutPage = () => {
           />
         </div>
       </div>
+
+      {/* Payment step: opens after the customer places the order (Pay to Seller, no payment gateway) */}
+      {showPaymentStep && (
+        <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="w-full sm:max-w-lg bg-slate-50 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col">
+            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 border-b border-slate-200 bg-white rounded-t-3xl">
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-slate-900">Complete Payment</h3>
+                <p className="text-[11px] font-semibold text-slate-500">Amount to pay: ₹{Number(finalAmountToPay || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</p>
+              </div>
+              <button
+                type="button"
+                disabled={isPlacingOrder}
+                onClick={() => setShowPaymentStep(false)}
+                className="shrink-0 rounded-full px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+            <div className="overflow-y-auto p-3">
+              <DirectPaymentDetails
+                sellerBreakdowns={previewSellerBreakdowns}
+                walletAmount={walletAmountToUse}
+                groupTotal={Number(pricingPreview?.grandTotal || 0)}
+                method={directMethod}
+                onMethodChange={setDirectMethod}
+                proofs={directProofs}
+                onProofChange={handleDirectProofChange}
+              />
+            </div>
+            <div className="p-3 border-t border-slate-200 bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                disabled={isPlacingOrder || isPreviewLoading || !pricingPreview}
+                onClick={() => handlePlaceOrder(true)}
+                className="w-full rounded-2xl bg-slate-900 hover:bg-black text-white font-black text-sm py-4 disabled:opacity-60 transition-all"
+              >
+                {isPlacingOrder ? "Submitting..." : "Submit Payment Details"}
+              </button>
+              <p className="mt-2 text-center text-[10px] font-semibold text-slate-400">Your order is confirmed after the seller verifies your payment.</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Address Selection Modal */}
       <Dialog open={isAddressModalOpen} onOpenChange={setIsAddressModalOpen}>

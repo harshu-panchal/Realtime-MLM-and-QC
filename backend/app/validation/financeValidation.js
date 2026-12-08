@@ -60,6 +60,19 @@ export const createFinanceOrderSchema = checkoutPreviewSchema.keys({
   directPaymentUtr: Joi.string().trim().allow("").max(60).optional(),
   // Which seller detail the customer paid with: QR / UPI / bank transfer
   directPaymentMethod: Joi.string().valid("qr", "upi", "bank").allow("").optional(),
+  // Payment screenshot uploaded by the customer (URL from /media/upload)
+  directPaymentScreenshot: Joi.string().trim().uri({ scheme: ["http", "https"] }).allow("").max(600).optional(),
+  // One payment proof per shop (cart with more than one shop = one payment per shop)
+  directPaymentProofs: Joi.array()
+    .items(
+      Joi.object({
+        sellerId: Joi.string().trim().max(40).required(),
+        utr: Joi.string().trim().allow("").max(60).optional(),
+        screenshot: Joi.string().trim().uri({ scheme: ["http", "https"] }).allow("").max(600).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
 });
 
 export const verifyOnlinePaymentSchema = Joi.object({
