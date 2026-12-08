@@ -290,9 +290,15 @@ function Order({ order, reload, onBack }) {
           <ol className="card timeline">
             {order.timeline.map((s, i) => {
               const done = s.done
-              const current = !done && (i === 0 || order.timeline[i - 1].done)
+              // The step the order is at now is the last one reached; later steps
+              // stay grey until the shop or driver actually does them.
+              const current = done && !order.timeline[i + 1]?.done
               return (
-                <li key={s.key} className={done ? 'is-done' : current ? 'is-current' : undefined} aria-current={current ? 'step' : undefined}>
+                <li
+                  key={s.key}
+                  className={current ? 'is-done is-latest' : done ? 'is-done' : undefined}
+                  aria-current={current ? 'step' : undefined}
+                >
                   <span className="timeline__dot">{done && <Icon name="check" size={14} strokeWidth={3.2} />}</span>
                   <span>{s.label}</span>
                   <time>{s.at ? momentOf(s.at) : ''}</time>

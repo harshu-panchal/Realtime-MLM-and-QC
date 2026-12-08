@@ -1613,6 +1613,14 @@
   font-weight: 700;
 }
 
+.laundry-app .timeline li.is-latest {
+  color: var(--blue);
+}
+
+.laundry-app .timeline li.is-latest::after {
+  background: var(--border);
+}
+
 .laundry-app .timeline__dot {
   display: grid;
   flex-shrink: 0;

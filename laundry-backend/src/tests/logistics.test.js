@@ -322,7 +322,19 @@ describe('Customer-selectable pickup and return', () => {
     await step(code, 'wash');
     assert.deepEqual(await actions(code), ['quality', 'readyCollect']);
     await step(code, 'quality');
-    assert.equal((await customerOrder(code)).statusLabel, 'Quality check');
+    mine = await customerOrder(code);
+    assert.equal(mine.statusLabel, 'In process', 'quality check is part of processing for a self-service booking');
+    assert.deepEqual(
+      mine.timeline.map((s) => s.label),
+      [
+        'Booking confirmed',
+        'Waiting for drop-off of clothes',
+        'Clothes received',
+        'In process',
+        'Waiting for clothes to be collected',
+        'Completed',
+      ],
+    );
     await step(code, 'readyCollect');
     order = await orderOf(code);
     assert.equal(order.stage, STAGE.READY);

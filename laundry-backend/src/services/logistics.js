@@ -309,6 +309,21 @@ const STATUS = {
   COMPLETED: 'Completed',
 };
 
+// A booking where the customer both drops the clothes off and collects them
+// has no trips, so it shows just these six steps in plainer words.
+const SELF_SERVICE_STATUS = {
+  BOOKING_CONFIRMED: 'Booking confirmed',
+  AWAITING_DROP_OFF: 'Waiting for drop-off of clothes',
+  RECEIVED_AT_STORE: 'Clothes received',
+  PROCESSING: 'In process',
+  QUALITY_CHECK: 'In process',
+  READY_FOR_COLLECTION: 'Waiting for clothes to be collected',
+  COLLECTED: 'Completed',
+  COMPLETED: 'Completed',
+};
+
+const isSelfService = ({ pickup, ret }) => pickup === PICKUP.SELF && ret === RETURN.SELF;
+
 const pendingStates = ['AWAITING_ESTIMATE', 'PERSONAL_WINDOW', 'PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCASTING', 'BROADCAST_FAILED'];
 
 /**
@@ -344,6 +359,7 @@ function statusOf(order) {
     }
   })();
   if (legacy) return { key, label: STAGES[order.stage] };
+  if (isSelfService({ pickup, ret })) return { key, label: SELF_SERVICE_STATUS[key] ?? STATUS[key] };
   return { key, label: STATUS[key] };
 }
 
@@ -357,6 +373,18 @@ function timeline(order) {
   for (const { stage, at: when } of order.stageTimes ?? []) at[stage] = when;
   const reached = (stage) => order.stage >= stage;
   const received = order.shopReceivedAt ?? (reached(STAGE.PROCESSING) ? at[STAGE.PROCESSING] : null);
+
+  if (isSelfService({ pickup, ret })) {
+    const collected = reached(STAGE.DELIVERED) ? (at[STAGE.DELIVERED] ?? order.deliveredAt) : null;
+    return [
+      { key: 'BOOKING_CONFIRMED', done: true, at: order.placedAt },
+      { key: 'AWAITING_DROP_OFF', done: true, at: order.placedAt },
+      { key: 'RECEIVED_AT_STORE', done: Boolean(received), at: received },
+      { key: 'PROCESSING', done: reached(STAGE.PROCESSING), at: at[STAGE.PROCESSING] },
+      { key: 'READY_FOR_COLLECTION', done: reached(STAGE.READY), at: at[STAGE.READY] },
+      { key: 'COMPLETED', done: reached(STAGE.DELIVERED), at: collected },
+    ].map((s) => ({ ...s, label: SELF_SERVICE_STATUS[s.key], at: s.done ? (s.at ?? null) : null }));
+  }
 
   const steps = [{ key: 'BOOKING_CONFIRMED', done: true, at: order.placedAt }];
   if (pickup === PICKUP.SELF) {
