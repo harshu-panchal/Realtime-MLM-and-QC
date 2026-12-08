@@ -679,6 +679,12 @@
   opacity: 0.9;
 }
 
+.laundry-app .home__header-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
 .laundry-app .home__bell {
   position: relative;
   display: grid;

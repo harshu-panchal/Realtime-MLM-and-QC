@@ -63,14 +63,24 @@ export default function Home() {
               <h1>Hi, {customer.name.split(' ')[0]}</h1>
               <p>{address ? `Pickup from ${address.label}, ${address.area}` : 'Book your first pickup'}</p>
             </div>
-            <button
-              type="button"
-              className="home__bell"
-              aria-label="Account and updates"
-              onClick={() => navigate('/account', { transition: 'fade' })}
-            >
-              <Icon name="bell" />
-            </button>
+            <div className="home__header-actions">
+              <button
+                type="button"
+                className="home__bell"
+                aria-label="Change pickup location"
+                onClick={() => navigate('/account', { transition: 'fade' })}
+              >
+                <Icon name="pin" size={19} />
+              </button>
+              <button
+                type="button"
+                className="home__bell"
+                aria-label="Account and updates"
+                onClick={() => navigate('/account', { transition: 'fade' })}
+              >
+                <Icon name="bell" />
+              </button>
+            </div>
           </header>
 
           {order ? (
