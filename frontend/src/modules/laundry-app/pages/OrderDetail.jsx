@@ -4,7 +4,7 @@ import { useStore } from '../context/store.jsx'
 import { useBookAgain } from '../hooks/useBookAgain.js'
 import { useResource } from '../hooks/useResource.js'
 import { PAYMENT_METHODS, STAGES } from '../data/data.js'
-import { formatRupees, initials, longDate, momentOf } from '../utils/utils.js'
+import { formatRupees, initials, longDate, momentOf, orderStatus } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
 import Celebration from '../components/Celebration.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -147,7 +147,7 @@ function Order({ order, reload, onBack }) {
     <main className="screen">
       <FlowHeader
         title={`Order #${order.code}`}
-        subtitle={`${formatRupees(order.bill.total)} · ${PAYMENT_METHODS[order.payment].short}`}
+        subtitle={`${formatRupees(order.bill.total)} · ${PAYMENT_METHODS[order.payment].short}${order.paid && order.payment === 'cod' ? ' (Paid)' : ''}`}
         fallback="/orders"
         onBack={onBack}
       />
@@ -157,6 +157,14 @@ function Order({ order, reload, onBack }) {
           <p className="next-step">
             <strong>What happens next</strong>
             {step}
+          </p>
+        )}
+        {!isActive && !isCancelled && (
+          <p className="next-step next-step--done">
+            <strong>{orderStatus(order).label}</strong>
+            {order.returnMethod === 'SELF_COLLECTION'
+              ? `Collected from ${order.shop?.name || 'the shop'}.`
+              : 'Delivered to your address.'}
           </p>
         )}
 
