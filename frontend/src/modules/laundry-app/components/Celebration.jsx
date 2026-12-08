@@ -87,14 +87,13 @@ export default function Celebration({ type, order, onHome, onView }) {
     if (!ref.current.open) ref.current.showModal()
   }, [])
 
-  // After a brief celebration, show the live booking status page rather than bouncing Home.
-  const openStatus = useRef(onView)
+  // After booking, move to the booking status page; after delivery/collection, return Home.
+  const onDone = useRef(type === 'booked' ? onView : onHome)
   useEffect(() => {
-    openStatus.current = onView
-  }, [onView])
+    onDone.current = type === 'booked' ? onView : onHome
+  }, [type, onView, onHome])
   useEffect(() => {
-    if (type !== 'booked') return undefined
-    const timer = setTimeout(() => openStatus.current(), AUTO_VIEW_MS)
+    const timer = setTimeout(() => onDone.current(), AUTO_VIEW_MS)
     return () => clearTimeout(timer)
   }, [type])
 
@@ -105,7 +104,8 @@ export default function Celebration({ type, order, onHome, onView }) {
       aria-labelledby="celebrate-title"
       onCancel={(event) => {
         event.preventDefault()
-        onView()
+        if (type === 'booked') onView()
+        else onHome()
       }}
     >
       <div className="celebrate__body">
@@ -118,12 +118,25 @@ export default function Celebration({ type, order, onHome, onView }) {
         </span>
       </div>
       <div className="celebrate__actions">
-        <button type="button" className="celebrate__primary" onClick={onView} autoFocus>
-          {type === 'booked' ? 'View booking status' : 'View order'}
-        </button>
-        <button type="button" className="text-button" onClick={onHome}>
-          Back home
-        </button>
+        {type === 'booked' ? (
+          <>
+            <button type="button" className="celebrate__primary" onClick={onView} autoFocus>
+              View booking status
+            </button>
+            <button type="button" className="text-button" onClick={onHome}>
+              Back home
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="celebrate__primary" onClick={onHome} autoFocus>
+              Back home
+            </button>
+            <button type="button" className="text-button" onClick={onView}>
+              View order
+            </button>
+          </>
+        )}
       </div>
     </dialog>
   )

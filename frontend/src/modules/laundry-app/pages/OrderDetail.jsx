@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import { useBookAgain } from '../hooks/useBookAgain.js'
@@ -128,19 +128,44 @@ function Order({ order, reload, onBack }) {
 
   const isActive = order.status === 'active'
   const isCancelled = order.status === 'cancelled'
+  const wasActiveRef = useRef(isActive)
+  const completedRedirectedRef = useRef(false)
+
+  useEffect(() => {
+    if (isActive) wasActiveRef.current = true
+  }, [isActive])
+
+  useEffect(() => {
+    // Only auto-redirect if the customer was tracking a live order that just finished.
+    if (wasActiveRef.current && !completedRedirectedRef.current && order.statusKey === 'COMPLETED') {
+      completedRedirectedRef.current = true
+      showToast(`Order #${order.code} completed`)
+      const timer = setTimeout(() => navigate('/home', { replace: true }), 1200)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [order.statusKey, order.code, navigate, showToast])
 
   /** Sends a change, then shows the order as the server has it now. */
   const change = async (path, body, message) => {
     setBusy(true)
+    let ok = false
     try {
       await request(`/orders/${order.code}/${path}`, { method: 'POST', body })
       showToast(message)
       setSheetOpen(false)
+      ok = true
     } catch (err) {
       showToast(err.message)
     }
     await reload()
     setBusy(false)
+    return ok
+  }
+
+  const confirmReceipt = async () => {
+    const ok = await change('confirm-receipt', {}, 'Thanks for confirming')
+    if (ok) navigate('/home', { replace: true })
   }
 
   return (
@@ -279,7 +304,7 @@ function Order({ order, reload, onBack }) {
         )}
 
         {order.canConfirmReceipt && (
-          <button type="button" className="primary-button" disabled={busy} onClick={() => change('confirm-receipt', {}, 'Thanks for confirming')}>
+          <button type="button" className="primary-button" disabled={busy} onClick={confirmReceipt}>
             I have my clothes
           </button>
         )}
