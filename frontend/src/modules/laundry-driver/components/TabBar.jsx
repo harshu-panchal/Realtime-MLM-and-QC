@@ -1,4 +1,5 @@
 import { Link, useRouter } from '../routes/router.jsx'
+import { useZoneRequests } from '../context/requests.jsx'
 import Icon from './Icon.jsx'
 
 const TABS = [
@@ -13,6 +14,7 @@ export const TAB_PATHS = ['/jobs', '/requests', '/history']
 
 export default function TabBar() {
   const { pathname } = useRouter()
+  const { requests } = useZoneRequests() ?? { requests: [] }
   const active = TABS.findIndex((tab) => tab.path === pathname)
 
   return (
@@ -37,6 +39,11 @@ export default function TabBar() {
               <Icon name={tab.icon} size={24} strokeWidth={1.8} />
             </span>
             <span className="tabbar__label">{tab.label}</span>
+            {tab.path === '/requests' && requests.length > 0 && (
+              <b className="tabbar__count" aria-label={`${requests.length} new zone requests`}>
+                {requests.length}
+              </b>
+            )}
           </Link>
         ))}
       </div>

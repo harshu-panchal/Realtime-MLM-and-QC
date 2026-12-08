@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
+import { useZoneRequests } from '../context/requests.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { formatRupees, jobWindow } from '../utils/utils.js'
 import Countdown from '../components/Countdown.jsx'
+import LiveStatus from '../components/LiveStatus.jsx'
 import LoadState from '../components/LoadState.jsx'
 import { useToast } from '../components/Toast.jsx'
-
-const REFRESH_MS = 5000
 
 /**
  * Pickups and return deliveries shops in your zone are asking drivers for, and invitations from shops.
@@ -15,11 +15,23 @@ const REFRESH_MS = 5000
  */
 export default function Requests() {
   const { driver, request } = useSession()
-  const requests = useResource('/requests', { interval: REFRESH_MS })
+  const {
+    requests: list,
+    serverNow,
+    error: requestsError,
+    loaded,
+    reload: reloadRequests,
+    acceptRequest,
+    rejectRequest,
+  } = useZoneRequests()
   const sellers = useResource('/sellers', { interval: 20000 })
   const { navigate } = useRouter()
   const showToast = useToast()
   const [busy, setBusy] = useState('')
+
+  useEffect(() => {
+    Promise.resolve().then(() => reloadRequests())
+  }, [reloadRequests])
 
   const run = async (key, action, message) => {
     setBusy(key)
@@ -30,7 +42,7 @@ export default function Requests() {
       // "Already assigned to another driver" and similar, shown as the server wrote them.
       showToast(err.message)
     }
-    await Promise.all([requests.reload(), sellers.reload()])
+    await Promise.all([reloadRequests(), sellers.reload()])
     setBusy('')
   }
 
@@ -38,7 +50,7 @@ export default function Requests() {
     run(
       item.id,
       async () => {
-        const { job } = await request(`/requests/${item.id}/accept`, { method: 'POST' })
+        const { job } = await acceptRequest(item.id)
         navigate(`/jobs/${job.id}`)
       },
       'Booking is yours',
@@ -55,7 +67,6 @@ export default function Requests() {
     )
   }
 
-  const list = requests.data?.requests
   const invitations = sellers.data?.invitations ?? []
   const mine = sellers.data?.sellers ?? []
 
@@ -63,6 +74,12 @@ export default function Requests() {
     <main className="screen">
       <div className="screen__scroll stagger">
         <h1 className="page-title">New requests</h1>
+
+        <LiveStatus />
+
+        {!driver.online && !driver.licence?.expired && (
+          <p className="banner">You are offline. Switch Online on the Jobs screen to receive zone requests.</p>
+        )}
 
         {invitations.map((invite) => (
           <section key={invite.id} className="card req">
@@ -90,10 +107,13 @@ export default function Requests() {
           </section>
         ))}
 
-        {!list && <LoadState error={requests.error} onRetry={requests.reload} />}
-                {list?.length === 0 && <p className="banner">No requests right now. Stay online on the Jobs screen and new pickups and return deliveries in your zone show up here.</p>}
+        {!loaded && <LoadState error={requestsError} onRetry={reloadRequests} />}
+        {loaded && requestsError && list.length === 0 && <LoadState error={requestsError} onRetry={reloadRequests} />}
+        {loaded && !requestsError && list.length === 0 && driver.online && (
+          <p className="banner">No requests right now. Stay online and new pickups and return deliveries in your zone show up here.</p>
+        )}
 
-        {list?.map((item) => (
+        {list.map((item) => (
           <section key={item.id} className="card req">
             <h2>
               {item.tripType === 'RETURN' ? 'Return delivery to' : 'Pickup in'} {item.locality || item.zone}
@@ -108,13 +128,13 @@ export default function Requests() {
             </p>
             <p>Zone: {item.zone} · Booking #{item.booking}</p>
             {item.estimatedEarning != null && <strong className="req__pay">About {formatRupees(item.estimatedEarning)}</strong>}
-            <Countdown until={item.expiresAt} />
+            <Countdown until={item.expiresAt} serverNow={serverNow} />
             <div className="req__actions">
               <button
                 type="button"
                 className="button button--outline"
                 disabled={busy === item.id}
-                onClick={() => run(item.id, () => request(`/requests/${item.id}/reject`, { method: 'POST' }), 'Request declined')}
+                onClick={() => run(item.id, () => rejectRequest(item.id), 'Request declined')}
               >
                 Decline
               </button>

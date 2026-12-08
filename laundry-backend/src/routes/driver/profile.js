@@ -6,6 +6,8 @@ const verification = require('../../services/verification');
 const { activeZones, placeIn } = require('../../services/zones');
 const { readPoint } = require('../../services/location');
 const { checkFile, saveFile, removeFile } = require('../../utils/files');
+
+const ONLINE_SEED_LOCATION_MS = 15 * 60 * 1000;
 const { sendUpload } = require('../../utils/sendUpload');
 const { HttpError, text } = require('../../utils/http');
 
@@ -130,7 +132,21 @@ router.patch('/online', requireApproved, async (req, res) => {
   }
   req.driver.online = req.body.online;
   // Offline drivers are not followed.
-  if (!req.body.online) req.driver.location = undefined;
+  if (!req.body.online) {
+    req.driver.location = undefined;
+  } else if (
+    !req.driver.location &&
+    req.driver.currentLocation?.lat !== undefined &&
+    req.driver.currentLocation?.at &&
+    Date.now() - req.driver.currentLocation.at.getTime() < ONLINE_SEED_LOCATION_MS
+  ) {
+    req.driver.location = {
+      lat: req.driver.currentLocation.lat,
+      lng: req.driver.currentLocation.lng,
+      accuracy: req.driver.currentLocation.accuracy,
+      at: req.driver.currentLocation.at,
+    };
+  }
   await req.driver.save();
   respond(req, res);
 });

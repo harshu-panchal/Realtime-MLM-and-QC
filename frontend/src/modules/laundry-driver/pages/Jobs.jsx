@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useDriverLocation } from '../context/location.jsx'
+import { useZoneRequests } from '../context/requests.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { buildOrderMapData, destinationOf, formatRupees, jobWindow, longDate, plural, toCoord } from '../utils/utils.js'
@@ -13,6 +14,7 @@ import LoadState from '../components/LoadState.jsx'
 import OfferSheet from '../components/OfferSheet.jsx'
 import OrderLocationMap from '../components/OrderLocationMap.jsx'
 import VanArt from '../components/VanArt.jsx'
+import ZoneRequestSheet from '../components/ZoneRequestSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const REFRESH_MS = 10_000
@@ -65,8 +67,14 @@ function Dashboard() {
   const { query, navigate } = useRouter()
   const { request } = useSession()
   const { data, error, reload } = useResource('/jobs/dashboard', { interval: REFRESH_MS })
+  const { requests: zoneRequests, serverNow, reload: reloadRequests } = useZoneRequests() ?? {
+    requests: [],
+    serverNow: null,
+    reload: () => {},
+  }
   const showToast = useToast()
   const [busy, setBusy] = useState(false)
+  const [dismissedIds, setDismissedIds] = useState(() => new Set())
 
   if (!data) {
     return (
@@ -77,6 +85,7 @@ function Dashboard() {
   }
 
   const { driver, today, stats, offer, pickups, deliveries } = data
+  const visibleZoneRequest = !offer ? zoneRequests.find((item) => !dismissedIds.has(item.id)) : null
   const tab = query.get('tab') === 'deliveries' ? 'deliveries' : 'pickups'
   const jobs = tab === 'pickups' ? pickups : deliveries
 
@@ -95,7 +104,10 @@ function Dashboard() {
 
   const toggleOnline = () =>
     run(
-      () => request('/me/online', { method: 'PATCH', body: { online: !driver.online } }),
+      async () => {
+        await request('/me/online', { method: 'PATCH', body: { online: !driver.online } })
+        await reloadRequests()
+      },
       driver.online ? 'You are offline' : 'You are online',
     )
 
@@ -168,6 +180,15 @@ function Dashboard() {
             <p className="banner">You are offline. Go online to receive new requests.</p>
           )}
 
+          {driver.online && zoneRequests.length > 0 && !visibleZoneRequest && (
+            <Link to="/requests" className="zone-banner">
+              <strong>
+                {zoneRequests.length} {zoneRequests.length === 1 ? 'zone request' : 'zone requests'} waiting
+              </strong>
+              <span>Tap to view and accept →</span>
+            </Link>
+          )}
+
           <div className="segmented" data-tab={tab}>
             {[
               ['pickups', 'Pickups', pickups.length],
@@ -202,7 +223,7 @@ function Dashboard() {
         </div>
       </div>
 
-      {offer && (
+      {offer ? (
         // Keyed by job, so each new request animates in.
         <OfferSheet
           key={offer.id}
@@ -212,6 +233,17 @@ function Dashboard() {
           onAccept={accept}
           onDecline={decline}
         />
+      ) : (
+        visibleZoneRequest && (
+          <ZoneRequestSheet
+            key={visibleZoneRequest.id}
+            item={visibleZoneRequest}
+            totalCount={zoneRequests.length}
+            serverNow={serverNow}
+            onAccepted={reload}
+            onDismiss={(id) => setDismissedIds((prev) => new Set([...prev, id]))}
+          />
+        )
       )}
     </main>
   )

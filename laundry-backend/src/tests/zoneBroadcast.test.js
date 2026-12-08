@@ -229,6 +229,30 @@ describe('Zone broadcast', () => {
     assert.equal(b.attempt, 1);
   });
 
+  it('reaches eligible online zone drivers even without a push token or after going online from currentLocation', async () => {
+    const noPush = await makeDriver({
+      online: false,
+      location: undefined,
+      currentLocation: { ...PIN, address: 'Vijay Nagar', area: 'Vijay Nagar', at: new Date() },
+    });
+    await PushToken.deleteMany({ owner: noPush.driver._id });
+
+    const onlineRes = await call('/driver/me/online', { token: noPush.token, method: 'PATCH', body: { online: true } });
+    assert.equal(onlineRes.status, 200);
+
+    const order = await makeOrder();
+    await closeWindow(order);
+    const preview = (await view(order)).data;
+    assert.equal(preview.broadcast.preview.eligibleDrivers, 1);
+
+    const res = await startBroadcast(order);
+    assert.equal(res.status, 200);
+    const list = (await requests(noPush.token)).data.requests;
+    assert.equal(list.length, 1);
+    assert.equal(list[0].booking, order.code);
+    assert.equal((await accept(list[0].id, noPush.token)).status, 200);
+  });
+
   it('pushes the request to those drivers without any customer details', async () => {
     const a = await makeDriver();
     const b = await makeDriver();

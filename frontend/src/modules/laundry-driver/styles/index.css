@@ -719,6 +719,22 @@ html[data-nav='fade']::view-transition-new(screen) {
   fill: #c9dbff;
 }
 
+:where(.driver-app) .tabbar__count {
+  position: absolute;
+  top: 6px;
+  right: calc(50% - 22px);
+  z-index: 1;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #e5383b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* The old picture of the bar would show a second circle while the new one
    slides, so it is only kept when the bar is leaving the screen. */
 html:has(.driver-app)::view-transition-old(tabbar) {

@@ -10,16 +10,13 @@ const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
 const { Zone } = require('../models/Zone');
 const { Shop } = require('../models/Shop');
-const { PushToken } = require('../models/PushToken');
 const { ZoneBroadcast: Broadcast, ZoneBroadcastResponse: BroadcastResponse } = require('../models/ZoneBroadcast');
 const { AssignmentTask } = require('../models/AssignmentTask');
 const { getSettings } = require('../models/Settings');
 const { HttpError } = require('../utils/http');
-const { FRESH_MS } = require('./location');
 const { straightLineKm, tripDistance, hasPoint } = require('./distance');
 const { rulesFor } = require('./zones');
 const { driverPay } = require('./billing');
-const push = require('./push');
 const { openJobsByDriver, whyNot } = require('./driverEligibility');
 const assignment = require('./assignment');
 const { legPlace } = require('./logistics');
@@ -29,6 +26,8 @@ const { LEGS, TASKS, taskType, stateOf } = assignment;
 const STARTABLE = ['PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED'];
 const ROAD_FACTOR = 1.3;
 const STUCK_CLAIM_MS = 60_000;
+// Slightly wider than live map tracking so backgrounded tabs do not drop online zone drivers mid-flow.
+const BROADCAST_LOCATION_MS = 15 * 60 * 1000;
 const BATCH = 100;
 
 const path = (leg, key) => `${LEGS[leg].field}.${key}`;
@@ -46,8 +45,9 @@ async function estimateTrip(order, settings, leg = 'pickup') {
     return { ready: false, message: `Set the ${leg} rate per km in Fees, GST & commission first.` };
   }
   const distance = await tripDistance(billing.shop, legPlace(order, leg)).catch(() => null);
-  if (!distance?.km) return { ready: false, message: `The ${LEGS[leg].noun} distance could not be measured.` };
-  return { ready: true, km: distance.km, earning: driverPay(billing, leg, distance.km).net };
+  if (distance?.km == null) return { ready: false, message: `The ${LEGS[leg].noun} distance could not be measured.` };
+  const km = Math.max(distance.km, 0.1);
+  return { ready: true, km, earning: driverPay(billing, leg, km).net };
 }
 
 /**
@@ -69,14 +69,14 @@ async function eligibleDrivers(order, settings, leg = 'pickup') {
     status: 'approved',
     online: true,
     laundryEnabled: { $ne: false },
-    'location.at': { $gt: new Date(now - FRESH_MS) },
+    'location.at': { $gt: new Date(now - BROADCAST_LOCATION_MS) },
   });
   const open = await openJobsByDriver(candidates.map((d) => d._id));
   const { day, slotLabel } = assignment.tripWindow(order, settings, leg);
   const zoneId = order.zone?.id ? String(order.zone.id) : null;
   const start = startPoint(order, leg);
 
-  let eligible = candidates.filter((driver) => {
+  return candidates.filter((driver) => {
     if (rejected.has(driver.id)) return false;
     if (
       whyNot(driver, { open: open.get(driver.id) ?? [], day, slotLabel, maxActive: rules.maxActiveBookings, leg })
@@ -92,15 +92,6 @@ async function eligibleDrivers(order, settings, leg = 'pickup') {
     }
     return true;
   });
-
-  // Where push is set up, a driver with no device cannot hear about the request.
-  if (push.isConfigured() && eligible.length) {
-    const reachable = new Set(
-      (await PushToken.distinct('owner', { audience: 'driver', owner: { $in: eligible.map((d) => d._id) } })).map(String),
-    );
-    eligible = eligible.filter((driver) => reachable.has(driver.id));
-  }
-  return eligible;
 }
 
 const closeTask = (code, type) =>
