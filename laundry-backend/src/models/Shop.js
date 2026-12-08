@@ -31,6 +31,46 @@ const categorySchema = new mongoose.Schema({
   items: [itemSchema],
 });
 
+// When the shop is open on one day of the week (0 is Sunday), India time.
+const hoursSchema = new mongoose.Schema(
+  {
+    day: { type: Number, min: 0, max: 6, required: true },
+    closed: { type: Boolean, default: false },
+    open: { type: String, default: '09:00' },
+    close: { type: String, default: '21:00' },
+  },
+  { _id: false },
+);
+
+// How customers may send and get back their clothes at this shop. A shop that
+// never saved these offers every option the admin allows, at the platform's fees.
+const logisticsSchema = new mongoose.Schema(
+  {
+    selfDropOff: { type: Boolean, default: true },
+    sellerPickup: { type: Boolean, default: true },
+    selfCollection: { type: Boolean, default: true },
+    sellerDelivery: { type: Boolean, default: true },
+    // Empty: open whenever a platform slot is open.
+    hours: { type: [hoursSchema], default: [] },
+    // Platform slot ids. Empty: every open slot inside the opening hours.
+    dropOffSlots: { type: [String], default: [] },
+    collectionSlots: { type: [String], default: [] },
+    // Zones besides the shop's own where it picks up or delivers.
+    pickupZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Zone' }],
+    deliveryZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Zone' }],
+    // null: the platform's fee.
+    pickupFee: { type: Number, default: null, min: 0, max: 10000 },
+    returnFee: { type: Number, default: null, min: 0, max: 10000 },
+    // How long before a slot the shop needs a booking.
+    pickupPrepMinutes: { type: Number, default: 0, min: 0, max: 2880 },
+    // How long after the clothes are ready the shop needs before they go back.
+    returnPrepMinutes: { type: Number, default: 0, min: 0, max: 2880 },
+    collectionInstructions: { type: String, default: '', maxlength: 300 },
+    updatedAt: Date,
+  },
+  { _id: false },
+);
+
 const shopSchema = new mongoose.Schema(
   {
     // The login. One number owns one shop.
@@ -54,6 +94,7 @@ const shopSchema = new mongoose.Schema(
     commissionRate: { type: Number, default: null, min: 0, max: 100 },
     // Where payouts are sent.
     payTo: { type: new mongoose.Schema({ method: String, account: String }, { _id: false }), default: undefined },
+    logistics: { type: logisticsSchema, default: () => ({}) },
     submittedAt: Date,
     decidedAt: Date,
     decidedBy: String,

@@ -74,6 +74,17 @@ function billView(order) {
     total: order.total,
     walletDeduction,
     finalPayable: order.finalPayable ?? Math.max(0, order.total - walletDeduction),
+    // Charges added or taken off after booking. The figures above are as booked.
+    adjustments: (order.adjustments ?? []).map(({ leg, reason, fee, gst: tax, amount, settledBy, at }) => ({
+      leg,
+      reason,
+      fee,
+      gst: tax,
+      amount,
+      settledBy,
+      at,
+    })),
+    balanceDue: order.balanceDue ?? 0,
   };
 }
 

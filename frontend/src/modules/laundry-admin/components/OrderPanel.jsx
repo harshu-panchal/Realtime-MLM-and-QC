@@ -115,6 +115,30 @@ export default function OrderPanel({ code, onChange, onClose }) {
                 ]}
               />
             </Section>
+            {order.pickupLeg && (
+              <Section title="Pickup & return">
+                <Facts
+                  rows={[
+                    ['Status', order.statusLabel],
+                    ['Pickup method', `${order.pickupLeg.label}${order.pickupLeg.fee ? ` · ₹${order.pickupLeg.fee}` : ''}`],
+                    ['Pickup from', order.pickupLeg.self ? `Shop: ${order.pickupLeg.shopAddress ?? ''}` : order.pickupLeg.address],
+                    ['Pickup slot', order.pickupLeg.slotLabel],
+                    ['Counted at hand-over', order.pickupLeg.countedPieces && plural(order.pickupLeg.countedPieces, 'piece')],
+                    ['Return method', `${order.returnLeg.label}${order.returnLeg.fee ? ` · ₹${order.returnLeg.fee}` : ''}`],
+                    ['Return to', order.returnLeg.self ? `Shop: ${order.returnLeg.shopAddress ?? ''}` : order.returnLeg.address],
+                    ['Return slot', order.returnLeg.slotLabel],
+                    ['Return driver', order.returnAssignment && `${order.returnAssignment.state}${order.returnAssignment.escalated ? ' · escalated' : ''}`],
+                    ['Balance at hand-over', order.balanceDue ? `₹${order.balanceDue}` : null],
+                    [
+                      'Pending change',
+                      order.pendingChange &&
+                        `${order.pendingChange.requestedBy} asks: ${order.pendingChange.leg} → ${order.pendingChange.toLabel}`,
+                    ],
+                    ['Changes made', order.changeHistory?.filter((c) => c.status === 'applied').length || null],
+                  ]}
+                />
+              </Section>
+            )}
           </div>
 
           <Section title="OTP and photo proof">

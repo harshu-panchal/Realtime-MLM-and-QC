@@ -96,11 +96,22 @@ const summary = (shop, categoryNames = null) => ({
   categories: categoryNames ?? onSale(shop).map(({ category }) => category.name),
 });
 
-/** Shops a customer in this zone can book. Without a zone there are none. */
-async function shopsIn(zones, zone) {
+/**
+ * Shops a customer in this zone can book: in the zone, or picking up or
+ * delivering there, and offering one way in and one way back under today's
+ * settings. Without a zone there are none.
+ */
+async function shopsIn(zones, zone, settings) {
   if (!zone) return [];
   const shops = await Shop.find({ status: 'approved', open: true }).sort({ name: 1 });
-  const inZone = shops.filter((shop) => zoneAt(zones, shop.location)?.id === zone.id);
+  const logistics = require('./logistics');
+  const inZone = shops.filter((shop) => {
+    if (!settings) return zoneAt(zones, shop.location)?.id === zone.id;
+    return (
+      logistics.servesCustomerZone(settings, shop, zones, zone) &&
+      logistics.bookable(logistics.optionsFor(settings, shop, zones))
+    );
+  });
   if (!inZone.length) return [];
 
   const shopIds = inZone.map((s) => s._id);

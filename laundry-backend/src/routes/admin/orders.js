@@ -13,6 +13,8 @@ const { hasPoint, straightLineKm } = require('../../services/distance');
 const { isFresh } = require('../../services/location');
 const { licenceExpiry } = require('../../services/verification');
 const { billView, invoiceView } = require('../../services/invoices');
+const logistics = require('../../services/logistics');
+const { pendingView, historyView } = require('../../services/logisticsChanges');
 const { MAX_TRIP_KM } = require('../../services/distance');
 const { sendUpload } = require('../../utils/sendUpload');
 const { contains, pageLimit, requireId } = require('../../utils/query');
@@ -94,6 +96,10 @@ const summary = (order, covered) => ({
   method: order.payment.method,
   stage: order.stage,
   shopStatus: shopStatus(order),
+  // The detailed status and the customer's choices; orders from before have none saved.
+  statusLabel: logistics.statusOf(order).label,
+  pickupMethod: logistics.methodsOf(order).pickup,
+  returnMethod: logistics.methodsOf(order).ret,
   cancelled: order.cancelled,
   driverName: shownDriver(order, covered),
   zone: order.zone?.name ?? '',
@@ -161,6 +167,17 @@ async function detail(order) {
     // The latest time each stage was reached.
     stageTimes: Object.fromEntries(order.stageTimes.map(({ stage, at }) => [stage, at])),
     shopAddress: order.shop?.address ?? '',
+    pickupLeg: logistics.legView(order, 'pickup'),
+    returnLeg: logistics.legView(order, 'return'),
+    timeline: logistics.timeline(order),
+    returnAssignment: order.returnAssignment?.state
+      ? { state: order.returnAssignment.state, escalated: Boolean(order.returnAssignment.escalated) }
+      : null,
+    pendingChange: pendingView(order),
+    changeHistory: historyView(order),
+    adjustments: (order.adjustments ?? []).map((a) => a.toObject?.() ?? a),
+    balanceDue: order.balanceDue ?? 0,
+    collectionOtp: logistics.isSelfCollection(order),
     shopReceivedAt: order.shopReceivedAt ?? null,
     shopHandedAt: order.shopHandedAt ?? null,
     cancelReason: order.cancelReason ?? '',

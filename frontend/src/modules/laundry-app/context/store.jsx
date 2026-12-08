@@ -25,6 +25,13 @@ const EMPTY_BOOKING = {
   couponCode: '',
   removeOffer: false,
   useWallet: false,
+  // How the clothes reach the shop and come back; null until the customer chooses.
+  pickupMethod: null,
+  returnMethod: null,
+  returnAddressId: null,
+  returnSlot: null,
+  // Days and times as chosen, for the review screen.
+  legs: null,
 }
 
 // Storage can be blocked; the app then works until the page is closed.
@@ -202,7 +209,9 @@ export function StoreProvider({ children }) {
       // Each shop has its own items, so changing shop empties the basket.
       chooseShop: (shopId) =>
         setBookingState((b) =>
-          b.shopId === shopId ? b : { ...b, shopId, cart: {}, category: null, couponCode: '' },
+          b.shopId === shopId
+            ? b
+            : { ...b, shopId, cart: {}, category: null, couponCode: '', pickupMethod: null, returnMethod: null, returnSlot: null, legs: null },
         ),
       refreshLocation,
     }),

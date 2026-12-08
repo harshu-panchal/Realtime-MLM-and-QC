@@ -15,5 +15,10 @@ router.use('/sellers', requireDriver, require('./sellers'));
 router.use('/jobs', requireDriver, requireApproved, jobs);
 router.use('/requests', requireDriver, requireApproved, require('./requests'));
 router.use('/history', requireDriver, requireApproved, history);
+router.use(
+  '/notifications',
+  requireDriver,
+  require('../notificationsInbox').inboxRouter('driver', (req) => req.driver._id),
+);
 
 module.exports = router;

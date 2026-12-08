@@ -13,8 +13,8 @@ const broadcastSchema = new mongoose.Schema(
     shop: { type: ObjectId, ref: 'Shop', required: true },
     zone: { type: ObjectId, ref: 'Zone', default: null },
     zoneName: { type: String, default: '' },
-    // The trip being offered. A broadcast is only ever for a pickup trip.
-    tripType: { type: String, enum: ['pickup'], default: 'pickup' },
+    // The trip being offered: the pickup, or the return delivery.
+    tripType: { type: String, enum: ['pickup', 'delivery'], default: 'pickup' },
     // 1 for the first broadcast of an order, then one more per retry.
     attempt: { type: Number, default: 1 },
     status: { type: String, enum: BROADCAST_STATUSES, default: 'active' },
@@ -36,10 +36,11 @@ const broadcastSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// Never two live broadcasts for one order.
+// Never two live broadcasts for one trip of an order. Replaces the older
+// per-order index "one_active_broadcast" when indexes are synced at start-up.
 broadcastSchema.index(
-  { orderCode: 1 },
-  { unique: true, partialFilterExpression: { status: 'active' }, name: 'one_active_broadcast' },
+  { orderCode: 1, tripType: 1 },
+  { unique: true, partialFilterExpression: { status: 'active' }, name: 'one_active_broadcast_per_trip' },
 );
 broadcastSchema.index({ targets: 1, status: 1, expiresAt: 1 });
 broadcastSchema.index({ shop: 1, createdAt: -1 });

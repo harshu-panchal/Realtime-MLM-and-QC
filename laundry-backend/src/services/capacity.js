@@ -5,14 +5,19 @@ const { Counter } = require('../models/Counter');
 const { HttpError } = require('../utils/http');
 const { dayKey } = require('../utils/time');
 
-/** Bookings per "day|slot" from today on, including online payments still in progress. */
+/**
+ * Driver pickups per "day|slot" from today on, including online payments still
+ * in progress. Customers dropping clothes off themselves need no driver and do
+ * not count.
+ */
 async function booked(match, session) {
-  const orders = await Order.find({ cancelled: false, ...match('') })
+  const orders = await Order.find({ cancelled: false, pickupMethod: { $ne: 'SELF_DROP_OFF' }, ...match('') })
     .select('pickupDay pickupSlot')
     .session(session ?? null);
   const paying = await PaymentSession.find({
     status: 'pending',
     expiresAt: { $gt: new Date() },
+    'orderDraft.pickupMethod': { $ne: 'SELF_DROP_OFF' },
     ...match('orderDraft.'),
   })
     .select('orderDraft')

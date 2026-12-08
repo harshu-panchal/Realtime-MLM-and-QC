@@ -8,7 +8,8 @@ function notFound(_req, _res, next) {
 // Express recognises error handlers by their four arguments.
 function errorHandler(err, _req, res, _next) {
   if (err instanceof HttpError) {
-    return res.status(err.status).json({ error: err.message });
+    // `details` carries what the app needs to act, e.g. the amount to confirm.
+    return res.status(err.status).json({ error: err.message, ...(err.details && { details: err.details }) });
   }
   if (err instanceof multer.MulterError) {
     const tooLarge = err.code === 'LIMIT_FILE_SIZE';

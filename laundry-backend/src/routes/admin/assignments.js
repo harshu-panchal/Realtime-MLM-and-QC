@@ -47,8 +47,10 @@ router.get('/broadcasts', async (req, res) => {
 router.get('/escalations', async (_req, res) => {
   const orders = await Order.find({
     cancelled: false,
-    stage: STAGE.BOOKED,
-    'assignment.escalated': true,
+    $or: [
+      { stage: STAGE.BOOKED, 'assignment.escalated': true },
+      { stage: STAGE.READY, 'returnAssignment.escalated': true },
+    ],
   }).sort({ placedAt: 1 });
   res.json({
     bookings: orders.map((o) => ({
@@ -57,8 +59,10 @@ router.get('/escalations', async (_req, res) => {
       zone: o.zone?.name ?? '',
       area: o.area,
       pickupDay: o.pickupDay ?? null,
-      state: o.assignment.state,
-      broadcasts: o.assignment.broadcastCount,
+      // Which trip no driver took: the pickup, or the return delivery.
+      trip: o.stage === STAGE.READY ? 'delivery' : 'pickup',
+      state: (o.stage === STAGE.READY ? o.returnAssignment : o.assignment).state,
+      broadcasts: (o.stage === STAGE.READY ? o.returnAssignment : o.assignment).broadcastCount,
     })),
   });
 });

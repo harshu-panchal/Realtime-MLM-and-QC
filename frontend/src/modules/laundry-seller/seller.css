@@ -446,3 +446,14 @@ img.ls-avatar { object-fit: cover; }
 .ls-section { margin: 6px 2px 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .ls-assign { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #eceff5; }
 .ls-assign .ls-form { gap: 10px; }
+
+/* Pickup & delivery preferences, and the legs of a booking */
+.ls-check { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; }
+.ls-hours input[type='time'] { min-height: 34px; border: 1px solid #dfe3ec; border-radius: 8px; padding: 0 6px; }
+.ls-switch:disabled { opacity: 0.45; }
+.ls-legs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.ls-leg { border: 1px solid #e6e9f0; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.ls-leg strong { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.ls-leg span { display: block; }
+.ls-change { border: 1px dashed #f0b429; background: #fffbea; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 380px) { .ls-legs { grid-template-columns: 1fr; } }

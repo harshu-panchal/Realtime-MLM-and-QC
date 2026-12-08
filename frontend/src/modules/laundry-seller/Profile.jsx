@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { Camera, ChevronLeft, ChevronRight, FileText, LogOut, MapPin, Pencil, Phone, Store, User, Wallet } from 'lucide-react'
+import { Camera, ChevronLeft, ChevronRight, FileText, LogOut, MapPin, PackageCheck, Pencil, Phone, Store, User, Wallet } from 'lucide-react'
 import Avatar from './Avatar.jsx'
 import ShopForm from './ShopForm.jsx'
 import Documents from './Documents.jsx'
 import PayTo from './PayTo.jsx'
+import Preferences from './Preferences.jsx'
 
 const SECTIONS = {
   shop: ['Shop details', 'Name, address and location', Store],
   documents: ['Documents', 'ID proof and shop photo', FileText],
   payment: ['Payment details', 'UPI or bank account', Wallet],
+  logistics: ['Pickup & delivery preferences', 'Drop-off, collection, hours and charges', PackageCheck],
 }
 
-export default function Profile({ shop, act, onLogout }) {
+export default function Profile({ shop, act, request, onLogout }) {
   const [section, setSection] = useState(null)
   const [uploading, setUploading] = useState(false)
 
@@ -41,6 +43,7 @@ export default function Profile({ shop, act, onLogout }) {
         )}
         {section === 'documents' && <Documents shop={shop} act={act} />}
         {section === 'payment' && <PayTo shop={shop} act={act} />}
+        {section === 'logistics' && <Preferences request={request} />}
       </>
     )
   }

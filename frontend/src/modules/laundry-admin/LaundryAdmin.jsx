@@ -6,6 +6,7 @@ import Customers from './pages/Customers.jsx'
 import Drivers from './pages/Drivers.jsx'
 import DriverManagement from './pages/DriverManagement.jsx'
 import AssignmentSettings from './pages/AssignmentSettings.jsx'
+import LogisticsSettings from './pages/LogisticsSettings.jsx'
 import Zones from './pages/Zones.jsx'
 import Sellers from './pages/Sellers.jsx'
 import Dispatch from './pages/Dispatch.jsx'
@@ -28,6 +29,7 @@ const ROUTES = {
   '/drivers': Drivers,
   '/driver-management': DriverManagement,
   '/assignment-settings': AssignmentSettings,
+  '/logistics-settings': LogisticsSettings,
   '/zones': Zones,
   '/sellers/applications': Sellers,
   '/sellers/all': Sellers,

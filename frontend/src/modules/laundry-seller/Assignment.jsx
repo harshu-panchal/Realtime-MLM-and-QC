@@ -19,11 +19,13 @@ const dayLabel = (day) =>
   day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
 
 /**
- * Who picks up one booking: the shop's own driver first, then drivers in the zone.
- * All timing comes from the server; this screen only shows it.
+ * Who takes one trip of a booking, the pickup or the return delivery (`leg`):
+ * the shop's own driver first, then drivers in the zone. All timing comes from
+ * the server; this screen only shows it.
  */
-export default function Assignment({ request, order, onChange }) {
-  const base = `/orders/${order.code}/assignment`
+export default function Assignment({ request, order, onChange, leg = 'pickup' }) {
+  const isReturn = leg === 'delivery'
+  const base = `/orders/${order.code}/${isReturn ? 'return-assignment' : 'assignment'}`
   const [view, setView] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,11 +79,12 @@ export default function Assignment({ request, order, onChange }) {
   return (
     <div className="ls-assign">
       <div className="ls-line">
-        <strong>Pickup driver</strong>
+        <strong>{isReturn ? 'Return delivery driver' : 'Pickup driver'}</strong>
         <span className={`ls-badge ls-badge--${tone}`}>{label}</span>
       </div>
       <p className="ls-muted">
-        Pickup {dayLabel(view.pickup.day)} · {view.pickup.slotLabel}
+        {isReturn ? 'Delivery' : 'Pickup'} {dayLabel(view.pickup.day)}
+        {view.pickup.slotLabel ? ` · ${view.pickup.slotLabel}` : ''}
       </p>
 
       {view.driver && (

@@ -11,6 +11,11 @@ const { hasPoint } = require('../../services/distance');
 const { shopServices, summary, shopsIn, openShop } = require('../../services/shops');
 const { isFresh, readPoint } = require('../../services/location');
 const { tripView } = require('../../services/trips');
+const logistics = require('../../services/logistics');
+const changes = require('../../services/logisticsChanges');
+const { optionsView } = require('../../services/checkoutLogistics');
+const { Shop } = require('../../models/Shop');
+const { inboxRouter } = require('../notificationsInbox');
 const { dayKey } = require('../../utils/time');
 const { cancelOrder } = require('../../services/orders');
 const { billView, invoiceView } = require('../../services/invoices');
@@ -19,6 +24,8 @@ const { HttpError, text } = require('../../utils/http');
 const LIST_LIMIT = 100;
 
 const router = express.Router();
+
+router.use('/notifications', inboxRouter('customer', (req) => req.customer._id));
 
 const openSlots = (slots, full = {}) =>
   slots
@@ -30,7 +37,7 @@ router.get('/shops', async (req, res) => {
   const address = findAddress(req.customer, req.query.addressId);
   const zones = await activeZones();
   const { zone } = placeIn(zones, address?.location);
-  const available = await shopsIn(zones, zone);
+  const available = await shopsIn(zones, zone, await getSettings());
   res.json({ shops: available.map(({ shop, categories }) => summary(shop, categories)) });
 });
 
@@ -87,6 +94,16 @@ router.get('/catalog', async (req, res) => {
   });
 });
 
+/**
+ * Checkout: how the clothes can reach the shop and come back, with fees and
+ * times, for this shop and these addresses. Prices are the server's.
+ */
+router.get('/logistics/options', async (req, res) => {
+  const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
+  const [settings, zones] = await Promise.all([getSettings(), activeZones()]);
+  res.json(optionsView({ settings, zones, shop, customer: req.customer, query: req.query }));
+});
+
 /** Whether a spot on the map is served, shown while adding an address. */
 router.get('/zones/check', async (req, res) => {
   const point = readPoint({ lat: Number(req.query.lat), lng: Number(req.query.lng) });
@@ -97,7 +114,7 @@ router.get('/zones/check', async (req, res) => {
 
 router.post('/quote', async (req, res) => {
   const address = findAddress(req.customer, req.body?.addressId);
-  const { items, bill, resolvedOffer, couponError, rules, slots, zone, outside } = await quote(
+  const { items, bill, resolvedOffer, couponError, rules, slots, zone, outside, legs } = await quote(
     req.customer,
     req.body?.items,
     address,
@@ -108,6 +125,11 @@ router.post('/quote', async (req, res) => {
       paymentMethod: text(req.body?.payment) || 'cod',
       strictCoupon: req.body?.strictCoupon === true,
       shopId: text(req.body?.shopId),
+      logistics: {
+        pickupMethod: req.body?.pickupMethod,
+        returnMethod: req.body?.returnMethod,
+        returnAddressId: req.body?.returnAddressId,
+      },
     },
   );
   const full = await fullDays(slots);
@@ -136,13 +158,40 @@ router.post('/quote', async (req, res) => {
       : null,
     couponError: couponError || '',
     area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots, full) },
+    // What the bill's pickup and delivery lines are for.
+    logistics: {
+      pickupMethod: legs.methods.pickup,
+      returnMethod: legs.methods.ret,
+      pickupLabel: logistics.LABELS[legs.methods.pickup],
+      returnLabel: logistics.LABELS[legs.methods.ret],
+      pickupFee: bill.pickupFee,
+      deliveryFee: bill.deliveryFee,
+    },
   });
 });
 
 const canCancel = (order) => !order.cancelled && order.stage < STAGE.PICKED_UP;
 
+/**
+ * The code for the next hand-over, and only that one. A drop-off code is shown
+ * to the shop; a collection code exists only once the order is ready.
+ */
+function nextOtp(order) {
+  if (order.cancelled || order.stage === STAGE.DELIVERED) return null;
+  const { pickup, ret } = logistics.methodsOf(order);
+  if (order.stage < STAGE.PICKED_UP) {
+    return { type: pickup === logistics.PICKUP.SELF ? 'dropoff' : 'pickup', code: order.pickupOtp };
+  }
+  if (ret === logistics.RETURN.SELF) {
+    return order.stage === STAGE.READY ? { type: 'collection', code: order.deliveryOtp } : null;
+  }
+  return { type: 'delivery', code: order.deliveryOtp };
+}
+
 function view(order, slots) {
   const delivered = order.stage === STAGE.DELIVERED;
+  const { pickup, ret, legacy } = logistics.methodsOf(order);
+  const status = logistics.statusOf(order);
   // The latest time each stage was reached.
   const times = {};
   for (const { stage, at } of order.stageTimes) times[stage] = at;
@@ -184,12 +233,24 @@ function view(order, slots) {
     outsideZone: order.outsideZone,
     driverName: order.driverName,
     // Only the code for the next hand-over is shown.
-    otp:
-      order.cancelled || delivered
-        ? null
-        : order.stage < STAGE.PICKED_UP
-          ? { type: 'pickup', code: order.pickupOtp }
-          : { type: 'delivery', code: order.deliveryOtp },
+    otp: nextOtp(order),
+    statusKey: status.key,
+    statusLabel: status.label,
+    pickupMethod: pickup,
+    returnMethod: ret,
+    legacy,
+    pickupLeg: logistics.legView(order, 'pickup'),
+    returnLeg: logistics.legView(order, 'return'),
+    timeline: logistics.timeline(order),
+    pendingChange: changes.pendingView(order),
+    changeHistory: changes.historyView(order),
+    balanceDue: order.balanceDue ?? 0,
+    cashDue: order.cancelled || delivered ? 0 : logistics.cashDue(order),
+    canConfirmReceipt: delivered && !order.cancelled && !order.returnDetails?.customerConfirmedAt,
+    canChangePickup: !order.cancelled && order.stage <= STAGE.PICKUP_ASSIGNED && !order.shopReceivedAt,
+    canChangeReturn:
+      !order.cancelled && order.stage < STAGE.OUT_FOR_DELIVERY && !order.shopHandedAt && !delivered,
+    sellerAccepted: logistics.sellerEngaged(order),
     hasInvoice: Boolean(order.invoice?.number),
     canCancel: canCancel(order),
     canRequestRefund:
@@ -222,6 +283,67 @@ router.post('/orders', async (req, res) => {
 });
 
 router.get('/orders/:code', async (req, res) => {
+  const order = await findOrder(req);
+  const { slots } = await getSettings();
+  const body = view(order, slots);
+  // The booking keeps the shop's address as it was; if the shop has since moved,
+  // a customer who is going there sees where it is now.
+  const going = !order.cancelled && order.stage < STAGE.DELIVERED && order.shop?.id;
+  if (going && (body.pickupLeg.self || body.returnLeg.self)) {
+    const shop = await Shop.findById(order.shop.id).select('address location open status');
+    if (shop) {
+      body.shopNow = {
+        address: shop.address,
+        location: hasPoint(shop.location) ? { lat: shop.location.lat, lng: shop.location.lng } : null,
+        moved: shop.address !== order.shop.address,
+        open: shop.open && shop.status === 'approved',
+        hours: logistics.hoursView(shop),
+      };
+    }
+  }
+  res.json({ order: body });
+});
+
+/** The customer confirms they have their clothes back. Once only. */
+router.post('/orders/:code/confirm-receipt', async (req, res) => {
+  const order = await findOrder(req);
+  if (order.cancelled || order.stage !== STAGE.DELIVERED) {
+    throw new HttpError(409, 'You can confirm once your clothes are back with you');
+  }
+  await Order.updateOne(
+    { _id: order._id, 'returnDetails.customerConfirmedAt': null },
+    { 'returnDetails.customerConfirmedAt': new Date() },
+  );
+  await respond(res, await findOrder(req));
+});
+
+// ---------------------------------------------------------------- pickup and return changes
+
+router.get('/orders/:code/changes', async (req, res) => {
+  const order = await findOrder(req);
+  res.json({ pending: changes.pendingView(order), history: changes.historyView(order) });
+});
+
+/** What a change would do and cost, before asking for it. */
+router.post('/orders/:code/changes/preview', async (req, res) => {
+  const order = await findOrder(req);
+  res.json({ change: await changes.preview(order, 'customer', req.body, { customer: req.customer }) });
+});
+
+/** Applied at once before the shop has started on the booking; otherwise sent to the shop. */
+router.post('/orders/:code/changes', async (req, res) => {
+  const { applied } = await changes.request(await findOrder(req), 'customer', req.body, { customer: req.customer });
+  const { slots } = await getSettings();
+  res.status(201).json({ applied, order: view(await findOrder(req), slots) });
+});
+
+router.post('/orders/:code/changes/:id/:answer', async (req, res) => {
+  const order = await findOrder(req);
+  const { id, answer } = req.params;
+  if (answer === 'withdraw') await changes.withdraw(order, 'customer', id);
+  else if (answer === 'approve' || answer === 'reject') {
+    await changes.decide(order, 'customer', id, answer === 'approve', { note: req.body?.note });
+  } else throw new HttpError(404, 'Not found');
   await respond(res, await findOrder(req));
 });
 
@@ -251,7 +373,7 @@ router.get('/orders/:code/tracking', async (req, res) => {
         phone: driver?.phone,
         location: live ? point(driver.location) : null,
       },
-      destination: point(order.location),
+      destination: point(logistics.legPlace(order, job.type).location),
       sharing: isFresh(order.liveLocation),
     },
   });

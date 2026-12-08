@@ -11,6 +11,7 @@ const AUTO_NOTIFICATIONS = {
   referralJoined: 'Referral joined',
   commissionCredited: 'Commission credited',
   tripUpdates: 'Trip updates: driver on the way and arrived',
+  logisticsUpdates: 'Drop-off and collection reminders, and pickup or return changes',
 };
 
 const policySectionSchema = new mongoose.Schema(
@@ -217,6 +218,32 @@ const settingsSchema = new mongoose.Schema({
     // Cancellations after accepting that a driver may make in a day.
     driverCancelLimitPerDay: { type: Number, default: 3, min: 0, max: 50 },
   },
+  // How customers may send clothes to a shop and get them back. Every option is
+  // on by default, so bookings carry on as before until an admin changes this.
+  logistics: {
+    selfDropOffEnabled: { type: Boolean, default: true },
+    sellerPickupEnabled: { type: Boolean, default: true },
+    selfCollectionEnabled: { type: Boolean, default: true },
+    sellerDeliveryEnabled: { type: Boolean, default: true },
+    // Off: the leg is free whatever the fee settings say.
+    pickupChargesEnabled: { type: Boolean, default: true },
+    returnChargesEnabled: { type: Boolean, default: true },
+    // Whether a seller may set their own fees and serve zones beyond their own.
+    sellerFeeOverride: { type: Boolean, default: true },
+    sellerZoneOverride: { type: Boolean, default: true },
+    // A slot must start at least this long after booking.
+    minLeadMinutes: { type: Number, default: 0, min: 0, max: 1440 },
+    bookingDaysAhead: { type: Number, default: 4, min: 1, max: 14 },
+    // Reminders and no-shows.
+    dropOffReminderMinutes: { type: Number, default: 60, min: 0, max: 1440 },
+    dropOffGraceMinutes: { type: Number, default: 120, min: 0, max: 2880 },
+    collectionReminderHours: { type: Number, default: 24, min: 1, max: 720 },
+    uncollectedDays: { type: Number, default: 7, min: 1, max: 90 },
+    // Changes to a booking's pickup or return method.
+    customerChangesEnabled: { type: Boolean, default: true },
+    returnChangeAfterHandover: { type: Boolean, default: true },
+    maxChangesPerOrder: { type: Number, default: 3, min: 0, max: 20 },
+  },
   // Nothing is paid out until an admin saves a complete set of rules.
   referral: {
     confirmed: { type: Boolean, default: false },
@@ -231,6 +258,7 @@ const settingsSchema = new mongoose.Schema({
     referralJoined: { type: Boolean, default: true },
     commissionCredited: { type: Boolean, default: true },
     tripUpdates: { type: Boolean, default: true },
+    logisticsUpdates: { type: Boolean, default: true },
   },
   offerSettings: {
     autoApplyEnabled: { type: Boolean, default: true },

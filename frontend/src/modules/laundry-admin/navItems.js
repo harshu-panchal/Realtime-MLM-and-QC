@@ -16,6 +16,7 @@ import {
   Wallet,
   BarChart3,
   LifeBuoy,
+  PackageCheck,
 } from "lucide-react";
 
 // Sidebar of the laundry panel. Kept apart from the screens so the main admin
@@ -29,6 +30,7 @@ export const laundryNavItems = [
   { label: "Drivers", path: `${BASE}/drivers`, icon: Truck },
   { label: "Driver Management", path: `${BASE}/driver-management`, icon: Route },
   { label: "Assignment Settings", path: `${BASE}/assignment-settings`, icon: Settings2 },
+  { label: "Logistics Settings", path: `${BASE}/logistics-settings`, icon: PackageCheck },
   { label: "Live Map & Dispatch", path: `${BASE}/live`, icon: Map },
   { label: "Service Zones", path: `${BASE}/zones`, icon: MapPinned },
   {

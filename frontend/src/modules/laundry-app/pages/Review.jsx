@@ -40,6 +40,16 @@ export default function Review() {
 
   const address = customer.addresses.find((a) => a.id === booking.addressId)
   const area = useArea(address)
+  // A partner shop's booking carries the customer's two choices; a general one does not.
+  const chosen = Boolean(booking.shopId && booking.pickupMethod && booking.returnMethod)
+  const legs = chosen
+    ? {
+        pickupMethod: booking.pickupMethod,
+        returnMethod: booking.returnMethod,
+        ...(booking.returnMethod === 'SELLER_DELIVERY' && { returnAddressId: booking.returnAddressId || booking.addressId }),
+      }
+    : {}
+  const returnAddress = customer.addresses.find((a) => a.id === (booking.returnAddressId || booking.addressId))
 
   const balance = wallet.data?.wallet.balance ?? 0
   const allowedMethods = {
@@ -65,6 +75,7 @@ export default function Review() {
         removeOffer: Boolean(booking.removeOffer),
         useWallet: Boolean(booking.useWallet) || selectedMethod === 'wallet',
         payment: selectedMethod,
+        ...legs,
       }
       const data = await request('/quote', { method: 'POST', body })
       setQuote({ data, error: null })
@@ -82,9 +93,14 @@ export default function Review() {
     booking.couponCode,
     booking.removeOffer,
     booking.useWallet,
+    booking.pickupMethod,
+    booking.returnMethod,
+    booking.returnAddressId,
     selectedMethod,
     request,
     actions,
+    // `legs` is rebuilt every render from the three booking fields above, which are listed instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   ])
 
   const loadOffers = useCallback(async () => {
@@ -127,8 +143,12 @@ export default function Review() {
   if (!cart.count) return <Redirect to="/home" />
   if (wrongList) return <Redirect to="/items" />
 
-  const { date, slot, deliveryDate } = getSchedule(booking, area.slots, turnaroundDays(booking.cart, catalog.services))
-  if (!address || !slot) return <Redirect to="/schedule" />
+  const planned = getSchedule(booking, area.slots, turnaroundDays(booking.cart, catalog.services))
+  // A shop booking's times were checked against the shop's own slots on the previous screen.
+  const date = chosen ? booking.date : planned.date
+  const slot = chosen ? (booking.slot && { id: booking.slot, label: booking.legs?.pickupSlotLabel ?? '' }) : planned.slot
+  const deliveryDate = chosen ? booking.legs?.returnDate : planned.deliveryDate
+  if (!address || !slot || (booking.shopId && !chosen)) return <Redirect to="/schedule" />
 
   const bill = quote.data?.bill
   const appliedOffer = quote.data?.offer
@@ -194,6 +214,8 @@ export default function Review() {
       slot: slot.id,
       instructions: booking.instructions,
       payment: effectivePayment,
+      ...legs,
+      ...(chosen && { returnSlot: booking.returnSlot }),
       couponCode: appliedOffer?.code || booking.couponCode || '',
       removeOffer: Boolean(booking.removeOffer),
       useWallet: Boolean(booking.useWallet) || effectivePayment === 'wallet',
@@ -301,9 +323,14 @@ export default function Review() {
   }
 
   const payAmount = bill ? (bill.finalPayable ?? bill.total) : 0
+  const collecting = booking.returnMethod === 'SELF_COLLECTION'
   const notes = {
     online: 'UPI, card or netbanking · Secure verification',
-    cod: allowedMethods.cod ? 'Pay the driver when clothes arrive' : 'Not available right now',
+    cod: allowedMethods.cod
+      ? collecting
+        ? 'Pay at the shop when you collect'
+        : 'Pay the driver when clothes arrive'
+      : 'Not available right now',
     wallet: `Balance ${formatRupees(balance)}${bill && walletShort ? ' · Not enough for full total' : ''}`,
   }
 
@@ -312,16 +339,36 @@ export default function Review() {
       <FlowHeader title="Review & pay" step={3} fallback="/schedule" />
 
       <div className="screen__scroll">
-        <section className="card summary">
-          <h2>
-            Pickup: {longDate(date)}, {slot.label}
-          </h2>
-          <p>
-            Delivery: {longDate(deliveryDate)} · {address.label}, {address.area}
-          </p>
-        </section>
+        {chosen ? (
+          <section className="card summary">
+            <h2>{booking.pickupMethod === 'SELF_DROP_OFF' ? 'You drop off at the shop' : 'We pick up from you'}</h2>
+            <p>
+              {longDate(date)}, {slot.label} ·{' '}
+              {booking.pickupMethod === 'SELF_DROP_OFF' ? catalog.shop?.address || catalog.shop?.name : `${address.label}, ${address.area}`}
+              {quote.data?.logistics && ` · ${quote.data.logistics.pickupFee > 0 ? formatRupees(quote.data.logistics.pickupFee) : 'Free'}`}
+            </p>
+            <h2>{booking.returnMethod === 'SELF_COLLECTION' ? 'You collect from the shop' : 'We deliver to you'}</h2>
+            <p>
+              {deliveryDate ? longDate(deliveryDate) : ''}
+              {booking.legs?.returnSlotLabel ? `, ${booking.legs.returnSlotLabel}` : ''} ·{' '}
+              {booking.returnMethod === 'SELF_COLLECTION'
+                ? catalog.shop?.address || catalog.shop?.name
+                : `${returnAddress?.label}, ${returnAddress?.area}`}
+              {quote.data?.logistics && ` · ${quote.data.logistics.deliveryFee > 0 ? formatRupees(quote.data.logistics.deliveryFee) : 'Free'}`}
+            </p>
+          </section>
+        ) : (
+          <section className="card summary">
+            <h2>
+              Pickup: {longDate(date)}, {slot.label}
+            </h2>
+            <p>
+              Delivery: {longDate(deliveryDate)} · {address.label}, {address.area}
+            </p>
+          </section>
+        )}
 
-        <AreaNote area={area} />
+        {(!chosen || booking.pickupMethod === 'SELLER_PICKUP') && <AreaNote area={area} />}
 
         {/* Offers & Coupons Checkout Block */}
         <section className="card checkout-offer" aria-label="Offers and coupons">
@@ -462,7 +509,7 @@ export default function Review() {
         <button
           type="button"
           className="primary-button"
-          disabled={placing || !bill || !effectivePayment || area.outside}
+          disabled={placing || !bill || !effectivePayment || (area.outside && !chosen)}
           onClick={placeOrder}
         >
           {placing ? (

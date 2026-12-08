@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast.jsx'
 const REFRESH_MS = 5000
 
 /**
- * Pickups the shops' zones are asking drivers for, and invitations from shops.
+ * Pickups and return deliveries shops in your zone are asking drivers for, and invitations from shops.
  * The server decides who gets a booking; this screen only sends the answer.
  */
 export default function Requests() {
@@ -91,13 +91,19 @@ export default function Requests() {
         ))}
 
         {!list && <LoadState error={requests.error} onRetry={requests.reload} />}
-                {list?.length === 0 && <p className="banner">No requests right now. Stay online on the Jobs screen and new pickups in your zone show up here.</p>}
+                {list?.length === 0 && <p className="banner">No requests right now. Stay online on the Jobs screen and new pickups and return deliveries in your zone show up here.</p>}
 
         {list?.map((item) => (
           <section key={item.id} className="card req">
-            <h2>Pickup in {item.locality || item.zone}</h2>
+            <h2>
+              {item.tripType === 'RETURN' ? 'Return delivery to' : 'Pickup in'} {item.locality || item.zone}
+            </h2>
             <p>
-              {jobWindow({ day: item.pickup.day, slotLabel: item.pickup.slotLabel, type: 'pickup' })}
+              {jobWindow({
+                day: item.pickup.day,
+                slotLabel: item.pickup.slotLabel,
+                type: item.tripType === 'RETURN' ? 'delivery' : 'pickup',
+              })}
               {item.distanceKm != null && ` · ${item.distanceKm} km away`}
             </p>
             <p>Zone: {item.zone} · Booking #{item.booking}</p>

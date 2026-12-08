@@ -16,6 +16,11 @@ const { Customer } = require('../models/Customer');
 const { Commission } = require('../models/Finance');
 const { getSettings } = require('../models/Settings');
 const { notify } = require('./notifications');
+const logistics = require('./logistics');
+
+// Reminders and no-shows are looked for once a minute, not every tick.
+const SWEEP_MS = 60_000;
+let lastSweep = 0;
 
 const TICK_MS = 5000;
 const BATCH = 200;
@@ -48,7 +53,8 @@ async function orders(auto) {
     if (!(await claim(Order, { _id: order._id, pushedState: before }, { pushedState: state }))) continue;
 
     const tag = `${order.code}:${state}`;
-    const status = order.cancelled ? 'Cancelled' : STAGES[order.stage];
+    // The detailed status: "Ready for collection" rather than "Ready for delivery" for a self collection.
+    const status = order.cancelled ? 'Cancelled' : (logistics.statusOf(order).label ?? STAGES[order.stage]);
     if (before !== null || order.cancelled || order.stage > STAGE.BOOKED) {
       await notify('order.status', order.customer, { code: order.code, status, tag }, auto);
     }
@@ -89,6 +95,7 @@ async function broadcasts(auto) {
         code: broadcast.orderCode,
         broadcastId: broadcast.id,
         zoneName: broadcast.zoneName,
+        leg: broadcast.tripType ?? 'pickup',
         tag: `broadcast:${broadcast.id}`,
       },
       auto,
@@ -114,6 +121,25 @@ const FOR_SELLER = {
   broadcast_expired: 'assignment.broadcast_failed',
 };
 
+/**
+ * Pickup and return events: reminders, no-shows, receipts and changes. Each is
+ * [audience, type] pairs, given who acted.
+ */
+const LOGISTICS_EVENTS = {
+  received_at_shop: () => [['customer', 'logistics.received_at_shop']],
+  dropoff_reminder: () => [['customer', 'logistics.dropoff_reminder']],
+  dropoff_missed: () => [['customer', 'logistics.dropoff_missed'], ['shop', 'logistics.dropoff_missed_shop']],
+  collection_reminder: () => [['customer', 'logistics.collection_reminder']],
+  uncollected: () => [['customer', 'logistics.uncollected'], ['shop', 'logistics.uncollected_shop']],
+  change_requested: (actor) =>
+    actor === 'customer' ? [['shop', 'logistics.change_requested']] : [['customer', 'logistics.change_proposed']],
+  change_rejected: (actor) =>
+    actor === 'seller' ? [['customer', 'logistics.change_answered']] : [['shop', 'logistics.proposal_answered']],
+  change_approved: (actor) =>
+    actor === 'seller' ? [['customer', 'logistics.change_answered']] : [['shop', 'logistics.proposal_answered']],
+  logistics_changed: (actor) => (actor === 'customer' ? [['shop', 'logistics.changed']] : []),
+};
+
 /** Tells whoever needs to know about one audit trail row. */
 async function announceEvent(event, auto) {
   const order = await Order.findOne({ code: event.orderCode }).select('code customer shop cancelled');
@@ -128,9 +154,29 @@ async function announceEvent(event, auto) {
   };
   const shopId = order.shop?.id;
 
+  const logisticsEvent = LOGISTICS_EVENTS[event.action];
+  if (logisticsEvent) {
+    if (order.cancelled) return;
+    const extra = {
+      to: logistics.LABELS[event.to] ?? event.to,
+      approved: event.action === 'change_approved',
+      slotLabel: event.note,
+      tag: `${order.code}:${event.action}:${event._id}`,
+    };
+    for (const [audience, type] of logisticsEvent(event.actorType)) {
+      const owner = audience === 'customer' ? order.customer : shopId;
+      if (owner) await notify(type, owner, { ...params, ...extra }, auto);
+    }
+    return;
+  }
+
   if (event.action !== 'trip_status') {
     const type = FOR_SELLER[event.action];
     if (type && shopId && !order.cancelled) await notify(type, shopId, params, auto);
+    // The customer hears who is coming, for either trip.
+    if (event.action === 'driver_accepted' && !order.cancelled) {
+      await notify('trip.driver_assigned', order.customer, params, auto);
+    }
     return;
   }
 
@@ -172,6 +218,10 @@ async function commissions(auto) {
 
 async function tick() {
   const { autoNotifications: auto } = await getSettings();
+  if (Date.now() - lastSweep >= SWEEP_MS) {
+    lastSweep = Date.now();
+    await require('./logisticsSweep').sweep().catch((err) => console.error('Logistics sweep failed:', err.message));
+  }
   await orders(auto);
   await jobs(auto);
   await broadcasts(auto);

@@ -12,11 +12,57 @@ import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import Sheet from '../components/Sheet.jsx'
 import Tracking from '../components/Tracking.jsx'
+import ShopPlace from '../components/ShopPlace.jsx'
+import ChangeLegSheet from '../components/ChangeLegSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const OTP_TEXT = {
   pickup: ['Pickup OTP', 'Share it when the driver collects your clothes'],
+  dropoff: ['Drop-off code', 'Show it at the shop counter when you hand over your clothes'],
+  collection: ['Collection code', 'Show it at the shop counter to collect your clothes'],
   delivery: ['Delivery OTP', 'Share only after you receive your clothes'],
+}
+
+const METHOD_TEXT = {
+  SELF_DROP_OFF: 'You drop off at the shop',
+  SELLER_PICKUP: 'Picked up from your address',
+  SELF_COLLECTION: 'You collect from the shop',
+  SELLER_DELIVERY: 'Delivered to your address',
+}
+
+/** What the customer should expect now, for a booking where they chose how the clothes travel. */
+function nextStepFor(order) {
+  const when = (leg) => (leg.day ? ` on ${longDate(leg.day)}${leg.slotLabel ? `, ${leg.slotLabel}` : ''}` : '')
+  const back = order.returnLeg
+  const returnText =
+    back.method === 'SELF_COLLECTION' ? ` Collect from the shop${when(back)}.` : ` Expected delivery${when(back)}.`
+  switch (order.statusKey) {
+    case 'AWAITING_DROP_OFF':
+      return order.pickupLeg.missedAt
+        ? 'Your drop-off time has passed. Bring your clothes in soon, or change to a pickup.'
+        : `Bring your clothes to the shop${when(order.pickupLeg)} and show your drop-off code.`
+    case 'PICKUP_DRIVER_PENDING':
+    case 'BOOKING_CONFIRMED':
+      return `The shop is arranging a driver. Keep your clothes ready${when(order.pickupLeg)}.`
+    case 'PICKUP_DRIVER_ASSIGNED':
+      return 'Your pickup driver is assigned. Share the pickup OTP only when you hand over your clothes.'
+    case 'PICKUP_IN_PROGRESS':
+      return `Your clothes are on the way to the shop.${returnText}`
+    case 'RECEIVED_AT_STORE':
+    case 'PROCESSING':
+    case 'QUALITY_CHECK':
+      return `The shop has your clothes.${returnText}`
+    case 'READY_FOR_COLLECTION':
+      return 'Your clothes are ready. Visit the shop and show your collection code.'
+    case 'READY_FOR_DELIVERY':
+    case 'RETURN_DRIVER_PENDING':
+    case 'RETURN_DRIVER_ASSIGNED':
+      return 'Your clothes are ready. The shop is sending them with a driver.'
+    case 'OUT_FOR_DELIVERY':
+      return 'Your clothes are on the way. Keep the delivery OTP handy.'
+    default:
+      return null
+  }
 }
 
 /** What the customer should expect now, by stage. */
@@ -72,7 +118,13 @@ function Order({ order, reload, onBack }) {
   const bookAgain = useBookAgain()
   const showToast = useToast()
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [changing, setChanging] = useState(null) // 'pickup' | 'return'
   const [busy, setBusy] = useState(false)
+  const chose = !order.legacy && Boolean(order.pickupLeg)
+  const step = chose ? nextStepFor(order) : nextStep(order)
+  const driverLeg =
+    (order.stage < 2 && order.pickupMethod === 'SELLER_PICKUP') || (order.stage >= 4 && order.returnMethod === 'SELLER_DELIVERY')
+  const pending = order.pendingChange
 
   const isActive = order.status === 'active'
   const isCancelled = order.status === 'cancelled'
@@ -101,11 +153,44 @@ function Order({ order, reload, onBack }) {
       />
 
       <div className="screen__scroll">
-        {isActive && nextStep(order) && (
+        {isActive && step && (
           <p className="next-step">
             <strong>What happens next</strong>
-            {nextStep(order)}
+            {step}
           </p>
+        )}
+
+        {isActive && pending && (
+          <section className="card change-card" role="status">
+            {pending.requestedBy === 'seller' ? (
+              <>
+                <h2>The shop asks to change your booking</h2>
+                <p>
+                  {pending.leg === 'pickup' ? 'Clothes in' : 'Clothes back'}: {pending.fromLabel} → {pending.toLabel}
+                  {pending.amount ? ` · ${pending.amount > 0 ? 'costs' : 'you get back'} ${formatRupees(Math.abs(pending.amount))}` : ''}
+                </p>
+                {pending.reason && <p className="muted">“{pending.reason}”</p>}
+                <div className="order-actions">
+                  <button type="button" className="outline-button" disabled={busy} onClick={() => change(`changes/${pending.id}/reject`, {}, 'You kept your booking as it was')}>
+                    Keep mine
+                  </button>
+                  <button type="button" className="soft-button" disabled={busy} onClick={() => change(`changes/${pending.id}/approve`, {}, 'Booking updated')}>
+                    Approve
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>Waiting for the shop</h2>
+                <p>
+                  You asked: {pending.leg === 'pickup' ? 'clothes in' : 'clothes back'} by {pending.toLabel}.
+                </p>
+                <button type="button" className="text-button" disabled={busy} onClick={() => change(`changes/${pending.id}/withdraw`, {}, 'Request withdrawn')}>
+                  Withdraw request
+                </button>
+              </>
+            )}
+          </section>
         )}
 
         {order.otp && (
@@ -139,7 +224,59 @@ function Order({ order, reload, onBack }) {
 
         {isActive && <Tracking code={order.code} />}
 
-        {isActive && (
+        {chose && (
+          <section className="card legs">
+            {[
+              ['Clothes in', order.pickupLeg, 'pickup', order.canChangePickup],
+              ['Clothes back', order.returnLeg, 'return', order.canChangeReturn],
+            ].map(([title, leg, key, canChange]) => (
+              <div key={key} className="legs__row">
+                <div>
+                  <small>{title}</small>
+                  <strong>{METHOD_TEXT[leg.method]}</strong>
+                  <p className="muted">
+                    {leg.day ? `${longDate(leg.day)}${leg.slotLabel ? `, ${leg.slotLabel}` : ''}` : ''}
+                    {leg.self ? '' : leg.address ? ` · ${leg.address}` : ''}
+                    {leg.fee > 0 ? ` · ${formatRupees(leg.fee)}` : ''}
+                  </p>
+                </div>
+                {isActive && canChange && !pending && (
+                  <button type="button" className="text-button" onClick={() => setChanging(key)}>
+                    Change
+                  </button>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {isActive && chose && (order.pickupLeg.self || order.returnLeg.self) && order.shop && (
+          <>
+            {order.shopNow?.moved && <p className="note note--warn">The shop has moved since you booked. Go to the new address below.</p>}
+            {order.shopNow && !order.shopNow.open && <p className="note note--warn">The shop is closed right now. Check before you go.</p>}
+            <ShopPlace
+              name={order.shop.name}
+              address={order.shopNow?.address ?? order.pickupLeg.shopAddress ?? order.returnLeg.shopAddress}
+              location={order.shopNow?.location ?? order.pickupLeg.shopLocation ?? order.returnLeg.shopLocation}
+              hours={order.shopNow?.hours}
+              showMap={false}
+            />
+          </>
+        )}
+
+        {isActive && order.cashDue > 0 && (
+          <p className="note">
+            Pay {formatRupees(order.cashDue)} at {order.returnMethod === 'SELF_COLLECTION' ? 'the shop when you collect' : 'delivery'}.
+          </p>
+        )}
+
+        {order.canConfirmReceipt && (
+          <button type="button" className="primary-button" disabled={busy} onClick={() => change('confirm-receipt', {}, 'Thanks for confirming')}>
+            I have my clothes
+          </button>
+        )}
+
+        {isActive && (!chose || driverLeg) && (
           <section className="card partner">
             <span className="avatar">{order.driverName ? initials(order.driverName) : '…'}</span>
             <div>
@@ -149,7 +286,23 @@ function Order({ order, reload, onBack }) {
           </section>
         )}
 
-        {!isCancelled && (
+        {!isCancelled && chose && (
+          <ol className="card timeline">
+            {order.timeline.map((s, i) => {
+              const done = s.done
+              const current = !done && (i === 0 || order.timeline[i - 1].done)
+              return (
+                <li key={s.key} className={done ? 'is-done' : current ? 'is-current' : undefined} aria-current={current ? 'step' : undefined}>
+                  <span className="timeline__dot">{done && <Icon name="check" size={14} strokeWidth={3.2} />}</span>
+                  <span>{s.label}</span>
+                  <time>{s.at ? momentOf(s.at) : ''}</time>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+
+        {!isCancelled && !chose && (
           <ol className="card timeline">
             {STAGES.map((stage, i) => {
               const done = i < order.stage || order.status === 'delivered'
@@ -188,9 +341,11 @@ function Order({ order, reload, onBack }) {
           </p>
         )}
         <Bill items={order.items} bill={order.bill} />
-        <p className="muted invoice__note">
-          Pickup from {order.address}, {order.area}
-        </p>
+        {(!chose || order.pickupMethod === 'SELLER_PICKUP') && (
+          <p className="muted invoice__note">
+            Pickup from {order.address}, {order.area}
+          </p>
+        )}
 
         {order.hasInvoice && (
           <button
@@ -225,6 +380,24 @@ function Order({ order, reload, onBack }) {
           Need help with this order?
         </button>
       </div>
+
+      <Sheet
+        open={changing !== null}
+        title={changing === 'pickup' ? 'Change how your clothes reach the shop' : 'Change how you get your clothes back'}
+        onClose={() => setChanging(null)}
+      >
+        {changing && (
+          <ChangeLegSheet
+            order={order}
+            leg={changing}
+            onDone={async (message) => {
+              setChanging(null)
+              showToast(message)
+              await reload()
+            }}
+          />
+        )}
+      </Sheet>
 
       <Sheet
         open={sheetOpen}

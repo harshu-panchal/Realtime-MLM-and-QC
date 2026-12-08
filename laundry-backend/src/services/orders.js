@@ -2,8 +2,11 @@
  * Keeps orders and driver jobs in step. An admin changes an order and the driver
  * sees a job; a driver acts on a job and the order moves on.
  */
+const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const { Order, STAGE } = require('../models/Order');
+const { Shop } = require('../models/Shop');
+const logistics = require('./logistics');
 const { Job } = require('../models/Job');
 const { Refund } = require('../models/Finance');
 const { getSettings } = require('../models/Settings');
@@ -28,14 +31,52 @@ async function afterDelivery(order) {
   await createCommissions(order);
 }
 
-/** Which trip the order needs a driver for, or null if none right now. */
+/**
+ * Which trip the order needs a driver for, or null if none right now. A leg the
+ * customer does themselves never needs one.
+ */
 function legFor(order) {
   if (order.cancelled) return null;
-  if (order.stage <= STAGE.PICKUP_ASSIGNED) return 'pickup';
+  const { pickup, ret } = logistics.methodsOf(order);
+  if (order.stage <= STAGE.PICKUP_ASSIGNED) return pickup === logistics.PICKUP.SELF ? null : 'pickup';
   // No driver is wanted for an order the shop is delivering.
   if (order.shopDelivers) return null;
-  if (order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY) return 'delivery';
+  if (order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY) {
+    return ret === logistics.RETURN.SELF ? null : 'delivery';
+  }
   return null;
+}
+
+/** Why no driver can be assigned now, in words for the admin or seller. */
+function noDriverReason(order) {
+  const { pickup, ret } = logistics.methodsOf(order);
+  if (order.stage <= STAGE.PICKUP_ASSIGNED && pickup === logistics.PICKUP.SELF) {
+    return 'The customer is dropping the clothes off at the shop. No pickup driver is needed.';
+  }
+  if (order.stage >= STAGE.READY && ret === logistics.RETURN.SELF) {
+    return 'The customer is collecting the clothes from the shop. No delivery driver is needed.';
+  }
+  return 'Mark the order ready for delivery first';
+}
+
+const newOtp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
+
+/**
+ * The order has just become ready. A self collection gets a fresh collection
+ * code, shown to the customer only now; a seller delivery opens the seller's
+ * own-driver-first assignment of the return trip.
+ */
+function prepareReturn(order) {
+  if (!order.pickupMethod) return; // older orders keep the old flow
+  const now = new Date();
+  order.set('returnDetails.readyAt', now);
+  order.set('returnDetails.reminderAt', undefined);
+  order.set('returnDetails.missedAt', undefined);
+  if (logistics.isSelfCollection(order)) {
+    order.deliveryOtp = newOtp();
+  } else if (order.shop?.id && !order.shopDelivers && !order.returnAssignment?.state) {
+    order.returnAssignment = { state: 'AWAITING_ESTIMATE', broadcastCount: 0 };
+  }
 }
 
 /** Closes the order's open trips one at a time, so each is recorded in the audit trail. */
@@ -80,16 +121,21 @@ async function assignDriver(
 ) {
   assertOpen(order);
   const leg = legFor(order);
-  if (!leg) throw new HttpError(409, 'Mark the order ready for delivery first');
+  if (!leg) throw new HttpError(409, noDriverReason(order));
 
-  const [settings, zone] = await Promise.all([
+  const [settings, zone, shopDoc] = await Promise.all([
     getSettings(),
     order.zone?.id ? Zone.findById(order.zone.id) : null,
+    order.shop?.id ? Shop.findById(order.shop.id).select('phone') : null,
   ]);
   const { billing } = rulesFor(settings, zone, order.shop);
   const { slots, dispatch } = settings;
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
+  const returnSlot = order.returnSlot ? slots.find((s) => s.id === order.returnSlot) : null;
   const isPickup = leg === 'pickup';
+  // A return delivery may go to a different address than the pickup.
+  const place = logistics.legPlace(order, leg);
+  const cash = isPickup ? 0 : logistics.cashDue(order);
 
   if (!personal && !billing.driver[`${leg}PerKm`]) {
     throw new HttpError(409, `Set the ${leg} rate per km in Fees, GST & commission first`);
@@ -98,7 +144,7 @@ async function assignDriver(
   const distance = personal
     ? { km: distanceKm }
     : distanceKm === undefined
-      ? await tripDistance(billing.shop, order)
+      ? await tripDistance(billing.shop, place)
       : { km: distanceKm, source: 'admin' };
   // Without a distance the trip would pay nothing.
   if (!personal && !distance?.km) {
@@ -136,29 +182,36 @@ async function assignDriver(
           : undefined,
       zoneName: order.zone?.name,
       shop: order.shop?.name
-        ? { name: order.shop.name, address: order.shop.address, lat: order.shop.lat, lng: order.shop.lng }
+        ? {
+            name: order.shop.name,
+            address: order.shop.address,
+            lat: order.shop.lat,
+            lng: order.shop.lng,
+            phone: shopDoc?.phone,
+          }
         : undefined,
-      ...nextDue(isPickup ? slot.end : DELIVERY_BY, isPickup ? order.pickupDay : order.deliveryDay),
-      slotLabel: isPickup ? slot.label : '',
+      ...nextDue(
+        isPickup ? slot.end : (returnSlot?.end ?? DELIVERY_BY),
+        isPickup ? order.pickupDay : order.deliveryDay,
+      ),
+      slotLabel: isPickup ? slot.label : (returnSlot?.label ?? ''),
       customer: {
         name: order.customerName,
         phone: order.phone,
-        address: order.address,
-        area: order.area,
+        address: place.address,
+        area: place.area,
         note: order.instructions,
-        location: order.location,
+        location: place.location,
       },
       distanceKm: distance.km,
       distanceSource: distance.source,
       service: order.service,
       pieces: order.pieces,
       otp: isPickup ? order.pickupOtp : order.deliveryOtp,
+      // Cash to collect is cash on delivery plus any balance a change to the booking left.
       payment: isPickup
         ? undefined
-        : {
-            method: order.payment.method,
-            amount: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
-          },
+        : { method: cash > 0 ? 'cod' : order.payment.method, amount: cash },
       earning: net,
       pay: personal ? undefined : pay,
     });
@@ -193,9 +246,14 @@ async function setStage(order, stage) {
     if (stage < STAGE.READY) await cancelJobs(order.code, { type: 'delivery' });
   }
 
+  const wasReady = order.stage >= STAGE.READY;
   order.stage = stage;
   // Moving an order back undoes the shop's choice to deliver it.
   if (stage < STAGE.READY) order.shopDelivers = false;
+  if (stage === STAGE.READY && !wasReady) prepareReturn(order);
+  // Moved back before ready: the return trip is not wanted yet.
+  const closeReturn = stage < STAGE.READY && order.returnAssignment?.state;
+  if (closeReturn) order.returnAssignment = undefined;
   if (stage === STAGE.BOOKED) {
     order.driver = null;
     order.driverName = '';
@@ -205,6 +263,7 @@ async function setStage(order, stage) {
     if (order.payment.method !== 'cod') order.payment.paid = true;
   }
   await order.save();
+  if (closeReturn) await require('./assignment').cancelFor(order.code, 'delivery');
   // Washing has started, so the clothes have certainly reached the shop.
   if (stage >= STAGE.PROCESSING) await trips.completePickup(order.code);
   if (stage === STAGE.DELIVERED) await afterDelivery(order);
@@ -310,4 +369,18 @@ async function syncFromJob(job, by) {
   if (order.stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
-module.exports = { OPEN_JOB, legFor, nextDue, assignDriver, setStage, cancelOrder, refundOrder, syncFromJob, cancelJobs };
+module.exports = {
+  OPEN_JOB,
+  legFor,
+  noDriverReason,
+  newOtp,
+  prepareReturn,
+  nextDue,
+  assignDriver,
+  setStage,
+  cancelOrder,
+  refundOrder,
+  collectedAmount,
+  syncFromJob,
+  cancelJobs,
+};

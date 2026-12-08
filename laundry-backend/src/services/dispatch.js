@@ -9,7 +9,8 @@ const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
 const { Zone } = require('../models/Zone');
 const { getSettings } = require('../models/Settings');
-const { OPEN_JOB, legFor, assignDriver, syncFromJob } = require('./orders');
+const { OPEN_JOB, legFor, assignDriver, syncFromJob, noDriverReason } = require('./orders');
+const { legPlace } = require('./logistics');
 const { contains, rulesFor } = require('./zones');
 const { hasPoint, straightLineKm } = require('./distance');
 const { licenceExpiry } = require('./verification');
@@ -72,7 +73,7 @@ function plan(order, leg, history, context, { immediate = false } = {}) {
 
   if (!settings.dispatch.enabled && !immediate) return manual('Automatic assignment is switched off.');
   if (order.outsideZone) return manual('The address is outside your zones. Assign a driver yourself.');
-  if (!hasPoint(order.location)) {
+  if (!hasPoint(legPlace(order, leg).location)) {
     return manual('The address has no map pin. Assign a driver yourself.');
   }
   const zone = order.zone?.id ? zones.find((z) => z._id.equals(order.zone.id)) : null;
@@ -99,7 +100,7 @@ function plan(order, leg, history, context, { immediate = false } = {}) {
       .map((job) => String(job.driver)),
   );
   // A pickup starts at the customer; a delivery starts by collecting at the shop.
-  const target = leg === 'pickup' ? order.location : billing.shop;
+  const target = leg === 'pickup' ? legPlace(order, 'pickup').location : billing.shop;
   const candidates = drivers
     .filter((d) => !refused.has(d.driver.id) && !d.waiting && d.openJobs < MAX_OPEN_JOBS)
     .map((d) => ({ ...d, km: straightLineKm(target, d.driver.location) }))
@@ -134,7 +135,7 @@ async function describe(order) {
 /** The admin's "send to the nearest driver now". */
 async function dispatchNow(order) {
   const leg = legFor(order);
-  if (!leg) throw new HttpError(409, 'This order does not need a driver right now');
+  if (!leg) throw new HttpError(409, noDriverReason(order));
   const [context, history] = await Promise.all([loadContext(), historyOf([order.code])]);
   if (history.some((job) => job.type === leg && OPEN_JOB.includes(job.status))) {
     throw new HttpError(409, 'A driver already has this trip');
@@ -180,8 +181,15 @@ async function offerWaitingOrders() {
   // Most urgent trip first; orders for the same time keep the order they were placed in.
   const urgency = (order) => searchStart(order, legFor(order), context.settings).getTime();
   const orders = waiting
-    // Seller-first assignment handles the pickup of a partner shop's order.
-    .filter((order) => !(order.assignment?.state && legFor(order) === 'pickup'))
+    // A leg the customer does themselves needs no driver. Seller-first assignment
+    // handles the pickup and, once opened, the return of a partner shop's order.
+    .filter((order) => {
+      const leg = legFor(order);
+      if (!leg) return false;
+      if (leg === 'pickup' && order.assignment?.state) return false;
+      if (leg === 'delivery' && order.returnAssignment?.state) return false;
+      return true;
+    })
     .sort((a, b) => urgency(a) - urgency(b)).slice(0, BATCH);
   if (!orders.length) return;
   const history = await historyOf(orders.map((order) => order.code));

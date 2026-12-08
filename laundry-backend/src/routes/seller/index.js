@@ -10,6 +10,8 @@ const { ShopPayout } = require('../../models/ShopPayout');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
 const { setStage, cancelOrder, cancelJobs } = require('../../services/orders');
+const logistics = require('../../services/logistics');
+const { cancelFor } = require('../../services/assignment');
 const trips = require('../../services/trips');
 const { Job } = require('../../models/Job');
 const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
@@ -144,7 +146,11 @@ router.post('/auth/logout', async (req, res) => {
 
 router.use('/push', pushRouter('shop', (req) => req.shop._id));
 router.use('/drivers', require('./drivers'));
-router.use('/orders/:code/assignment', require('./assignment'));
+router.use('/orders/:code/assignment', require('./assignment').makeRouter('pickup'));
+router.use('/orders/:code/return-assignment', require('./assignment').makeRouter('delivery'));
+router.use('/logistics', require('./logistics'));
+router.use('/orders/:code/changes', require('./changes'));
+router.use('/notifications', require('../notificationsInbox').inboxRouter('shop', (req) => req.shop._id));
 
 router.get('/me', (req, res) => respond(res, req.shop));
 
@@ -540,12 +546,18 @@ router.delete('/categories/:category/items/:item', async (req, res) => {
   await respond(res, req.shop);
 });
 
-// What a shop can do with a booking. `otp` steps need the customer's code.
+// What a shop can do with a booking. `otp` steps need the customer's code;
+// `pieces` steps ask for the number of pieces counted at the hand-over.
 const STEPS = {
+  accept: { label: 'Accept booking' },
+  dropoff: { label: 'Confirm customer drop-off', otp: 'pickupOtp', pieces: true },
   collect: { label: 'Picked up by us', otp: 'pickupOtp' },
-  receive: { label: 'Confirm clothes received' },
+  receive: { label: 'Confirm clothes received', pieces: true },
   wash: { label: 'Start washing' },
+  quality: { label: 'Quality check done' },
   ready: { label: 'Mark ready for delivery' },
+  readyCollect: { label: 'Mark ready for collection' },
+  handback: { label: 'Hand over to customer', otp: 'deliveryOtp' },
   handover: { label: 'Handed to delivery driver' },
   dispatch: { label: 'Out for delivery by us' },
   deliver: { label: 'Mark delivered', otp: 'deliveryOtp' },
@@ -559,20 +571,29 @@ async function acceptedTrips(codes) {
   return new Set(jobs.map((job) => `${job.orderId}:${job.type}`));
 }
 
-/** What the shop can do with an order now. A trip a driver accepted is theirs. */
+/**
+ * What the shop can do with an order now. A trip a driver accepted is theirs,
+ * and a leg the customer does themselves has its own hand-over at the counter.
+ */
 function stepsFor(order, trips) {
   if (order.cancelled) return [];
   const driverHas = (type) => trips.has(`${order.code}:${type}`);
+  const { pickup, ret, legacy } = logistics.methodsOf(order);
+  const accept = !legacy && !order.sellerAcceptedAt && order.stage === STAGE.BOOKED ? ['accept'] : [];
   switch (order.stage) {
     case STAGE.BOOKED:
     case STAGE.PICKUP_ASSIGNED:
-      return driverHas('pickup') ? [] : ['collect'];
+      if (pickup === logistics.PICKUP.SELF) return [...accept, 'dropoff'];
+      return [...accept, ...(driverHas('pickup') ? [] : ['collect'])];
     case STAGE.PICKED_UP:
       return order.shopReceivedAt ? ['wash'] : ['receive'];
-    case STAGE.PROCESSING:
-      return ['ready'];
+    case STAGE.PROCESSING: {
+      const ready = ret === logistics.RETURN.SELF ? 'readyCollect' : 'ready';
+      return legacy || order.qualityCheckedAt ? [ready] : ['quality', ready];
+    }
     case STAGE.READY:
     case STAGE.OUT_FOR_DELIVERY:
+      if (ret === logistics.RETURN.SELF) return order.stage === STAGE.READY ? ['handback'] : [];
       if (order.shopDelivers) return ['deliver'];
       if (driverHas('delivery')) return order.shopHandedAt ? [] : ['handover'];
       return order.stage === STAGE.READY ? ['dispatch'] : [];
@@ -622,17 +643,81 @@ async function checkOtp(order, field, otp) {
   throw new HttpError(400, 'That OTP is not correct. Check with the customer.');
 }
 
+/** Pieces counted at a hand-over: required for a drop-off, optional on receipt from a driver. */
+function readPieces(body, required) {
+  if (!required && (body?.pieces === undefined || body?.pieces === '' || body?.pieces === null)) return null;
+  return parseWholeNumber(body?.pieces, { label: 'Pieces', min: 1, max: 500 });
+}
+
+/**
+ * Claims a hand-over so it is recorded once. Two taps, or two staff on two
+ * phones, cannot both confirm it: the second finds it already claimed.
+ */
+async function claimHandover(order, filter, update) {
+  const claimed = await Order.findOneAndUpdate({ _id: order._id, cancelled: false, ...filter }, update, {
+    returnDocument: 'after',
+  });
+  if (!claimed) throw new HttpError(409, 'This hand-over is already confirmed. Refresh the order.');
+  return claimed;
+}
+
 /** `step` is what the shop saw, so a stale tap changes nothing. */
 router.post('/orders/:code/advance', async (req, res) => {
-  const order = await findShopOrder(req);
+  let order = await findShopOrder(req);
   const step = text(req.body?.step);
   if (!stepsFor(order, await acceptedTrips([order.code])).includes(step)) throw stale();
+  // Checked before the OTP, so a typo does not use up an attempt.
+  const pieces = STEPS[step].pieces ? readPieces(req.body, step === 'dropoff') : null;
   if (STEPS[step].otp) await checkOtp(order, STEPS[step].otp, text(req.body?.otp));
+
+  // Whatever the step, the shop has now acted on the booking.
+  if (!order.sellerAcceptedAt) {
+    await Order.updateOne({ _id: order._id, sellerAcceptedAt: null }, { sellerAcceptedAt: new Date() });
+    order.sellerAcceptedAt = new Date();
+  }
 
   // The shop is doing this trip, so any request still waiting on a driver ends.
   if (step === 'collect' || step === 'dispatch') order.driverName = req.shop.name;
+  const now = new Date();
 
   switch (step) {
+    case 'accept':
+      break;
+    case 'dropoff':
+      order = await claimHandover(
+        order,
+        { stage: STAGE.BOOKED, shopReceivedAt: null },
+        {
+          shopReceivedAt: now,
+          pieces,
+          'pickupDetails.handoverAt': now,
+          'pickupDetails.handoverBy': 'customer',
+          'pickupDetails.countedPieces': pieces,
+          'pickupDetails.sellerConfirmedAt': now,
+          'pickupDetails.note': text(req.body?.note).slice(0, 200),
+        },
+      );
+      await setStage(order, STAGE.PICKED_UP);
+      break;
+    case 'quality':
+      await claimHandover(order, { stage: STAGE.PROCESSING, qualityCheckedAt: null }, { qualityCheckedAt: now });
+      break;
+    case 'readyCollect':
+      await setStage(order, STAGE.READY);
+      break;
+    case 'handback': {
+      order = await claimHandover(
+        order,
+        { stage: STAGE.READY, 'returnDetails.handoverAt': null },
+        { 'returnDetails.handoverAt': now, 'returnDetails.handoverBy': 'seller', 'returnDetails.sellerConfirmedAt': now },
+      );
+      // Cash taken at the counter is already the shop's money.
+      const cash = logistics.cashDue(order);
+      if (cash > 0) order.shopCash = cash;
+      order.payment.paid = true;
+      await setStage(order, STAGE.DELIVERED);
+      break;
+    }
     case 'collect':
       order.shopReceivedAt = new Date();
       await setStage(order, STAGE.PICKED_UP);
@@ -645,24 +730,46 @@ router.post('/orders/:code/advance', async (req, res) => {
       break;
     case 'dispatch':
       await cancelJobs(order.code, {}, { actor: 'seller', actorId: req.shop._id, note: 'The shop is delivering' });
+      // The shop delivers itself, so it is no longer looking for a return driver.
+      await cancelFor(order.code, 'delivery');
+      order.returnAssignment = undefined;
       order.driver = null;
       order.shopDelivers = true;
       order.stage = STAGE.OUT_FOR_DELIVERY;
       await order.save();
       break;
-    case 'deliver':
+    case 'deliver': {
       // Cash the shop takes at the door is already its money.
-      if (order.payment.method === 'cod') order.shopCash = order.finalPayable ?? order.total;
+      const cash = logistics.cashDue(order);
+      if (cash > 0) order.shopCash = cash;
       order.payment.paid = true;
+      order.set('returnDetails.handoverAt', now);
+      order.set('returnDetails.handoverBy', 'seller');
       await setStage(order, STAGE.DELIVERED);
       break;
+    }
     default: {
-      await Order.updateOne(
-        { _id: order._id },
-        { [step === 'receive' ? 'shopReceivedAt' : 'shopHandedAt']: new Date() },
+      const receive = step === 'receive';
+      await claimHandover(
+        order,
+        receive ? { shopReceivedAt: null } : { shopHandedAt: null },
+        receive
+          ? {
+              shopReceivedAt: now,
+              'pickupDetails.sellerConfirmedAt': now,
+              ...(pieces && { 'pickupDetails.countedPieces': pieces, pieces }),
+            }
+          : { shopHandedAt: now },
       );
       // The shop's word moves the driver's trip on: clothes in, or clothes out.
       const by = { actor: 'seller', actorId: req.shop._id };
+      if (receive) {
+        await require('../../services/assignment').logEvent(order.code, 'received_at_shop', {
+          actorType: 'seller',
+          actorId: req.shop._id,
+          leg: 'pickup',
+        });
+      }
       if (step === 'receive') await trips.completePickup(order.code, by);
       else await trips.collectFromShop(order.code, by);
     }
@@ -698,26 +805,42 @@ router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
   const trips = await acceptedTrips(orders.map((o) => o.code));
   res.json({
-    orders: orders.map((order) => ({
+    orders: orders.map((order) => {
+      const { pickup, ret, legacy } = logistics.methodsOf(order);
+      const open = !order.cancelled && order.stage < STAGE.DELIVERED;
+      const assignmentView = (a) =>
+        a?.state
+          ? { state: a.state, estimatedMinutes: a.estimatedMinutes ?? null, deadlineAt: a.personalDeadlineAt ?? null }
+          : null;
+      return {
       code: order.code,
+      // "Cancelled" or the stage, as before; `statusLabel` is the detailed status.
       status: order.cancelled ? 'Cancelled' : STAGES[order.stage],
+      statusKey: logistics.statusOf(order).key,
+      statusLabel: logistics.statusOf(order).label,
       stage: order.stage,
+      pickupMethod: pickup,
+      returnMethod: ret,
+      legacy,
+      pickupLeg: logistics.legView(order, 'pickup'),
+      returnLeg: logistics.legView(order, 'return'),
       actions: stepsFor(order, trips).map((step) => ({
         step,
         label: STEPS[step].label,
         needsOtp: Boolean(STEPS[step].otp),
+        needsPieces: Boolean(STEPS[step].pieces),
       })),
-      // Needed to collect or deliver, and only while the order is open.
-      ...(!order.cancelled &&
-        order.stage < STAGE.DELIVERED && { phone: order.phone, address: order.address }),
-      cashToCollect: order.payment.method === 'cod' ? (order.finalPayable ?? order.total) : 0,
-      assignment: order.assignment?.state
-        ? {
-            state: order.assignment.state,
-            estimatedMinutes: order.assignment.estimatedMinutes ?? null,
-            deadlineAt: order.assignment.personalDeadlineAt ?? null,
-          }
-        : null,
+      // Needed to collect, deliver or check who is at the counter, and only while the order is open.
+      ...(open && { phone: order.phone, address: order.address }),
+      cashToCollect: open ? logistics.cashDue(order) : 0,
+      balanceDue: order.balanceDue ?? 0,
+      assignment: assignmentView(order.assignment),
+      returnAssignment: assignmentView(order.returnAssignment),
+      accepted: Boolean(order.sellerAcceptedAt),
+      pendingChange: require('../../services/logisticsChanges').pendingView(order),
+      changeHistory: require('../../services/logisticsChanges').historyView(order),
+      timeline: logistics.timeline(order),
+      pieces: order.pieces,
       canReject: canReject(order),
       received: Boolean(order.shopReceivedAt),
       customerName: order.customerName,
@@ -727,7 +850,8 @@ router.get('/orders', async (req, res) => {
       deliveryDay: order.deliveryDay,
       instructions: order.instructions,
       placedAt: order.placedAt,
-    })),
+      };
+    }),
   });
 });
 

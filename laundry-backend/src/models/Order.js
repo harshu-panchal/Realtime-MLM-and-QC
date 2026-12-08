@@ -86,6 +86,111 @@ const gstSchema = new mongoose.Schema(
   { _id: false },
 );
 
+// How the clothes reach the shop, and how they come back. Orders placed before
+// the customer could choose have neither, and are treated as seller pickup and
+// seller delivery: see services/logistics.js `methodsOf`.
+const PICKUP_METHODS = ['SELF_DROP_OFF', 'SELLER_PICKUP'];
+const RETURN_METHODS = ['SELF_COLLECTION', 'SELLER_DELIVERY'];
+
+const pointSchema = new mongoose.Schema({ lat: Number, lng: Number }, { _id: false });
+
+// One leg of the booking as it was confirmed. Only facts are stored; the leg's
+// status is worked out from these and the order's stage (logistics.legStatus).
+const legSchema = new mongoose.Schema(
+  {
+    method: String,
+    // The customer's address for a seller trip; empty for a self-service leg.
+    address: String,
+    area: String,
+    location: pointSchema,
+    // Where the customer goes for a self-service leg, as it was when booked.
+    shopAddress: String,
+    shopLocation: pointSchema,
+    day: String, // "YYYY-MM-DD"
+    slotId: String,
+    slotLabel: String,
+    scheduledAt: Date, // the start of the slot
+    windowEndAt: Date, // the end of the slot
+    // What this leg costs the customer now, before GST. The booking's own
+    // pickupFee and deliveryFee stay as charged; changes are in `adjustments`.
+    fee: { type: Number, default: 0 },
+    // The physical hand-over: when, who confirmed it, and what was counted.
+    handoverAt: Date,
+    handoverBy: { type: String, enum: ['seller', 'driver', 'customer'] },
+    countedPieces: Number,
+    note: String,
+    sellerConfirmedAt: Date,
+    customerConfirmedAt: Date,
+    // Set when the order became ready for this return leg.
+    readyAt: Date,
+    // The shop's preparation time after ready, as it was when booked.
+    prepMinutes: Number,
+    // Each reminder or no-show is announced once; these are the claims.
+    reminderAt: Date,
+    missedAt: Date,
+  },
+  { _id: false },
+);
+
+// A request to change how one leg happens. Never applied without the other side's
+// approval, except a customer's change before the shop has started on the order.
+const changeSchema = new mongoose.Schema({
+  leg: { type: String, enum: ['pickup', 'return'], required: true },
+  fromMethod: String,
+  toMethod: String,
+  slotId: String,
+  address: { type: new mongoose.Schema({ line: String, area: String, location: pointSchema }, { _id: false }) },
+  requestedBy: { type: String, enum: ['customer', 'seller', 'admin'], required: true },
+  status: { type: String, enum: ['pending', 'applied', 'rejected', 'cancelled'], default: 'pending' },
+  feeBefore: Number,
+  feeAfter: Number,
+  // What the customer pays extra (positive) or gets back (negative), GST included.
+  amount: { type: Number, default: 0 },
+  reason: { type: String, default: '' },
+  requestedAt: { type: Date, default: Date.now },
+  decidedAt: Date,
+  decidedBy: String,
+  decisionNote: String,
+});
+
+// A charge added or taken off after booking. The original bill is never rewritten.
+const adjustmentSchema = new mongoose.Schema(
+  {
+    leg: String,
+    reason: String,
+    fee: Number, // change before GST
+    gst: Number,
+    amount: Number, // with GST, whole rupees
+    settledBy: { type: String, enum: ['wallet_refund', 'cash_due', 'cash_credit'] },
+    at: Date,
+  },
+  { _id: false },
+);
+
+const ASSIGNMENT_STATES = [
+  'AWAITING_ESTIMATE',
+  'PERSONAL_WINDOW',
+  'PERSONAL_ASSIGNMENT_EXPIRED',
+  'PERSONAL_ASSIGNED',
+  'BROADCASTING',
+  'BROADCAST_FAILED',
+  'DRIVER_ASSIGNED',
+];
+
+const assignmentSchema = new mongoose.Schema(
+  {
+    state: { type: String, enum: ASSIGNMENT_STATES },
+    // Set by the seller; the deadline is always worked out on the server.
+    estimatedMinutes: Number,
+    estimateSetAt: Date,
+    personalDeadlineAt: Date,
+    driverType: { type: String, enum: ['personal', 'independent'] },
+    broadcastCount: { type: Number, default: 0 },
+    escalated: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
+
 const orderSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
@@ -114,34 +219,25 @@ const orderSchema = new mongoose.Schema({
     ),
     default: undefined,
   },
-  // Seller-first driver assignment. Absent on orders that use admin or automatic dispatch.
-  assignment: {
-    type: new mongoose.Schema(
-      {
-        state: {
-          type: String,
-          enum: [
-            'AWAITING_ESTIMATE',
-            'PERSONAL_WINDOW',
-            'PERSONAL_ASSIGNMENT_EXPIRED',
-            'PERSONAL_ASSIGNED',
-            'BROADCASTING',
-            'BROADCAST_FAILED',
-            'DRIVER_ASSIGNED',
-          ],
-        },
-        // Set by the seller; the deadline is always worked out on the server.
-        estimatedMinutes: Number,
-        estimateSetAt: Date,
-        personalDeadlineAt: Date,
-        driverType: { type: String, enum: ['personal', 'independent'] },
-        broadcastCount: { type: Number, default: 0 },
-        escalated: { type: Boolean, default: false },
-      },
-      { _id: false },
-    ),
-    default: undefined,
-  },
+  // Seller-first driver assignment of the pickup. Absent on orders that use admin
+  // or automatic dispatch, and on self drop-off.
+  assignment: { type: assignmentSchema, default: undefined },
+  // The same for the trip back to the customer, opened when the order is ready.
+  // Absent on self collection and on orders from before this existed.
+  returnAssignment: { type: assignmentSchema, default: undefined },
+  pickupMethod: { type: String, enum: PICKUP_METHODS },
+  returnMethod: { type: String, enum: RETURN_METHODS },
+  pickupDetails: { type: legSchema, default: undefined },
+  returnDetails: { type: legSchema, default: undefined },
+  // The time picked for the return leg, a slot id from the settings.
+  returnSlot: String,
+  // The shop's first action on the booking: from then on a change needs its approval.
+  sellerAcceptedAt: Date,
+  qualityCheckedAt: Date,
+  changes: { type: [changeSchema], default: undefined },
+  adjustments: { type: [adjustmentSchema], default: undefined },
+  // Owed by the customer (positive) or owed to them (negative) at the last hand-over.
+  balanceDue: { type: Number, default: 0 },
   // The customer's live position, shared with the driver during a trip.
   liveLocation: {
     type: new mongoose.Schema({ lat: Number, lng: Number, accuracy: Number, at: Date }, { _id: false }),
@@ -223,9 +319,10 @@ orderSchema.pre('save', function recordStage() {
 });
 
 // A booking at a partner shop starts seller-first assignment. Older orders and
-// general bookings keep admin and automatic dispatch.
+// general bookings keep admin and automatic dispatch. A customer bringing the
+// clothes in needs no pickup driver.
 orderSchema.pre('save', function openAssignment() {
-  if (this.isNew && this.shop?.id && !this.assignment?.state) {
+  if (this.isNew && this.shop?.id && !this.assignment?.state && this.pickupMethod !== 'SELF_DROP_OFF') {
     this.assignment = { state: 'AWAITING_ESTIMATE', broadcastCount: 0 };
   }
 });
@@ -239,4 +336,15 @@ function shopStatus(order) {
   return null;
 }
 
-module.exports = { Order: mongoose.model('Order', orderSchema), STAGES, STAGE, shopStatus };
+orderSchema.index({ pickupMethod: 1, stage: 1, cancelled: 1 });
+orderSchema.index({ returnMethod: 1, stage: 1, cancelled: 1 });
+
+module.exports = {
+  Order: mongoose.model('Order', orderSchema),
+  STAGES,
+  STAGE,
+  shopStatus,
+  PICKUP_METHODS,
+  RETURN_METHODS,
+  ASSIGNMENT_STATES,
+};

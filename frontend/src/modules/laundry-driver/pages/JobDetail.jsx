@@ -56,7 +56,7 @@ export default function JobDetail({ jobId }) {
 
   return (
     <main className="screen">
-      <Header title={jobTitle(job)} subtitle={subtitle} />
+      <Header title={jobTitle(job)} subtitle={`${job.tripLabel ? `${job.tripLabel} · #${job.orderId} · ` : ''}${subtitle}`} />
       {job.status === 'assigned' ? (
         <JobForm job={job} customerLive={data.customerLive} items={data.items} />
       ) : (
@@ -157,6 +157,12 @@ function ContactCard({ job, customerLive }) {
           <Link to={`/jobs/${job.id}/navigate?to=shop`}>
             {job.shop.name}, {job.shop.address}
           </Link>
+          {job.shop.phone && (
+            <>
+              {' · '}
+              <a href={`tel:${job.shop.phone}`}>Call shop</a>
+            </>
+          )}
         </p>
       )}
     </section>
@@ -378,9 +384,9 @@ function JobForm({ job, customerLive, items }) {
           <button type="button" className="text-button report" onClick={() => setReporting(true)}>
             Could not {isPickup ? 'pick up' : 'deliver'}?
           </button>
-          {isPickup && (
+          {(isPickup || job.trip?.status === 'accepted' || job.trip?.status === 'heading_to_pickup' || job.trip?.status === 'arrived_at_pickup') && (
             <button type="button" className="text-button report" onClick={() => setGivingBack(true)}>
-              Cannot do this pickup? Give it back
+              Cannot do this {isPickup ? 'pickup' : 'return delivery'}? Give it back
             </button>
           )}
         </div>
@@ -400,7 +406,7 @@ function JobForm({ job, customerLive, items }) {
         </footer>
       </form>
 
-      <Sheet open={givingBack} title="Give this pickup back" onClose={() => setGivingBack(false)}>
+      <Sheet open={givingBack} title={isPickup ? 'Give this pickup back' : 'Give this return delivery back'} onClose={() => setGivingBack(false)}>
         <p>The shop will find another driver. You can give back only a few bookings a day.</p>
         <div className="choices">
           {GIVE_BACK_REASONS.map((reason) => (

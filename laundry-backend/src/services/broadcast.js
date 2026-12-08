@@ -1,11 +1,11 @@
 /**
  * Zone broadcast: once a seller's own-driver window has ended, the seller can ask
- * every eligible independent driver in the zone to take the pickup. The first
- * driver to accept gets it; the claim is one atomic database update, so two
- * drivers can never both win.
+ * every eligible independent driver in the zone to take the trip: the pickup, or
+ * the return delivery (`leg`). The first driver to accept gets it; the claim is
+ * one atomic database update, so two drivers can never both win.
  */
 const mongoose = require('mongoose');
-const { Order, STAGE } = require('../models/Order');
+const { Order } = require('../models/Order');
 const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
 const { Zone } = require('../models/Zone');
@@ -22,39 +22,46 @@ const { driverPay } = require('./billing');
 const push = require('./push');
 const { openJobsByDriver, whyNot } = require('./driverEligibility');
 const assignment = require('./assignment');
+const { legPlace } = require('./logistics');
 const { legFor, assignDriver, syncFromJob } = require('./orders');
 
-const EXPIRY_TASK = 'broadcast_expiry';
-const ESCALATE_TASK = 'escalate';
+const { LEGS, TASKS, taskType, stateOf } = assignment;
 const STARTABLE = ['PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED'];
 const ROAD_FACTOR = 1.3;
 const STUCK_CLAIM_MS = 60_000;
 const BATCH = 100;
 
+const path = (leg, key) => `${LEGS[leg].field}.${key}`;
 const gone = () => new HttpError(409, 'This booking has already been assigned to another driver.');
+const legOf = (broadcast) => broadcast.tripType ?? 'pickup';
 
-/** What a pickup would pay a driver, or why it cannot be worked out yet. */
-async function estimateTrip(order, settings) {
+/** Where a driver starts the trip: the customer for a pickup, the shop for a delivery. */
+const startPoint = (order, leg) => (leg === 'pickup' ? legPlace(order, 'pickup').location : order.shop);
+
+/** What the trip would pay a driver, or why it cannot be worked out yet. */
+async function estimateTrip(order, settings, leg = 'pickup') {
   const zone = order.zone?.id ? await Zone.findById(order.zone.id) : null;
   const { billing } = rulesFor(settings, zone, order.shop);
-  if (!billing.driver.pickupPerKm) {
-    return { ready: false, message: 'Set the pickup rate per km in Fees, GST & commission first.' };
+  if (!billing.driver[`${leg}PerKm`]) {
+    return { ready: false, message: `Set the ${leg} rate per km in Fees, GST & commission first.` };
   }
-  const distance = await tripDistance(billing.shop, order).catch(() => null);
-  if (!distance?.km) return { ready: false, message: 'The pickup distance could not be measured.' };
-  return { ready: true, km: distance.km, earning: driverPay(billing, 'pickup', distance.km).net };
+  const distance = await tripDistance(billing.shop, legPlace(order, leg)).catch(() => null);
+  if (!distance?.km) return { ready: false, message: `The ${LEGS[leg].noun} distance could not be measured.` };
+  return { ready: true, km: distance.km, earning: driverPay(billing, leg, distance.km).net };
 }
 
 /**
- * Independent drivers who could take this pickup right now. Online alone is not
+ * Independent drivers who could take this trip right now. Online alone is not
  * enough: they must be verified, free at that time, near enough, and not have
  * turned this booking down before.
  */
-async function eligibleDrivers(order, settings) {
+async function eligibleDrivers(order, settings, leg = 'pickup') {
   const rules = settings.assignment;
   const now = Date.now();
+  // Turning down the pickup says nothing about the return, so only this trip's answers count.
+  const asked = await Broadcast.find({ orderCode: order.code, tripType: leg }).distinct('_id');
   const rejected = new Set(
-    (await BroadcastResponse.find({ orderCode: order.code, action: 'rejected' }).select('driver')).map((r) =>
+    (await BroadcastResponse.find({ broadcast: { $in: asked }, action: 'rejected' }).select('driver')).map((r) =>
       String(r.driver),
     ),
   );
@@ -65,13 +72,14 @@ async function eligibleDrivers(order, settings) {
     'location.at': { $gt: new Date(now - FRESH_MS) },
   });
   const open = await openJobsByDriver(candidates.map((d) => d._id));
-  const { day, slotLabel } = assignment.pickupWindow(order, settings);
+  const { day, slotLabel } = assignment.tripWindow(order, settings, leg);
   const zoneId = order.zone?.id ? String(order.zone.id) : null;
+  const start = startPoint(order, leg);
 
   let eligible = candidates.filter((driver) => {
     if (rejected.has(driver.id)) return false;
     if (
-      whyNot(driver, { open: open.get(driver.id) ?? [], day, slotLabel, maxActive: rules.maxActiveBookings })
+      whyNot(driver, { open: open.get(driver.id) ?? [], day, slotLabel, maxActive: rules.maxActiveBookings, leg })
     ) {
       return false;
     }
@@ -79,8 +87,8 @@ async function eligibleDrivers(order, settings) {
     if (rules.zoneMatching && zoneId && !rules.adjacentZones && driver.serviceZones.length) {
       if (!driver.serviceZones.some((z) => String(z) === zoneId)) return false;
     }
-    if (hasPoint(order.location) && hasPoint(driver.location)) {
-      if (straightLineKm(order.location, driver.location) > rules.maxBroadcastRadiusKm) return false;
+    if (hasPoint(start) && hasPoint(driver.location)) {
+      if (straightLineKm(start, driver.location) > rules.maxBroadcastRadiusKm) return false;
     }
     return true;
   });
@@ -104,46 +112,43 @@ const closeTask = (code, type) =>
 // ---------------------------------------------------------------- start
 
 /** Starts a broadcast. Asking again while one is running returns that one. */
-async function start(order, shop, { system = false } = {}) {
-  if (!order.assignment?.state) throw new HttpError(409, 'This booking does not use seller assignment');
-  if (order.cancelled) throw new HttpError(409, 'This booking is cancelled');
-  if (legFor(order) !== 'pickup' || order.stage > STAGE.BOOKED) {
-    throw new HttpError(409, 'The pickup for this booking is already arranged');
-  }
+async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
+  assignment.assertWorkable(order, leg);
+  const a = () => stateOf(order, leg);
   // A window whose deadline has just passed may not have been closed yet.
-  if (order.assignment.state === 'PERSONAL_WINDOW' && order.assignment.personalDeadlineAt <= new Date()) {
-    await assignment.expireWindow(order.code);
+  if (a().state === 'PERSONAL_WINDOW' && a().personalDeadlineAt <= new Date()) {
+    await assignment.expireWindow(order.code, { leg });
     order = await Order.findById(order._id);
   }
 
-  const running = await Broadcast.findOne({ orderCode: order.code, status: 'active' });
+  const running = await Broadcast.findOne({ orderCode: order.code, tripType: leg, status: 'active' });
   if (running) return { broadcast: running, created: false };
 
   const settings = await getSettings();
   const rules = settings.assignment;
   if (!rules.independentDriversEnabled) throw new HttpError(403, 'Broadcasting to drivers is switched off right now.');
-  if (!STARTABLE.includes(order.assignment.state)) {
+  if (!STARTABLE.includes(a().state)) {
     throw new HttpError(
       409,
-      order.assignment.state === 'BROADCASTING'
+      a().state === 'BROADCASTING'
         ? 'A broadcast is already running.'
-        : ['PERSONAL_ASSIGNED', 'DRIVER_ASSIGNED'].includes(order.assignment.state)
+        : ['PERSONAL_ASSIGNED', 'DRIVER_ASSIGNED'].includes(a().state)
           ? 'A driver already has this booking.'
           : 'You can broadcast once your own driver time has ended.',
     );
   }
-  if (order.assignment.broadcastCount >= 1 + rules.maxBroadcastRetries) {
+  if (a().broadcastCount >= 1 + rules.maxBroadcastRetries) {
     throw new HttpError(409, 'No more broadcast attempts are left. Contact support for help.');
   }
 
-  const trip = await estimateTrip(order, settings);
+  const trip = await estimateTrip(order, settings, leg);
   if (!trip.ready) throw new HttpError(409, trip.message);
-  const targets = await eligibleDrivers(order, settings);
+  const targets = await eligibleDrivers(order, settings, leg);
   if (!targets.length) {
     throw new HttpError(409, 'No eligible driver is online in this zone right now. Try again in a few minutes.');
   }
 
-  // The one-active-broadcast index is the lock: only one request can create it.
+  // The one-active-broadcast-per-trip index is the lock: only one request can create it.
   let broadcast;
   try {
     broadcast = await Broadcast.create({
@@ -151,7 +156,8 @@ async function start(order, shop, { system = false } = {}) {
       shop: order.shop.id,
       zone: order.zone?.id ?? null,
       zoneName: order.zone?.name ?? '',
-      attempt: (order.assignment.broadcastCount ?? 0) + 1,
+      tripType: leg,
+      attempt: (a().broadcastCount ?? 0) + 1,
       expiresAt: new Date(Date.now() + rules.broadcastSeconds * 1000),
       targets: targets.map((d) => d._id),
       estimatedEarning: trip.earning,
@@ -160,12 +166,15 @@ async function start(order, shop, { system = false } = {}) {
     });
   } catch (err) {
     if (err.code !== 11000) throw err;
-    return { broadcast: await Broadcast.findOne({ orderCode: order.code, status: 'active' }), created: false };
+    return {
+      broadcast: await Broadcast.findOne({ orderCode: order.code, tripType: leg, status: 'active' }),
+      created: false,
+    };
   }
 
   const claimed = await Order.findOneAndUpdate(
-    { _id: order._id, cancelled: false, stage: STAGE.BOOKED, 'assignment.state': { $in: STARTABLE } },
-    { 'assignment.state': 'BROADCASTING', $inc: { 'assignment.broadcastCount': 1 } },
+    { _id: order._id, cancelled: false, stage: LEGS[leg].stage, [path(leg, 'state')]: { $in: STARTABLE } },
+    { [path(leg, 'state')]: 'BROADCASTING', $inc: { [path(leg, 'broadcastCount')]: 1 } },
     { returnDocument: 'after' },
   );
   if (!claimed) {
@@ -174,15 +183,16 @@ async function start(order, shop, { system = false } = {}) {
     throw new HttpError(409, 'This booking has changed. Refresh and try again.');
   }
 
-  await assignment.schedule(order.code, broadcast.expiresAt, EXPIRY_TASK);
-  await closeTask(order.code, ESCALATE_TASK);
+  await assignment.schedule(order.code, broadcast.expiresAt, taskType(leg, 'expiry'));
+  await closeTask(order.code, taskType(leg, 'escalate'));
   await assignment.logEvent(order.code, 'broadcast_started', {
     broadcast,
-    from: order.assignment.state,
+    from: a().state,
     to: 'BROADCASTING',
     actorType: system ? 'system' : 'seller',
     actorId: shop?._id,
     note: `${targets.length} drivers, attempt ${broadcast.attempt}`,
+    leg,
   });
   // A failed send is retried by the notifier's own sweep.
   await require('./notifier').announceBroadcasts().catch((err) => console.warn('Broadcast push failed:', err.message));
@@ -190,10 +200,10 @@ async function start(order, shop, { system = false } = {}) {
 }
 
 /** For the scheduler: starts a broadcast for the order's own shop. */
-async function startFor(code) {
+async function startFor(code, leg = 'pickup') {
   const order = await Order.findOne({ code });
   const shop = order?.shop?.id ? await Shop.findById(order.shop.id) : null;
-  if (order && shop) await start(order, shop, { system: true });
+  if (order && shop) await start(order, shop, { system: true, leg });
 }
 
 // ---------------------------------------------------------------- driver side
@@ -219,19 +229,25 @@ async function listForDriver(driver) {
   for (const b of open) {
     const order = byCode.get(b.orderCode);
     if (!order || answered.has(b.id)) continue;
-    const window = assignment.pickupWindow(order, settings);
-    if (whyNot(driver, { open: mine, day: window.day, slotLabel: window.slotLabel, maxActive: settings.assignment.maxActiveBookings })) {
-      continue;
-    }
+    const leg = legOf(b);
+    const window = assignment.tripWindow(order, settings, leg);
+    const maxActive = settings.assignment.maxActiveBookings;
+    if (whyNot(driver, { open: mine, day: window.day, slotLabel: window.slotLabel, maxActive, leg })) continue;
+    const start = startPoint(order, leg);
+    const when = { day: window.day, slotLabel: window.slotLabel, startAt: window.startAt };
     requests.push({
       id: b.id,
       booking: order.code,
-      locality: order.area,
+      tripType: leg === 'pickup' ? 'PICKUP' : 'RETURN',
+      tripLabel: leg === 'pickup' ? 'Pickup' : 'Return delivery',
+      locality: legPlace(order, leg).area,
       zone: b.zoneName,
-      pickup: { day: window.day, slotLabel: window.slotLabel, startAt: window.startAt },
+      // `pickup` is the trip's time, under the name the app used before return trips.
+      pickup: when,
+      trip: when,
       distanceKm:
-        hasPoint(order.location) && hasPoint(driver.location)
-          ? Math.round(straightLineKm(driver.location, order.location) * ROAD_FACTOR * 10) / 10
+        hasPoint(start) && hasPoint(driver.location)
+          ? Math.round(straightLineKm(driver.location, start) * ROAD_FACTOR * 10) / 10
           : null,
       estimatedEarning: b.estimatedEarning,
       expiresAt: b.expiresAt,
@@ -259,13 +275,14 @@ async function reject(driver, id) {
   }
   const declined = await BroadcastResponse.countDocuments({ broadcast: broadcast._id, action: 'rejected' });
   if (declined >= broadcast.targets.length) {
-    await expire(broadcast.orderCode, { force: true, reason: 'Every driver declined' });
+    await expire(broadcast.orderCode, { force: true, reason: 'Every driver declined', leg: legOf(broadcast) });
   }
 }
 
 /** The first valid acceptance wins; everything after it is refused. */
 async function accept(driver, id) {
   const broadcast = await findTargeted(driver, id);
+  const leg = legOf(broadcast);
   const now = new Date();
   if (broadcast.status === 'accepted') throw gone();
   if (broadcast.status !== 'active' || broadcast.expiresAt <= now) {
@@ -276,10 +293,13 @@ async function accept(driver, id) {
   const settings = await getSettings();
   const fresh = await Driver.findById(driver._id);
   const order = await Order.findOne({ code: broadcast.orderCode });
-  if (!order || order.cancelled || order.stage > STAGE.BOOKED) throw new HttpError(409, 'This request is no longer available');
-  const window = assignment.pickupWindow(order, settings);
+  const stillOpen = (o) =>
+    o && !o.cancelled && o.stage === LEGS[leg].stage && legFor(o) === leg;
+  if (!stillOpen(order)) throw new HttpError(409, 'This request is no longer available');
+  const window = assignment.tripWindow(order, settings, leg);
   const open = (await openJobsByDriver([driver._id])).get(driver.id) ?? [];
-  const reason = whyNot(fresh, { open, day: window.day, slotLabel: window.slotLabel, maxActive: settings.assignment.maxActiveBookings });
+  const maxActive = settings.assignment.maxActiveBookings;
+  const reason = whyNot(fresh, { open, day: window.day, slotLabel: window.slotLabel, maxActive, leg });
   if (reason) throw new HttpError(409, `You cannot take this booking: ${reason.toLowerCase()}.`);
 
   const won = await Broadcast.findOneAndUpdate(
@@ -298,12 +318,12 @@ async function accept(driver, id) {
 
   try {
     const latest = await Order.findById(order._id);
-    if (latest.cancelled || latest.stage > STAGE.BOOKED || latest.assignment?.state !== 'BROADCASTING') {
+    if (!stillOpen(latest) || stateOf(latest, leg)?.state !== 'BROADCASTING') {
       throw new HttpError(409, 'This request is no longer available');
     }
     await assignDriver(latest, fresh, { assignmentType: 'broadcast', shopId: broadcast.shop });
     const job = await Job.findOneAndUpdate(
-      { orderId: broadcast.orderCode, type: 'pickup', current: true, driver: driver._id, status: 'offered' },
+      { orderId: broadcast.orderCode, type: leg, current: true, driver: driver._id, status: 'offered' },
       { status: 'assigned', acceptedAt: new Date(), broadcast: broadcast._id },
       { returnDocument: 'after' },
     );
@@ -315,8 +335,8 @@ async function accept(driver, id) {
       { $setOnInsert: { orderCode: broadcast.orderCode, action: 'accepted', at: new Date() } },
       { upsert: true },
     );
-    await closeTask(broadcast.orderCode, EXPIRY_TASK);
-    await closeTask(broadcast.orderCode, ESCALATE_TASK);
+    await closeTask(broadcast.orderCode, taskType(leg, 'expiry'));
+    await closeTask(broadcast.orderCode, taskType(leg, 'escalate'));
     await assignment.logEvent(broadcast.orderCode, 'broadcast_accepted', {
       job,
       broadcast,
@@ -325,6 +345,7 @@ async function accept(driver, id) {
       to: 'DRIVER_ASSIGNED',
       actorType: 'driver',
       actorId: driver._id,
+      leg,
     });
     return job;
   } catch (err) {
@@ -340,59 +361,75 @@ async function accept(driver, id) {
 // ---------------------------------------------------------------- ending
 
 /** Ends a broadcast nobody took. Safe to run any number of times. */
-async function expire(code, { force = false, reason = 'No driver accepted in time', now = new Date() } = {}) {
+async function expire(code, { force = false, reason = 'No driver accepted in time', now = new Date(), leg = 'pickup' } = {}) {
   const ended = await Broadcast.findOneAndUpdate(
-    { orderCode: code, status: 'active', ...(force ? {} : { expiresAt: { $lte: now } }) },
+    { orderCode: code, tripType: leg, status: 'active', ...(force ? {} : { expiresAt: { $lte: now } }) },
     { status: 'expired', closedAt: now, closeReason: reason },
     { returnDocument: 'after' },
   );
   if (!ended) return false;
-  await Order.updateOne({ code, 'assignment.state': 'BROADCASTING' }, { 'assignment.state': 'BROADCAST_FAILED' });
-  await closeTask(code, EXPIRY_TASK);
+  await Order.updateOne({ code, [path(leg, 'state')]: 'BROADCASTING' }, { [path(leg, 'state')]: 'BROADCAST_FAILED' });
+  await closeTask(code, taskType(leg, 'expiry'));
   const { assignment: rules } = await getSettings();
-  await assignment.schedule(code, new Date(now.getTime() + rules.escalationMinutes * 60_000), ESCALATE_TASK);
-  await assignment.logEvent(code, 'broadcast_expired', { broadcast: ended, from: 'BROADCASTING', to: 'BROADCAST_FAILED', note: reason });
+  await assignment.schedule(code, new Date(now.getTime() + rules.escalationMinutes * 60_000), taskType(leg, 'escalate'));
+  await assignment.logEvent(code, 'broadcast_expired', {
+    broadcast: ended,
+    from: 'BROADCASTING',
+    to: 'BROADCAST_FAILED',
+    note: reason,
+    leg,
+  });
   return true;
 }
 
 /** The seller stops a running broadcast, to use one of their own drivers instead. */
-async function cancel(order) {
+async function cancel(order, leg = 'pickup') {
   const ended = await Broadcast.findOneAndUpdate(
-    { orderCode: order.code, status: 'active' },
+    { orderCode: order.code, tripType: leg, status: 'active' },
     { status: 'cancelled', closedAt: new Date(), closeReason: 'Cancelled by the seller' },
     { returnDocument: 'after' },
   );
   if (!ended) throw new HttpError(409, 'There is no running broadcast.');
-  await Order.updateOne({ code: order.code, 'assignment.state': 'BROADCASTING' }, { 'assignment.state': 'PERSONAL_ASSIGNMENT_EXPIRED' });
-  await closeTask(order.code, EXPIRY_TASK);
-  await assignment.logEvent(order.code, 'broadcast_cancelled', { broadcast: ended, actorType: 'seller', actorId: order.shop.id });
+  await Order.updateOne(
+    { code: order.code, [path(leg, 'state')]: 'BROADCASTING' },
+    { [path(leg, 'state')]: 'PERSONAL_ASSIGNMENT_EXPIRED' },
+  );
+  await closeTask(order.code, taskType(leg, 'expiry'));
+  await assignment.logEvent(order.code, 'broadcast_cancelled', {
+    broadcast: ended,
+    actorType: 'seller',
+    actorId: order.shop.id,
+    leg,
+  });
 }
 
 /** After a failed broadcast nobody took, the booking is flagged for an admin. */
-async function escalate(code) {
+async function escalate(code, leg = 'pickup') {
   const flagged = await Order.findOneAndUpdate(
     {
       code,
       cancelled: false,
-      stage: STAGE.BOOKED,
-      'assignment.state': { $in: ['BROADCAST_FAILED', 'PERSONAL_ASSIGNMENT_EXPIRED'] },
-      'assignment.escalated': { $ne: true },
+      stage: LEGS[leg].stage,
+      [path(leg, 'state')]: { $in: ['BROADCAST_FAILED', 'PERSONAL_ASSIGNMENT_EXPIRED'] },
+      [path(leg, 'escalated')]: { $ne: true },
     },
-    { 'assignment.escalated': true },
+    { [path(leg, 'escalated')]: true },
   );
-  if (flagged) await assignment.logEvent(code, 'escalated', { note: 'No driver took the booking' });
+  if (flagged) await assignment.logEvent(code, 'escalated', { note: `No driver took the ${LEGS[leg].noun}`, leg });
 }
 
 async function runTask(task) {
-  if (task.type === EXPIRY_TASK) await expire(task.orderCode);
-  else if (task.type === ESCALATE_TASK) await escalate(task.orderCode);
+  const kind = TASKS[task.type];
+  if (!kind) return;
+  if (kind.kind === 'expiry') await expire(task.orderCode, { leg: kind.leg });
+  else if (kind.kind === 'escalate') await escalate(task.orderCode, kind.leg);
 }
 
 /** Repairs what a crash or a lost task left half done. */
 async function reconcile() {
   const now = new Date();
-  const late = await Broadcast.find({ status: 'active', expiresAt: { $lte: now } }).select('orderCode').limit(BATCH);
-  for (const { orderCode } of late) await expire(orderCode, { now });
+  const late = await Broadcast.find({ status: 'active', expiresAt: { $lte: now } }).select('orderCode tripType').limit(BATCH);
+  for (const b of late) await expire(b.orderCode, { now, leg: legOf(b) });
 
   // A driver won the claim but the trip was never created.
   const stuck = await Broadcast.find({
@@ -401,30 +438,33 @@ async function reconcile() {
     closedAt: { $lte: new Date(now.getTime() - STUCK_CLAIM_MS) },
   }).limit(BATCH);
   for (const b of stuck) {
+    const leg = legOf(b);
     const moved = await Broadcast.updateOne({ _id: b._id, status: 'accepted', job: null }, { status: 'expired', closeReason: 'The driver was not assigned' });
     if (moved.modifiedCount) {
-      await Order.updateOne({ code: b.orderCode, 'assignment.state': 'BROADCASTING' }, { 'assignment.state': 'BROADCAST_FAILED' });
-      await assignment.logEvent(b.orderCode, 'broadcast_repaired', { broadcast: b, note: 'Claim without a trip' });
+      await Order.updateOne({ code: b.orderCode, [path(leg, 'state')]: 'BROADCASTING' }, { [path(leg, 'state')]: 'BROADCAST_FAILED' });
+      await assignment.logEvent(b.orderCode, 'broadcast_repaired', { broadcast: b, note: 'Claim without a trip', leg });
     }
   }
 
-  const orphaned = await Order.find({ cancelled: false, 'assignment.state': 'BROADCASTING' }).select('code').limit(BATCH);
-  for (const { code } of orphaned) {
-    if (!(await Broadcast.exists({ orderCode: code, status: { $in: ['active', 'accepted'] } }))) {
-      await Order.updateOne({ code, 'assignment.state': 'BROADCASTING' }, { 'assignment.state': 'BROADCAST_FAILED' });
+  for (const leg of Object.keys(LEGS)) {
+    const orphaned = await Order.find({ cancelled: false, [path(leg, 'state')]: 'BROADCASTING' }).select('code').limit(BATCH);
+    for (const { code } of orphaned) {
+      if (!(await Broadcast.exists({ orderCode: code, tripType: leg, status: { $in: ['active', 'accepted'] } }))) {
+        await Order.updateOne({ code, [path(leg, 'state')]: 'BROADCASTING' }, { [path(leg, 'state')]: 'BROADCAST_FAILED' });
+      }
     }
   }
 }
 
 // ---------------------------------------------------------------- seller view
 
-/** What the seller sees about broadcasting: the preview, the live status and the history. */
-async function sellerView(order, settings) {
+/** What the seller sees about broadcasting one trip: the preview, the live status and the history. */
+async function sellerView(order, settings, leg = 'pickup') {
   const rules = settings.assignment;
-  const a = order.assignment;
+  const a = stateOf(order, leg);
   const [running, last] = await Promise.all([
-    Broadcast.findOne({ orderCode: order.code, status: 'active' }),
-    Broadcast.findOne({ orderCode: order.code }).sort({ createdAt: -1 }),
+    Broadcast.findOne({ orderCode: order.code, tripType: leg, status: 'active' }),
+    Broadcast.findOne({ orderCode: order.code, tripType: leg }).sort({ createdAt: -1 }),
   ]);
   const maxAttempts = 1 + rules.maxBroadcastRetries;
   const attemptsLeft = Math.max(maxAttempts - (a.broadcastCount ?? 0), 0);
@@ -432,11 +472,11 @@ async function sellerView(order, settings) {
 
   let preview = null;
   if (startable && attemptsLeft) {
-    const [targets, trip] = await Promise.all([eligibleDrivers(order, settings), estimateTrip(order, settings)]);
+    const [targets, trip] = await Promise.all([eligibleDrivers(order, settings, leg), estimateTrip(order, settings, leg)]);
     preview = {
       eligibleDrivers: targets.length,
       zone: order.zone?.name ?? '',
-      locality: order.area,
+      locality: legPlace(order, leg).area,
       distanceKm: trip.ready ? trip.km : null,
       estimatedEarning: trip.ready ? trip.earning : null,
       problem: trip.ready ? null : trip.message,

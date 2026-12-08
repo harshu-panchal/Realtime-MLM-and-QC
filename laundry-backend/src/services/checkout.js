@@ -17,17 +17,16 @@ const {
   buildOrderOfferSnapshot,
   expireStaleReservations,
 } = require('./offerService');
-const { activeZones, placeIn, rulesFor } = require('./zones');
+const { activeZones } = require('./zones');
 const { assertRoom } = require('./capacity');
-const { hasPoint } = require('./distance');
-const { shopServices, openShop, assertServes } = require('./shops');
+const { shopServices, openShop } = require('./shops');
+const { resolveForCheckout, resolveForQuote } = require('./checkoutLogistics');
 const razorpay = require('./razorpay');
-const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
 const MAX_LINES = 50;
 const MAX_QUANTITY = 99;
-const PICKUP_DAYS = 4; // today and the next three
+// Pickup days and slot rules: see services/checkoutLogistics.js.
 const DELIVERY_AFTER_DAYS = 2;
 const FIRST_ORDER_NUMBER = 1000;
 const PAYMENT_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'freshfold-gateway-dev-secret';
@@ -94,7 +93,15 @@ async function quote(
   customer,
   input,
   address,
-  { couponCode = '', removeOffer = false, useWallet = false, paymentMethod = 'cod', strictCoupon = false, shopId = '' } = {},
+  {
+    couponCode = '',
+    removeOffer = false,
+    useWallet = false,
+    paymentMethod = 'cod',
+    strictCoupon = false,
+    shopId = '',
+    logistics = {},
+  } = {},
 ) {
   await expireStaleReservations();
   const shop = shopId ? await openShop(shopId) : null;
@@ -105,9 +112,17 @@ async function quote(
     getSettings(),
     activeZones(),
   ]);
-  const { zone, outside } = address ? placeIn(zones, address.location) : { zone: null, outside: false };
-  if (shop && address) assertServes(shop, zones, zone);
-  const rules = rulesFor(settings, zone);
+  // Methods, zones and leg fees come from the server, never from the app.
+  const legs = resolveForQuote({
+    body: { ...logistics, addressId: address?.id },
+    // The signed-in customer: the fresh copy above holds only the wallet.
+    customer,
+    settings,
+    zones,
+    shop,
+  });
+  const { zone, outside } = legs;
+  const rules = { ...legs.rules, billing: legs.billing };
 
   let resolvedOffer = null;
   let couponError = '';
@@ -162,24 +177,13 @@ async function quote(
     zone,
     outside,
     settings,
+    legs,
   };
 }
 
 /** The customer's saved address with this id, or null. */
 const findAddress = (customer, id) =>
   customer.addresses.id(mongoose.isValidObjectId(id) ? id : null);
-
-function readSchedule(body, slots, days_ = DELIVERY_AFTER_DAYS) {
-  const today = dayKey();
-  const day = text(body?.pickupDay);
-  const days = Array.from({ length: PICKUP_DAYS }, (_, i) => addDays(today, i));
-  const slot = slots.find((s) => s.id === text(body?.slot) && s.open);
-  if (!days.includes(day) || !slot) throw new HttpError(400, 'Choose a pickup day and time');
-  if (atTime(day, slot.start) <= new Date()) {
-    throw new HttpError(409, 'That pickup time has passed. Choose another.');
-  }
-  return { pickupDay: day, pickupSlot: slot.id, deliveryDay: addDays(day, days_) };
-}
 
 /** "FF-1057". Starts after the highest number already in use. */
 async function nextOrderCode() {
@@ -236,20 +240,13 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     getSettings(),
     activeZones().session(session),
   ]);
-  const { zone, outside } = placeIn(zones, address.location);
-  const rules = rulesFor(settings, zone);
-
-  // Once zones exist, only addresses inside one can be booked.
-  if (outside) {
-    throw new HttpError(
-      409,
-      hasPoint(address.location)
-        ? 'We do not serve this area yet. Choose another address.'
-        : 'Add a map pin to this address so we can confirm we serve it.',
-    );
-  }
-
-  if (shop) assertServes(shop, zones, zone);
+  // The slowest item sets the return day.
+  const turnaround = Math.max(...items.map((item) => item.days ?? DELIVERY_AFTER_DAYS));
+  // Methods, addresses, zones, times and leg fees, all checked here. Once zones
+  // exist, an address a driver goes to must be inside one the shop serves.
+  const legs = resolveForCheckout({ body, customer: freshCustomer, settings, zones, shop, turnaround });
+  const { zone, outside } = legs;
+  const rules = { ...legs.rules, billing: legs.billing };
 
   if (subtotal < rules.minOrder) {
     throw new HttpError(400, `The minimum order is ₹${rules.minOrder}`);
@@ -258,11 +255,9 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     throw new HttpError(409, 'Cash on delivery is not available');
   }
 
-  // The slowest item sets the delivery day.
-  const turnaround = Math.max(...items.map((item) => item.days ?? DELIVERY_AFTER_DAYS));
-  const schedule = readSchedule(body, rules.slots, turnaround);
-  const pickupSlot = rules.slots.find((s) => s.id === schedule.pickupSlot);
-  await assertRoom(pickupSlot, schedule.pickupDay, session);
+  const { schedule } = legs;
+  // Driver pickups are limited per slot; customers walking in are not.
+  if (legs.needsCapacity) await assertRoom(legs.firstSlot, schedule.pickupDay, session);
   const couponCode = text(body?.couponCode);
   const removeOffer = body?.removeOffer === true;
   const useWallet = Boolean(body?.useWallet) || method === 'wallet';
@@ -325,6 +320,11 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   const draft = {
     ...money,
     ...schedule,
+    // An app that did not choose keeps the original flow: see checkoutLogistics.readMethods.
+    ...(!legs.methods.legacy && { pickupMethod: legs.methods.pickup, returnMethod: legs.methods.ret }),
+    // Each leg's fee is what was charged for it, after its offer discount.
+    pickupDetails: { ...legs.pickupDetails, fee: bill.pickupFee },
+    returnDetails: { ...legs.returnDetails, fee: bill.deliveryFee },
     customer: freshCustomer._id,
     customerName: freshCustomer.name,
     phone: freshCustomer.phone,

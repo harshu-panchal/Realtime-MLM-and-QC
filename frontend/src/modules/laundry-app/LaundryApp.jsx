@@ -18,6 +18,7 @@ import Wallet from './pages/Wallet.jsx'
 import Account from './pages/Account.jsx'
 import Offers from './pages/Offers.jsx'
 import Support from './pages/Support.jsx'
+import Notifications from './pages/Notifications.jsx'
 import './styles/laundry.css'
 
 const ROUTES = {
@@ -32,6 +33,7 @@ const ROUTES = {
   '/account': Account,
   '/offers': Offers,
   '/support': Support,
+  '/notifications': Notifications,
 }
 
 function Screens() {

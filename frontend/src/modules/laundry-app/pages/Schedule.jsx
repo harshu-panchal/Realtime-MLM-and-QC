@@ -8,13 +8,23 @@ import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
 import Icon from '../components/Icon.jsx'
 import Sheet from '../components/Sheet.jsx'
+import ScheduleLegs from './ScheduleLegs.jsx'
 
 // A saved address this close counts as where the customer is.
 const SAME_PLACE_METRES = 100
 
 const QUICK_NOTES = ['Use mild detergent', 'Ring the bell', 'Call before arriving', 'No starch', 'Separate whites']
 
+/**
+ * A partner shop's booking lets the customer choose how the clothes travel each
+ * way; a general booking is collected and delivered by a driver as before.
+ */
 export default function Schedule() {
+  const { booking } = useStore()
+  return booking.shopId ? <ScheduleLegs /> : <DriverSchedule />
+}
+
+function DriverSchedule() {
   const { navigate } = useRouter()
   const { booking, catalog, customer, actions, request, reload } = useStore()
   const defaultAddress = useDefaultAddress()

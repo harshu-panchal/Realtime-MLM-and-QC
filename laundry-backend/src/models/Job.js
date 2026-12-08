@@ -58,7 +58,7 @@ const jobSchema = new mongoose.Schema(
     },
     // The partner shop where the clothes are cleaned, if the order was booked with one.
     shop: {
-      type: new mongoose.Schema({ name: String, address: String, lat: Number, lng: Number }, { _id: false }),
+      type: new mongoose.Schema({ name: String, address: String, lat: Number, lng: Number, phone: String }, { _id: false }),
       default: undefined,
     },
     // One way between the shop and the customer.
@@ -132,8 +132,19 @@ jobSchema.methods.toClient = function toClient() {
       location: location ? { lat: location.lat, lng: location.lng } : null,
     },
     zoneName: this.zoneName ?? '',
+    // Which leg this is, and where it starts and ends.
+    tripType: this.type === 'pickup' ? 'PICKUP' : 'RETURN',
+    tripLabel: this.type === 'pickup' ? 'Pickup trip' : 'Return delivery trip',
+    from: this.type === 'pickup' ? 'customer' : 'shop',
+    to: this.type === 'pickup' ? 'shop' : 'customer',
     shop: this.shop?.name
-      ? { name: this.shop.name, address: this.shop.address, lat: this.shop.lat, lng: this.shop.lng }
+      ? {
+          name: this.shop.name,
+          address: this.shop.address,
+          lat: this.shop.lat,
+          lng: this.shop.lng,
+          phone: this.shop.phone ?? null,
+        }
       : null,
     offerExpiresAt: this.status === 'offered' ? (this.offerExpiresAt ?? null) : null,
     distanceKm: this.distanceKm,
