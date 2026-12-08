@@ -21,8 +21,10 @@ export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismis
     [
       'When',
       jobWindow({
-        day: item.pickup.day,
-        slotLabel: item.pickup.slotLabel,
+        day: item.pickup?.day,
+        slotLabel: item.pickup?.slotLabel,
+        startAt: item.pickup?.startAt,
+        dueAt: item.pickup?.dueAt,
         type: isReturn ? 'delivery' : 'pickup',
       }),
     ],

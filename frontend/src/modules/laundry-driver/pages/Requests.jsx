@@ -120,8 +120,10 @@ export default function Requests() {
             </h2>
             <p>
               {jobWindow({
-                day: item.pickup.day,
-                slotLabel: item.pickup.slotLabel,
+                day: item.pickup?.day,
+                slotLabel: item.pickup?.slotLabel,
+                startAt: item.pickup?.startAt,
+                dueAt: item.pickup?.dueAt,
                 type: item.tripType === 'RETURN' ? 'delivery' : 'pickup',
               })}
               {item.distanceKm != null && ` · ${item.distanceKm} km away`}

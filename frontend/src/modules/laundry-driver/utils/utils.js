@@ -26,10 +26,14 @@ const dayFormat = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 })
-export const dayKey = (date) => dayFormat.format(new Date(date))
+export const dayKey = (date) => {
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? '' : dayFormat.format(parsed)
+}
 
 const dayParts = (day) => {
-  const date = new Date(`${day}T00:00:00Z`)
+  const date = day ? new Date(`${day}T00:00:00Z`) : null
+  if (!date || Number.isNaN(date.getTime())) return null
   return {
     date: date.getUTCDate(),
     month: MONTHS[date.getUTCMonth()],
@@ -39,25 +43,41 @@ const dayParts = (day) => {
 
 /** "26 Nov" */
 export const shortDate = (day) => {
-  const { date, month } = dayParts(day)
-  return `${date} ${month}`
+  const parts = dayParts(day)
+  return parts ? `${parts.date} ${parts.month}` : ''
 }
 
 /** "Thu, 26 Nov" */
-export const longDate = (day) => `${dayParts(day).weekday}, ${shortDate(day)}`
+export const longDate = (day) => {
+  const parts = dayParts(day)
+  return parts ? `${parts.weekday}, ${parts.date} ${parts.month}` : ''
+}
 
 export const dayLabel = (day, today) => (day === today ? 'Today' : shortDate(day))
 
 /** "9:40 AM" */
-export const clockTime = (date) =>
-  new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(
-    new Date(date),
+export const clockTime = (date) => {
+  const parsed = date ? new Date(date) : null
+  if (!parsed || Number.isNaN(parsed.getTime())) return ''
+  return new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(
+    parsed,
   )
+}
 
 /** When an open job has to happen, e.g. "10 AM – 12 PM" or "By 6:30 PM". */
 export function jobWindow(job, today = dayKey(Date.now())) {
-  const time = job.type === 'pickup' ? job.slotLabel : `By ${clockTime(job.dueAt)}`
-  return job.day === today ? time : `${shortDate(job.day)}, ${time}`
+  const dueText = job.dueAt ? clockTime(job.dueAt) : ''
+  const startText = job.startAt ? clockTime(job.startAt) : ''
+  const time =
+    job.type === 'pickup'
+      ? job.slotLabel || (startText ? `From ${startText}` : '')
+      : dueText
+        ? `By ${dueText}`
+        : job.slotLabel || (startText ? `From ${startText}` : '')
+  if (!job.day) return time || 'Scheduled'
+  if (job.day === today) return time || 'Today'
+  const dayText = shortDate(job.day)
+  return dayText && time ? `${dayText}, ${time}` : dayText || time
 }
 
 /** A customer's address as one searchable line. */
