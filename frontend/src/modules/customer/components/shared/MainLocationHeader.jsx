@@ -372,7 +372,7 @@ const MainLocationHeader = ({
 
   return (
     <>
-      <div className="fixed top-0 left-0 right-0 z-[200]">
+      <div data-main-header className="fixed top-0 left-0 right-0 z-[200]">
         <motion.div
           initial={false}
           style={{

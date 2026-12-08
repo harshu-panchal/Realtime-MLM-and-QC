@@ -192,6 +192,30 @@ const homeStaticTexts = [
 const getCachedHomePageData = (location, mode) =>
   homePageDataCache.get(getHomePageDataCacheKey(location, mode)) || null;
 
+// E-commerce: keeps the header categories row fixed just below the top header while the
+// page scrolls. The top header changes height on scroll, so its height is measured live.
+const StickyBelowHeader = ({ children }) => {
+  const [top, setTop] = useState(100);
+  useEffect(() => {
+    const el = document.querySelector("[data-main-header]");
+    if (!el) return undefined;
+    const update = () => setTop(Math.round(el.getBoundingClientRect().height));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return (
+    <div className="sticky z-[150] bg-white" style={{ top }}>
+      {children}
+    </div>
+  );
+};
+
 const Home = () => {
   const { scrollY } = useScroll();
   const { isOpen: isProductDetailOpen } = useProductDetail();
@@ -601,7 +625,9 @@ const Home = () => {
 
       <>
         {/* E-commerce only: header categories (ALL + headers) above the banner */}
-        {mode !== COMMERCE_MODES.QUICK && renderHeaderCategoryTabs(handleHeaderCategorySelect, true)}
+        {mode !== COMMERCE_MODES.QUICK && (
+          <StickyBelowHeader>{renderHeaderCategoryTabs(handleHeaderCategorySelect, true)}</StickyBelowHeader>
+        )}
 
         {/* Hero Banners (displayed in both Quick and ShopAll modes) */}
         {(() => {

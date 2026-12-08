@@ -70,7 +70,7 @@ const EcomHeaderCategorySections = ({ header, categoryMap = {}, subcategoryMap =
                   key={idOf(sub)}
                   type="button"
                   onClick={() => onSubcategoryClick && onSubcategoryClick(cat, sub)}
-                  className="min-w-0 flex flex-col items-center gap-2 group active:scale-95 transition-transform"
+                  className="min-w-0 flex flex-col items-center gap-1 group active:scale-95 transition-transform"
                 >
                   <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
                     <img
