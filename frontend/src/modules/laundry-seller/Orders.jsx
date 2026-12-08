@@ -134,9 +134,11 @@ export default function Orders({ request, orders, error, load }) {
             </div>
             {order.status !== 'Cancelled' && (
               <div className="ls-progress" aria-hidden="true">
-                {Array.from({ length: DELIVERED + 1 }, (_, i) => (
-                  <span key={i} className={i <= order.stage ? 'is-done' : undefined} />
-                ))}
+                {order.timeline?.length
+                  ? order.timeline.map((step) => <span key={step.key} className={step.done ? 'is-done' : undefined} />)
+                  : Array.from({ length: DELIVERED + 1 }, (_, i) => (
+                      <span key={i} className={i <= order.stage ? 'is-done' : undefined} />
+                    ))}
               </div>
             )}
             <ul className="ls-lines">
@@ -148,23 +150,52 @@ export default function Orders({ request, orders, error, load }) {
               ))}
             </ul>
             {order.instructions && <p className="ls-note">“{order.instructions}”</p>}
-            <div className="ls-line ls-divided">
-              <span className="ls-muted">
-                Pickup {dayLabel(order.pickupDay)} · Delivery {dayLabel(order.deliveryDay)}
-              </span>
-              <strong>₹{order.subtotal}</strong>
-            </div>
-            {!isDone(order) && (
-              <p className="ls-muted">
-                {order.cashToCollect > 0 ? `Cash on delivery: ₹${order.cashToCollect}` : 'Already paid'}
-              </p>
-            )}
-            {order.pickupLeg && <Legs order={order} />}
-            {order.address && (
-              <p className="ls-muted">
-                {order.address} · <a className="ls-link" href={`tel:${order.phone}`}>Call {order.phone}</a>
-              </p>
-            )}
+            {(() => {
+              const selfPickup = order.pickupMethod === 'SELF_DROP_OFF'
+              const selfReturn = order.returnMethod === 'SELF_COLLECTION'
+              const anyCourier = !selfPickup || !selfReturn
+              const deliveryAddr = selfPickup && !selfReturn ? order.returnLeg?.address || order.address : order.address
+              return (
+                <>
+                  {!isDone(order) && !order.legacy && order.stage === 0 && (
+                    <p className={order.accepted ? 'ls-muted' : 'ls-note'}>
+                      {order.accepted
+                        ? selfPickup
+                          ? 'Booking accepted · Waiting for customer drop-off'
+                          : 'Booking accepted · Assign pickup driver'
+                        : 'New booking · Accept to confirm with customer'}
+                    </p>
+                  )}
+                  <div className="ls-line ls-divided">
+                    <span className="ls-muted">
+                      {selfPickup ? 'Drop-off' : 'Pickup'} {dayLabel(order.pickupDay)} ·{' '}
+                      {selfReturn ? 'Collection' : 'Delivery'} {dayLabel(order.deliveryDay)}
+                    </span>
+                    <strong>₹{order.subtotal}</strong>
+                  </div>
+                  {!isDone(order) && (
+                    <p className="ls-muted">
+                      {order.cashToCollect > 0
+                        ? `${selfReturn ? 'Collect at counter' : 'Cash on delivery'}: ₹${order.cashToCollect}`
+                        : 'Already paid'}
+                    </p>
+                  )}
+                  {order.pickupLeg && <Legs order={order} />}
+                  {((anyCourier && deliveryAddr) || order.phone) && (
+                    <p className="ls-muted">
+                      {anyCourier && deliveryAddr
+                        ? `${selfPickup && !selfReturn ? `Deliver to ${deliveryAddr}` : deliveryAddr}${order.phone ? ' · ' : ''}`
+                        : ''}
+                      {order.phone && (
+                        <a className="ls-link" href={`tel:${order.phone}`}>
+                          Call {order.phone}
+                        </a>
+                      )}
+                    </p>
+                  )}
+                </>
+              )
+            })()}
             {order.assignment && !isDone(order) && order.stage < PICKED_UP && (
               <Assignment request={request} order={order} onChange={load} />
             )}
@@ -179,11 +210,11 @@ export default function Orders({ request, orders, error, load }) {
                 {failed.message}
               </p>
             )}
-            {order.actions.map((action) => (
+            {order.actions.map((action, index) => (
               <button
                 key={action.step}
                 type="button"
-                className="ls-primary"
+                className={index === 0 ? 'ls-primary' : 'ls-soft'}
                 disabled={busy === order.code}
                 onClick={() => advance(order, action)}
               >
@@ -192,7 +223,7 @@ export default function Orders({ request, orders, error, load }) {
             ))}
             {!isDone(order) && !order.pendingChange && !order.legacy && (
               <button type="button" className="ls-ghost" onClick={() => setAsking({ type: 'propose', order })}>
-                Offer another pickup or return option
+                Offer another option
               </button>
             )}
             {order.canReject && (

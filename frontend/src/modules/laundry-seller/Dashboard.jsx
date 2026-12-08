@@ -114,6 +114,28 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
             {orders.unseen} new {orders.unseen === 1 ? 'order' : 'orders'}. Tap to view.
           </button>
         )}
+        {tab !== 'orders' &&
+          (() => {
+            const pendingRequests = orders.orders.filter((o) => o.pendingChange?.canDecide).length
+            const awaitAccept = orders.orders.filter(
+              (o) => o.status !== 'Cancelled' && !o.legacy && !o.accepted && o.stage === 0,
+            ).length
+            return (
+              <>
+                {pendingRequests > 0 && (
+                  <button type="button" className="ls-note ls-newbar" onClick={() => setTab('orders')}>
+                    {pendingRequests} customer change {pendingRequests === 1 ? 'request' : 'requests'} waiting for reply.
+                    Tap to review.
+                  </button>
+                )}
+                {awaitAccept > 0 && orders.unseen === 0 && (
+                  <button type="button" className="ls-info ls-newbar" onClick={() => setTab('orders')}>
+                    {awaitAccept} {awaitAccept === 1 ? 'booking awaits' : 'bookings await'} acceptance. Tap to confirm.
+                  </button>
+                )}
+              </>
+            )
+          })()}
         {tab === 'orders' && <Orders request={request} {...orders} />}
         {tab === 'drivers' && <Drivers request={request} />}
         {tab === 'earnings' && <Earnings request={request} />}

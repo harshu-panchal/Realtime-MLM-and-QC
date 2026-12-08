@@ -5,9 +5,8 @@ const BUBBLES = [
   [34, 62, 13], [58, 138, 7], [48, 190, 10], [206, 44, 9], [232, 96, 15],
   [214, 178, 8], [92, 28, 6], [170, 206, 12],
 ]
-// Long enough for the animation to finish and the order number to be read.
-const AUTO_HOME_MS = 4000
-const SPARKS =[[52, 36], [222, 140], [30, 132], [180, 26]]
+const AUTO_VIEW_MS = 3500
+const SPARKS = [[52, 36], [222, 140], [30, 132], [180, 26]]
 
 /** A washer drum for a new booking, or a folded pile for a delivery. */
 function Art({ type }) {
@@ -62,27 +61,40 @@ function Art({ type }) {
   )
 }
 
-const TEXT = {
-  booked: ['Booking confirmed', 'Your pickup is booked. Keep your clothes ready for our partner.'],
-  delivered: ['Delivered!', 'Your clothes are back, fresh and clean. Thank you for choosing us.'],
+function copyFor(type, order) {
+  if (type === 'booked') {
+    const selfDrop = order?.pickupMethod === 'SELF_DROP_OFF'
+    return [
+      'Booking confirmed',
+      selfDrop
+        ? 'Bring your clothes to the shop during your chosen slot and share your Receive OTP.'
+        : 'Your pickup is booked. Keep your clothes ready for our partner.',
+    ]
+  }
+  const selfCollect = order?.returnMethod === 'SELF_COLLECTION'
+  return selfCollect
+    ? ['Collected!', 'Thank you for picking up your clean clothes.']
+    : ['Delivered!', 'Your clothes are back, fresh and clean. Thank you for choosing us.']
 }
 
 /** The full-screen page shown when an order is booked or delivered. */
 export default function Celebration({ type, order, onHome, onView }) {
   const ref = useRef(null)
-  const [title, message] = TEXT[type]
+  const [title, message] = copyFor(type, order)
+  const slotPrefix = order?.pickupMethod === 'SELF_DROP_OFF' ? 'Drop-off' : 'Pickup'
 
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal()
   }, [])
 
-  // A new booking moves on to Home by itself. Held in a ref so that a refresh of
-  // the order does not restart the wait.
-  const goHome = useRef(onHome)
-  goHome.current = onHome
+  // After a brief celebration, show the live booking status page rather than bouncing Home.
+  const openStatus = useRef(onView)
+  useEffect(() => {
+    openStatus.current = onView
+  }, [onView])
   useEffect(() => {
     if (type !== 'booked') return undefined
-    const timer = setTimeout(() => goHome.current(), AUTO_HOME_MS)
+    const timer = setTimeout(() => openStatus.current(), AUTO_VIEW_MS)
     return () => clearTimeout(timer)
   }, [type])
 
@@ -102,15 +114,15 @@ export default function Celebration({ type, order, onHome, onView }) {
         <p>{message}</p>
         <span className="celebrate__chip">
           Order #{order.code}
-          {type === 'booked' && order.slotLabel && ` · Pickup ${order.slotLabel}`}
+          {type === 'booked' && order.slotLabel && ` · ${slotPrefix} ${order.slotLabel}`}
         </span>
       </div>
       <div className="celebrate__actions">
-        <button type="button" className="celebrate__primary" onClick={onHome} autoFocus>
-          Back home
+        <button type="button" className="celebrate__primary" onClick={onView} autoFocus>
+          {type === 'booked' ? 'View booking status' : 'View order'}
         </button>
-        <button type="button" className="text-button" onClick={onView}>
-          {type === 'booked' ? 'Track order' : 'View order'}
+        <button type="button" className="text-button" onClick={onHome}>
+          Back home
         </button>
       </div>
     </dialog>

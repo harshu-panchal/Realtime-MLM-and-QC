@@ -38,6 +38,17 @@ const order = (code) => `#${code}`;
  */
 const TYPES = {
   // ---------------------------------------------------------------- customer
+  'order.accepted': {
+    audience: 'customer',
+    setting: 'orderStatus',
+    label: 'The shop accepted the booking',
+    link: 'customerOrder',
+    build: ({ code, shopName }) => ({
+      title: 'Booking accepted',
+      body: `${shopName || 'The laundry shop'} confirmed your booking · ${order(code)}`,
+      link: LINKS.customerOrder(code),
+    }),
+  },
   'order.status': {
     audience: 'customer',
     setting: 'orderStatus',

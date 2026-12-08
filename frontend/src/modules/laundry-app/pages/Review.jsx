@@ -438,9 +438,16 @@ export default function Review() {
           <>
             <LoadState error={quote.error} onRetry={loadQuote} />
             {quote.error && (
-              <button type="button" className="outline-button" onClick={() => navigate('/items')}>
-                Review basket
-              </button>
+              <div className="form" style={{ gap: 8 }}>
+                {booking.shopId && (
+                  <button type="button" className="soft-button" onClick={() => navigate('/schedule')}>
+                    Change pickup / drop-off
+                  </button>
+                )}
+                <button type="button" className="outline-button" onClick={() => navigate('/items')}>
+                  Review basket
+                </button>
+              </div>
             )}
           </>
         ) : (

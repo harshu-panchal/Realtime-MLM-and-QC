@@ -660,4 +660,22 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(order.assignment.state, 'AWAITING_ESTIMATE');
     assert.equal((await customerOrder(order.code)).statusLabel, 'Booking confirmed');
   });
+
+  it('notifies the customer when the shop accepts a booking and exposes timeline/acceptance to the seller', async () => {
+    const code = await place('SELF_DROP_OFF', 'SELF_COLLECTION');
+    await pushed();
+    let sellerView = await sellerOrder(code);
+    assert.equal(sellerView.accepted, false);
+    assert.equal(sellerView.timeline.length, 6);
+
+    await step(code, 'accept');
+    const titles = await pushed();
+    assert.ok(titles.includes('customer: Booking accepted'), titles.join('|'));
+    assert.ok(!titles.includes('shop: New laundry order'), 'does not re-announce booking creation');
+
+    sellerView = await sellerOrder(code);
+    assert.equal(sellerView.accepted, true);
+    const inbox = await ok('/customer/notifications', { token: who.customer });
+    assert.ok(inbox.notifications.some((n) => n.type === 'order.accepted' && n.orderCode === code));
+  });
 });

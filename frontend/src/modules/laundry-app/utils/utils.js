@@ -75,11 +75,26 @@ export function priceCart(cart, services) {
 
 export function orderStatus(order) {
   if (order.status === 'cancelled') return { label: 'Cancelled', tone: 'red' }
-  if (order.status === 'delivered') return { label: 'Delivered', tone: 'green' }
+  if (order.status === 'delivered') {
+    const label = !order.legacy && order.returnMethod === 'SELF_COLLECTION' && order.statusLabel ? order.statusLabel : 'Delivered'
+    return { label, tone: 'green' }
+  }
   // A booking with chosen methods has its own detailed status, e.g. "Ready for collection".
   const label =
     (!order.legacy && order.statusLabel) || (order.shopStatus ?? (order.stage === 3 ? 'Processing' : STAGES[order.stage]))
   return { label, tone: order.stage === 3 ? 'amber' : 'blue' }
+}
+
+/** Leg-aware schedule summary for active booking cards across customer views. */
+export function orderTimingLabel(order) {
+  if (order.status !== 'active') return ''
+  if (order.statusKey === 'AWAITING_DROP_OFF' && order.pickupDay) {
+    return `Drop-off ${longDate(order.pickupDay)}${order.slotLabel ? `, ${order.slotLabel}` : ''}`
+  }
+  if (!order.deliveryDay) return ''
+  return order.returnMethod === 'SELF_COLLECTION'
+    ? `Collect on ${longDate(order.deliveryDay)}${order.returnLeg?.slotLabel ? `, ${order.returnLeg.slotLabel}` : ''}`
+    : `Delivery by ${longDate(order.deliveryDay)}`
 }
 
 /** Resolves the pickup day and time, skipping slots that have already started. */

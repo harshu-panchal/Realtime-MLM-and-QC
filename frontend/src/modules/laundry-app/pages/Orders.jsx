@@ -1,7 +1,7 @@
 import { useRouter } from '../routes/router.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { useBookAgain } from '../hooks/useBookAgain.js'
-import { dayOf, formatRupees, longDate, orderStatus } from '../utils/utils.js'
+import { dayOf, formatRupees, orderStatus, orderTimingLabel } from '../utils/utils.js'
 import LoadState from '../components/LoadState.jsx'
 
 export default function Orders() {
@@ -40,6 +40,7 @@ export default function Orders() {
           <ul className="order-list" key={tab}>
             {visible.map((order) => {
               const status = orderStatus(order)
+              const timing = orderTimingLabel(order)
               return (
                 <li key={order.code} className="card order-card">
                   <div>
@@ -50,8 +51,11 @@ export default function Orders() {
                     {order.service} · {order.pieces} {order.pieces === 1 ? 'item' : 'items'} ·{' '}
                     {dayOf(order.placedAt)}
                   </p>
-                  {order.status === 'active' && order.deliveryDay && (
-                    <p>Delivery by {longDate(order.deliveryDay)}</p>
+                  {timing && <p>{timing}</p>}
+                  {order.pendingChange?.canDecide && (
+                    <p className="badge badge--amber" style={{ alignSelf: 'flex-start' }}>
+                      Shop proposed a change · Tap to reply
+                    </p>
                   )}
                   <div>
                     <strong>{formatRupees(order.bill.total)}</strong>
@@ -78,7 +82,7 @@ export default function Orders() {
           <div className="empty">
             <p>No {tab} orders yet.</p>
             <button type="button" className="soft-button" onClick={() => navigate('/items')}>
-              Schedule a pickup
+              Book laundry
             </button>
           </div>
         )}

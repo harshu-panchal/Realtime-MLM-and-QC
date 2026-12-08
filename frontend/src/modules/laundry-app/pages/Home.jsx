@@ -208,7 +208,7 @@ export default function Home() {
         </section>
 
         <button type="button" className="primary-button home__cta" onClick={() => navigate('/items')}>
-          Schedule a pickup
+          Book laundry
         </button>
       </div>
 

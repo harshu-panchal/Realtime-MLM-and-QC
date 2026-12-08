@@ -4,6 +4,7 @@ import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush
 import Auth from './Auth.jsx'
 import Onboarding from './Onboarding.jsx'
 import Dashboard from './Dashboard.jsx'
+import SellerNotifications from './SellerNotifications.jsx'
 import '@fontsource-variable/inter'
 import './seller.css'
 
@@ -126,6 +127,7 @@ export default function SellerApp() {
   return (
     <div className="laundry-seller" data-lenis-prevent>
       {body}
+      {shop?.status === 'approved' && <SellerNotifications request={request} />}
     </div>
   )
 }

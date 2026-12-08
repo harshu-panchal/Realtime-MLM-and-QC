@@ -25,8 +25,16 @@ let lastSweep = 0;
 const TICK_MS = 5000;
 const BATCH = 200;
 
-// An order's state as one string, e.g. "2:false".
-const STATE = { $concat: [{ $toString: '$stage' }, ':', { $toString: '$cancelled' }] };
+// An order's state as one string, e.g. "2:false:1" (stage:cancelled:accepted).
+const STATE = {
+  $concat: [
+    { $toString: '$stage' },
+    ':',
+    { $toString: '$cancelled' },
+    ':',
+    { $cond: [{ $ifNull: ['$sellerAcceptedAt', false] }, '1', '0'] },
+  ],
+};
 
 /** Marks what already exists as announced, so a first start sends nothing old. */
 async function baseline() {
@@ -49,13 +57,23 @@ async function orders(auto) {
   const changed = await Order.find({ $expr: { $ne: ['$pushedState', STATE] } }).limit(BATCH);
   for (const order of changed) {
     const before = order.pushedState ?? null;
-    const state = `${order.stage}:${order.cancelled}`;
+    const accepted = order.sellerAcceptedAt ? '1' : '0';
+    const state = `${order.stage}:${order.cancelled}:${accepted}`;
     if (!(await claim(Order, { _id: order._id, pushedState: before }, { pushedState: state }))) continue;
 
     const tag = `${order.code}:${state}`;
-    // The detailed status: "Ready for collection" rather than "Ready for delivery" for a self collection.
-    const status = order.cancelled ? 'Cancelled' : (logistics.statusOf(order).label ?? STAGES[order.stage]);
-    if (before !== null || order.cancelled || order.stage > STAGE.BOOKED) {
+    const justAccepted =
+      !order.cancelled &&
+      order.stage === STAGE.BOOKED &&
+      Boolean(order.sellerAcceptedAt) &&
+      typeof before === 'string' &&
+      before.startsWith(`${STAGE.BOOKED}:false:0`);
+
+    if (justAccepted) {
+      await notify('order.accepted', order.customer, { code: order.code, shopName: order.shop?.name, tag }, auto);
+    } else if (before !== null || order.cancelled || order.stage > STAGE.BOOKED) {
+      // The detailed status: "Ready for collection" rather than "Ready for delivery" for a self collection.
+      const status = order.cancelled ? 'Cancelled' : (logistics.statusOf(order).label ?? STAGES[order.stage]);
       await notify('order.status', order.customer, { code: order.code, status, tag }, auto);
     }
     if (!order.shop?.id) continue;
