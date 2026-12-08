@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { customerApi } from '@modules/customer/services/customerApi'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
@@ -28,11 +29,28 @@ export default function Home() {
   const offersRes = useResource('/offers/available')
 
   const [withdrawing, setWithdrawing] = useState(false)
+  const [mainBalance, setMainBalance] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    customerApi
+      .getProfile()
+      .then((res) => {
+        if (!active) return
+        const profile = res?.data?.result ?? res?.data?.data ?? res?.data
+        setMainBalance(Number(profile?.walletBalance ?? 0))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const active = orders.data?.orders.filter((o) => o.status === 'active') ?? []
   const order = active[0]
   const basket = priceCart(booking.cart, catalog.services)
   const money = wallet.data?.wallet
+  const totalWalletBalance = money ? Number(money.balance || 0) + mainBalance : mainBalance
   const activeOffers = offersRes.data?.applicable ?? []
 
   // A shop has its own categories, so a general one is matched by service type.
@@ -183,16 +201,31 @@ export default function Home() {
         </Link>
 
         <div className="home__stats">
-          <section className="card home__stat">
+          <section
+            className="card home__stat"
+            role="button"
+            tabIndex={0}
+            onClick={() => navigate('/wallet')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                navigate('/wallet')
+              }
+            }}
+            style={{ cursor: 'pointer' }}
+          >
             <div>
               <p>Wallet balance</p>
-              <strong>{money ? formatRupees(money.balance) : '–'}</strong>
+              <strong>{money || mainBalance > 0 ? formatRupees(totalWalletBalance) : '–'}</strong>
             </div>
             <button
               type="button"
               className="text-button"
               disabled={!money}
-              onClick={() => setWithdrawing(true)}
+              onClick={(e) => {
+                e.stopPropagation()
+                setWithdrawing(true)
+              }}
             >
               Withdraw ›
             </button>

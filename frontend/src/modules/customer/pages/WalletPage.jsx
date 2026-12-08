@@ -4,9 +4,116 @@ import { ArrowUpRight, ArrowDownLeft, ChevronLeft, Wallet, ArrowRight, ShieldChe
 import { customerApi } from '../services/customerApi';
 import { useToast } from '@shared/components/ui/Toast';
 import { useSettings } from '@core/context/SettingsContext';
+import { getStoredAuthToken } from '@core/utils/authStorage';
+import { STORAGE_KEYS } from '@core/utils/storage';
+import { api as laundryApi } from '@modules/laundry-app/api/client';
 
 const TRANSFER_LABELS = { bank_transfer: 'Bank Transfer', wallet_to_wallet: 'Wallet to Wallet', quick_transfer: 'Quick Transfer' };
+const CHANNEL_FILTERS = [
+    { id: 'all', label: 'All' },
+    { id: 'quick', label: 'Quick' },
+    { id: 'ecom', label: 'Ecom' },
+    { id: 'laundry', label: 'Laundry' },
+];
+const CHANNEL_BADGE = {
+    quick: { label: 'Quick', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
+    ecom: { label: 'Ecom', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    laundry: { label: 'Laundry', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+    wallet: { label: 'Wallet', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+};
 const emptyPayout = { accountHolderName: '', accountNumber: '', ifsc: '', upiId: '' };
+
+function buildUnifiedTransactions({ orders = [], walletTxs = [], laundryWallet = null, laundryOrders = [] }) {
+    const orderItems = [];
+    const seenOrderIds = new Set();
+    const seenCheckoutIds = new Set();
+
+    for (const o of orders) {
+        const walletPaid = Number(o.paymentBreakdown?.walletAmount ?? o.pricing?.walletAmount ?? 0);
+        const methodWallet = (o.payment?.method || '').toLowerCase() === 'wallet' || o.paymentMode === 'WALLET';
+        if (!methodWallet && !(walletPaid > 0)) continue;
+
+        const channel = (o.businessType === 'ecommerce' || o.seller?.businessType === 'ecommerce') ? 'ecom' : 'quick';
+        const amount = walletPaid > 0 ? walletPaid : Number(o.pricing?.total ?? o.payableAmount ?? 0);
+        if (o.orderId) seenOrderIds.add(o.orderId);
+        if (o.checkoutGroupId) seenCheckoutIds.add(o.checkoutGroupId);
+
+        orderItems.push({
+            _id: `order-${o._id}`,
+            type: 'debit',
+            channel,
+            title: channel === 'ecom' ? 'Ecom Order Payment' : 'Quick Order Payment',
+            amount,
+            date: o.createdAt,
+            orderId: o.orderId,
+        });
+    }
+
+    const txItems = [];
+    for (const t of walletTxs) {
+        // Withdrawals and Wallet Transfers already appear in their own cards above.
+        if (t.txType === 'Withdrawal' || t.txType === 'Wallet Transfer') continue;
+        if (t.orderId && seenOrderIds.has(t.orderId) && (t.txType === 'Wallet Payment' || t.txType === 'WALLET_PAYMENT' || t.txType === 'Order Payment')) {
+            continue;
+        }
+        if (t.checkoutGroupId && seenCheckoutIds.has(t.checkoutGroupId) && (t.txType === 'Wallet Payment' || t.txType === 'WALLET_PAYMENT')) {
+            continue;
+        }
+        const channel = t.channel || 'wallet';
+        const title =
+            t.txType === 'Bonus'
+                ? 'MLM Bonus'
+                : t.title || 'Wallet Transaction';
+        txItems.push({
+            _id: `tx-${t._id}`,
+            type: t.type === 'credit' ? 'credit' : 'debit',
+            channel,
+            title,
+            amount: Number(t.amount || 0),
+            date: t.date,
+            orderId: t.orderId || '',
+        });
+    }
+
+    const laundryTxItems = [];
+    const seenLaundryCodes = new Set();
+    for (const lt of laundryWallet?.transactions ?? []) {
+        const codeMatch = String(lt.detail || '').match(/[A-Z0-9-]{4,}/);
+        if (codeMatch && (lt.type === 'spent' || /payment|order/i.test(lt.title || ''))) {
+            seenLaundryCodes.add(codeMatch[0]);
+        }
+        const amt = Number(lt.amount || 0);
+        laundryTxItems.push({
+            _id: `laundry-tx-${lt.id}`,
+            type: amt >= 0 || lt.type === 'earning' || lt.type === 'refund' ? 'credit' : 'debit',
+            channel: 'laundry',
+            title: lt.title || 'Laundry Wallet',
+            amount: Math.abs(amt),
+            date: lt.at,
+            orderId: lt.detail || '',
+        });
+    }
+
+    for (const lo of laundryOrders) {
+        const walletPaid = Number(lo.bill?.walletDeduction ?? 0);
+        const methodWallet = lo.payment === 'wallet';
+        if (!methodWallet && !(walletPaid > 0)) continue;
+        if (lo.code && seenLaundryCodes.has(lo.code)) continue;
+        laundryTxItems.push({
+            _id: `laundry-order-${lo.code}`,
+            type: 'debit',
+            channel: 'laundry',
+            title: 'Laundry Order Payment',
+            amount: walletPaid > 0 ? walletPaid : Number(lo.bill?.total ?? 0),
+            date: lo.placedAt,
+            orderId: lo.code,
+        });
+    }
+
+    return [...orderItems, ...txItems, ...laundryTxItems].sort(
+        (a, b) => new Date(b.date) - new Date(a.date),
+    );
+}
 
 const formatDate = (d) => {
     if (!d) return '';
@@ -20,12 +127,14 @@ const formatDate = (d) => {
     return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ', ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
-const WalletPage = () => {
+const WalletPage = ({ embedded = false, onBack } = {}) => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const [balance, setBalance] = useState(0);
+    const [balanceBreakdown, setBalanceBreakdown] = useState({ main: 0, laundry: 0 });
     const [mlmInfo, setMlmInfo] = useState({ totalEarning: 0, weeklyAccumulatedIncome: 0, hasTreeId: false });
     const [transactions, setTransactions] = useState([]);
+    const [channelFilter, setChannelFilter] = useState('all');
     const [loading, setLoading] = useState(true);
 
     // ---- Withdrawal (Bank Transfer / Wallet to Wallet / Quick Transfer) ----
@@ -46,8 +155,8 @@ const WalletPage = () => {
     const isSubActive = weeklySub.status === 'active' && weeklySub.expiresAt && new Date(weeklySub.expiresAt) > new Date();
 
     const paySubscriptionFromWallet = async () => {
-        if (Number(balance || 0) < subFee) {
-            showToast(`Not enough wallet balance (₹${Number(balance || 0).toFixed(2)}). Please pay online.`, 'error');
+        if (Number(balanceBreakdown.main || 0) < subFee) {
+            showToast(`Not enough wallet balance (₹${Number(balanceBreakdown.main || 0).toFixed(2)}). Please pay online.`, 'error');
             return;
         }
         setIsPayingSub(true);
@@ -199,12 +308,13 @@ const WalletPage = () => {
     const submitWithdrawal = async (e) => {
         e.preventDefault();
         const amt = Number(wdAmount);
-        if (!amt || amt <= 0 || amt > Number(balance || 0)) {
-            showToast(`Enter an amount up to your balance (₹${Number(balance || 0).toFixed(2)})`, 'error');
+        const mainBal = Number(balanceBreakdown.main || 0);
+        if (!amt || amt <= 0 || amt > mainBal) {
+            showToast(`Enter an amount up to your withdrawable balance (₹${mainBal.toFixed(2)})`, 'error');
             return;
         }
         const hasBank = payout.accountHolderName.trim().length >= 2 && /^\d{6,18}$/.test(payout.accountNumber.replace(/\s/g, '')) && /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(payout.ifsc.trim());
-        const hasUpi = /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(payout.upiId.trim());
+        const hasUpi = /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(payout.upiId.trim());
         if (!hasBank && !hasUpi) {
             showToast('Enter bank details (name, account number, IFSC) or a UPI ID', 'error');
             return;
@@ -227,33 +337,44 @@ const WalletPage = () => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [profileRes, ordersRes] = await Promise.all([
+                const customerToken = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
+                const [profileRes, ordersRes, txRes, laundryWalletRes, laundryOrdersRes] = await Promise.all([
                     customerApi.getProfile(),
-                    customerApi.getMyOrders(),
+                    customerApi.getMyOrders({ limit: 100 }),
+                    customerApi.getWalletTransactions({ limit: 100 }).catch(() => null),
+                    customerToken ? laundryApi('/wallet', { token: customerToken }).catch(() => null) : Promise.resolve(null),
+                    customerToken ? laundryApi('/orders', { token: customerToken }).catch(() => null) : Promise.resolve(null),
                 ]);
                 const profile = profileRes.data?.result ?? profileRes.data?.data ?? profileRes.data;
                 const rawOrders = ordersRes.data?.results ?? ordersRes.data?.result ?? [];
-                const orders = Array.isArray(rawOrders) ? rawOrders : [];
-                setBalance(profile?.walletBalance ?? 0);
+                const rawOrderList = Array.isArray(rawOrders) ? rawOrders : (rawOrders?.items ?? []);
+                const orders = Array.isArray(rawOrderList) ? rawOrderList : [];
+                const walletTxsRaw = txRes?.data?.result?.items ?? txRes?.data?.results ?? [];
+                const walletTxs = Array.isArray(walletTxsRaw) ? walletTxsRaw : [];
+                const laundryWallet = laundryWalletRes?.wallet ?? null;
+                const laundryOrders = Array.isArray(laundryOrdersRes?.orders) ? laundryOrdersRes.orders : [];
+
+                const mainBal = Number(profile?.walletBalance ?? 0);
+                const laundryBal = Number(laundryWallet?.balance ?? 0);
+                const combinedBal = Math.round((mainBal + laundryBal) * 100) / 100;
+
+                setBalanceBreakdown({ main: mainBal, laundry: laundryBal });
+                setBalance(combinedBal);
                 setProfileInfo(profile || null);
                 if (profile?.mlmInfo) {
                     setMlmInfo(profile.mlmInfo);
                 }
-                // Only orders purchased using wallet
-                const walletOrders = orders.filter(
-                    (o) => (o.payment?.method || '').toLowerCase() === 'wallet'
+                setTransactions(
+                    buildUnifiedTransactions({
+                        orders,
+                        walletTxs,
+                        laundryWallet,
+                        laundryOrders,
+                    }),
                 );
-                const items = walletOrders.map((o) => ({
-                    _id: o._id,
-                    type: 'debit',
-                    title: 'Order Payment',
-                    amount: o.pricing?.total ?? o.payableAmount ?? 0,
-                    date: o.createdAt,
-                    orderId: o.orderId,
-                }));
-                setTransactions(items);
             } catch (err) {
                 console.error('Wallet fetch error:', err);
+                setBalanceBreakdown({ main: 0, laundry: 0 });
                 setBalance(0);
                 setTransactions([]);
             } finally {
@@ -263,11 +384,21 @@ const WalletPage = () => {
         fetchData();
     }, [reloadKey]);
 
+    const visibleTransactions = transactions.filter(
+        (tx) => channelFilter === 'all' || tx.channel === channelFilter,
+    );
+
     return (
-        <div className="min-h-screen bg-white pb-16 font-['Outfit',_sans-serif]">
+        <div
+            className={
+                embedded
+                    ? "shared-wallet-page flex-1 min-h-0 overflow-y-auto bg-white pb-6 font-['Outfit',_sans-serif]"
+                    : "shared-wallet-page min-h-screen bg-white pb-16 font-['Outfit',_sans-serif]"
+            }
+        >
             <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md px-4 pt-4 pb-2 border-b border-slate-100 mb-2 flex items-center gap-2">
                 <button
-                    onClick={() => navigate(-1)}
+                    onClick={() => (onBack ? onBack() : navigate(-1))}
                     className="w-10 h-10 flex items-center justify-center hover:bg-slate-100 rounded-full transition-colors -ml-1"
                 >
                     <ChevronLeft size={22} className="text-slate-800" />
@@ -284,6 +415,16 @@ const WalletPage = () => {
                             {loading ? '...' : `₹${(balance || 0).toFixed(2)}`}
                         </h2>
                         <p className="text-xs font-bold text-slate-400 mt-1.5 leading-none">Available Payable Balance</p>
+                        {!loading && (
+                            <div className="flex flex-wrap gap-1.5 mt-2.5">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
+                                    Quick &amp; Ecom: ₹{balanceBreakdown.main.toFixed(2)}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[10px] font-bold text-sky-700 border border-sky-100">
+                                    Laundry: ₹{balanceBreakdown.laundry.toFixed(2)}
+                                </span>
+                            </div>
+                        )}
                         
                         <button 
                             onClick={() => showToast("Add Money feature coming soon!", "info")}
@@ -309,7 +450,7 @@ const WalletPage = () => {
                     </div>
 
                     {/* Right Column */}
-                    <div className="w-[160px] h-[130px] flex items-center justify-center shrink-0">
+                    <div className="w-[128px] sm:w-[160px] h-[110px] sm:h-[130px] flex items-center justify-center shrink-0">
                         <img 
                             src="/wallet iamge .png" 
                             alt="Wallet Illustration" 
@@ -433,10 +574,28 @@ const WalletPage = () => {
                 )}
 
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-                        <h3 className="text-base font-bold text-slate-800">Transaction History</h3>
-                        <div className="w-10 h-10 rounded-full bg-teal-50/80 border border-teal-100 flex items-center justify-center text-teal-700 shrink-0">
-                            <span className="text-lg">👛</span>
+                    <div className="px-4 py-3 border-b border-slate-100 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-bold text-slate-800">Transaction History</h3>
+                            <div className="w-10 h-10 rounded-full bg-teal-50/80 border border-teal-100 flex items-center justify-center text-teal-700 shrink-0">
+                                <span className="text-lg">👛</span>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                            {CHANNEL_FILTERS.map((f) => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => setChannelFilter(f.id)}
+                                    className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-colors shrink-0 ${
+                                        channelFilter === f.id
+                                            ? 'bg-slate-900 text-white border-slate-900'
+                                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    {f.label}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
@@ -444,34 +603,42 @@ const WalletPage = () => {
                         <div className="py-6 flex justify-center text-slate-400 text-sm font-semibold">
                             Loading...
                         </div>
-                    ) : transactions.length === 0 ? (
+                    ) : visibleTransactions.length === 0 ? (
                         <div className="py-6 flex flex-col items-center justify-center text-center px-6">
-                            <p className="text-sm font-semibold text-slate-500 mb-1">No wallet payments yet</p>
+                            <p className="text-sm font-semibold text-slate-500 mb-1">No wallet transactions yet</p>
                             <p className="text-xs text-slate-400">
-                                Orders paid using wallet will appear here.
+                                Quick Commerce, E-commerce, and Laundry wallet activity will appear here.
                             </p>
                         </div>
                     ) : (
                         <div className="divide-y divide-slate-100">
-                            {transactions.map((tx) => (
-                                <div key={tx._id} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50/80 transition-colors">
-                                    <div className="flex items-center gap-3.5">
-                                        <div className={`w-11 h-11 rounded-full border flex items-center justify-center shadow-2xs shrink-0 ${tx.type === 'credit' ? 'bg-teal-50/80 border-teal-100 text-teal-700' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
-                                            <span className="text-lg">{tx.type === 'credit' ? '💰' : '🛍️'}</span>
+                            {visibleTransactions.map((tx) => {
+                                const badge = CHANNEL_BADGE[tx.channel] ?? CHANNEL_BADGE.wallet;
+                                return (
+                                    <div key={tx._id} className="px-4 py-3.5 flex items-center justify-between hover:bg-slate-50/80 transition-colors">
+                                        <div className="flex items-center gap-3.5 min-w-0">
+                                            <div className={`w-11 h-11 rounded-full border flex items-center justify-center shadow-2xs shrink-0 ${tx.type === 'credit' ? 'bg-teal-50/80 border-teal-100 text-teal-700' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
+                                                <span className="text-lg">{tx.type === 'credit' ? '💰' : '🛍️'}</span>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <h4 className="font-bold text-slate-800 text-sm">{tx.title}</h4>
+                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${badge.cls}`}>
+                                                        {badge.label}
+                                                    </span>
+                                                </div>
+                                                <p className="text-[11px] font-medium text-slate-500">{formatDate(tx.date)}</p>
+                                                {tx.orderId && (
+                                                    <p className="text-[10px] text-slate-400 truncate">#{tx.orderId}</p>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div>
-                                            <h4 className="font-bold text-slate-800 text-sm">{tx.title}</h4>
-                                            <p className="text-[11px] font-medium text-slate-500">{formatDate(tx.date)}</p>
-                                            {tx.orderId && (
-                                                <p className="text-[10px] text-slate-400">#{tx.orderId}</p>
-                                            )}
+                                        <div className={`text-sm font-bold shrink-0 ml-2 ${tx.type === 'credit' ? 'text-teal-600' : 'text-slate-900'}`}>
+                                            {tx.type === 'credit' ? '+' : '-'}₹{(tx.amount || 0).toLocaleString('en-IN')}
                                         </div>
                                     </div>
-                                    <div className={`text-sm font-bold ${tx.type === 'credit' ? 'text-teal-600' : 'text-slate-900'}`}>
-                                        {tx.type === 'credit' ? '+' : '-'}₹{(tx.amount || 0).toLocaleString('en-IN')}
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
@@ -536,7 +703,7 @@ const WalletPage = () => {
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-lg font-black text-slate-900">Withdraw Money</h3>
-                            <p className="text-xs font-bold text-slate-500">Balance ₹{Number(balance || 0).toFixed(2)}</p>
+                            <p className="text-xs font-bold text-slate-500">Withdrawable ₹{Number(balanceBreakdown.main || 0).toFixed(2)}</p>
                         </div>
                         <input
                             type="number"

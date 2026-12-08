@@ -29,6 +29,7 @@ export default function Account() {
   }, [locationState.status, actions])
 
   const menu = [
+    { label: 'Wallet', onClick: () => navigate('/wallet') },
     { label: 'Notifications', onClick: () => navigate('/notifications') },
     { label: 'Offers & coupons', onClick: () => navigate('/offers') },
     { label: 'Order history', onClick: () => navigate('/orders?tab=past') },

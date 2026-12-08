@@ -30,7 +30,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.laundry-app * {
+.laundry-app *:not(.shared-wallet-page):not(.shared-wallet-page *) {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -40,33 +40,33 @@
   background: #e6e8ee;
 }
 
-.laundry-app button,
-.laundry-app input,
-.laundry-app textarea {
+.laundry-app button:not(.shared-wallet-page *),
+.laundry-app input:not(.shared-wallet-page *),
+.laundry-app textarea:not(.shared-wallet-page *) {
   font: inherit;
   color: inherit;
 }
 
-.laundry-app button {
+.laundry-app button:not(.shared-wallet-page *) {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.laundry-app button:disabled {
+.laundry-app button:disabled:not(.shared-wallet-page *) {
   cursor: not-allowed;
 }
 
-.laundry-app a {
+.laundry-app a:not(.shared-wallet-page *) {
   color: var(--blue);
   text-decoration: none;
 }
 
-.laundry-app ul,
-.laundry-app ol {
+.laundry-app ul:not(.shared-wallet-page *),
+.laundry-app ol:not(.shared-wallet-page *) {
   list-style: none;
 }
 
-.laundry-app :focus-visible {
+.laundry-app :focus-visible:not(.shared-wallet-page):not(.shared-wallet-page *) {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
@@ -275,7 +275,7 @@
   margin-top: 16px;
 }
 
-.laundry-app button:active:not(:disabled) {
+.laundry-app button:active:not(:disabled):not(.shared-wallet-page *) {
   transform: scale(0.97);
 }
 

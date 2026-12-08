@@ -1,6 +1,8 @@
 import Customer from "../models/customer.js";
 import Setting from "../models/setting.js";
 import Transaction from "../models/transaction.js";
+import Order from "../models/order.js";
+import LedgerEntry from "../models/ledgerEntry.js";
 import jwt from "jsonwebtoken";
 import handleResponse from "../utils/helper.js";
 import { placeInTree, processBinaryCommission } from "../services/mlmService.js";
@@ -192,37 +194,129 @@ export const updateCustomerProfile = async (req, res) => {
 /* ===============================
    GET WALLET TRANSACTIONS
 ================================ */
+const CREDIT_TX_TYPES = new Set(["Refund", "Wallet Refund", "Bonus", "Incentive", "Wallet Recharge"]);
+
+function resolveOrderChannel(order, fallbackMeta) {
+    const bt = order?.businessType || order?.seller?.businessType || fallbackMeta?.businessType;
+    if (bt === "ecommerce") return "ecom";
+    if (bt === "quick_commerce") return "quick";
+    return null;
+}
+
 export const getCustomerTransactions = async (req, res) => {
     try {
         const customerId = req.user.id;
-        const { page = 1, limit = 20 } = req.query;
-        const skip = (Math.max(1, parseInt(page, 10)) - 1) * Math.min(50, Math.max(1, parseInt(limit, 10)));
-        const perPage = Math.min(50, Math.max(1, parseInt(limit, 10)));
+        const { page = 1, limit = 50 } = req.query;
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const perPage = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+        const skip = (pageNum - 1) * perPage;
+        const fetchLimit = Math.min(200, skip + perPage);
 
-        const [transactions, total] = await Promise.all([
+        const [transactions, ledgerEntries] = await Promise.all([
             Transaction.find({ user: customerId, userModel: "User" })
                 .sort({ createdAt: -1 })
-                .skip(skip)
-                .limit(perPage)
-                .populate("order", "orderId")
+                .limit(fetchLimit)
+                .populate({
+                    path: "order",
+                    select: "orderId businessType seller checkoutGroupId",
+                    populate: { path: "seller", select: "shopName businessType" },
+                })
                 .lean(),
-            Transaction.countDocuments({ user: customerId, userModel: "User" }),
+            LedgerEntry.find({
+                actorType: "CUSTOMER",
+                actorId: customerId,
+                status: "COMPLETED",
+                type: { $in: ["WALLET_PAYMENT", "WALLET_REFUND", "REFUND"] },
+                reference: { $not: /^WLT-SEED-/ },
+            })
+                .sort({ createdAt: -1 })
+                .limit(fetchLimit)
+                .populate({
+                    path: "orderId",
+                    select: "orderId businessType seller checkoutGroupId",
+                    populate: { path: "seller", select: "shopName businessType" },
+                })
+                .lean(),
         ]);
 
-        const items = transactions.map((t) => ({
-            _id: t._id,
-            type: t.type === "Refund" ? "credit" : "debit",
-            title: t.type === "Refund" ? "Refund" : t.type,
-            amount: Math.abs(t.amount),
-            date: t.createdAt,
-            reference: t.reference,
-            orderId: t.order?.orderId,
-        }));
+        const checkoutIds = [
+            ...new Set(
+                transactions
+                    .map((t) => t.meta?.checkoutGroupId)
+                    .concat(ledgerEntries.map((l) => l.metadata?.checkoutGroupId))
+                    .filter(Boolean),
+            ),
+        ];
+
+        const checkoutChannelMap = new Map();
+        if (checkoutIds.length > 0) {
+            const groupedOrders = await Order.find({
+                customer: customerId,
+                checkoutGroupId: { $in: checkoutIds },
+            })
+                .select("checkoutGroupId businessType seller")
+                .populate("seller", "businessType")
+                .lean();
+            for (const o of groupedOrders) {
+                const ch = resolveOrderChannel(o);
+                if (!ch) continue;
+                const prev = checkoutChannelMap.get(o.checkoutGroupId);
+                checkoutChannelMap.set(o.checkoutGroupId, prev && prev !== ch ? null : ch);
+            }
+        }
+
+        const seenRefs = new Set();
+        const combined = transactions.map((t) => {
+            if (t.reference) seenRefs.add(t.reference);
+            const isCredit =
+                t.type === "Wallet Transfer"
+                    ? t.meta?.direction === "in" || Number(t.amount) > 0
+                    : CREDIT_TX_TYPES.has(t.type) || Number(t.amount) > 0;
+            const channel =
+                resolveOrderChannel(t.order, t.meta) ??
+                (t.meta?.checkoutGroupId ? checkoutChannelMap.get(t.meta.checkoutGroupId) ?? null : null);
+            return {
+                _id: String(t._id),
+                type: isCredit ? "credit" : "debit",
+                txType: t.type,
+                title: t.type === "Refund" ? "Refund" : t.type,
+                amount: Math.abs(Number(t.amount) || 0),
+                date: t.createdAt,
+                reference: t.reference,
+                orderId: t.order?.orderId,
+                checkoutGroupId: t.meta?.checkoutGroupId || t.order?.checkoutGroupId,
+                channel,
+            };
+        });
+
+        for (const l of ledgerEntries) {
+            if (l.reference && seenRefs.has(l.reference)) continue;
+            const isCredit = l.direction === "CREDIT" || l.type === "WALLET_REFUND" || l.type === "REFUND";
+            const channel =
+                resolveOrderChannel(l.orderId, l.metadata) ??
+                (l.metadata?.checkoutGroupId ? checkoutChannelMap.get(l.metadata.checkoutGroupId) ?? null : null);
+            combined.push({
+                _id: `ledger-${l._id}`,
+                type: isCredit ? "credit" : "debit",
+                txType: l.type,
+                title: l.type === "WALLET_REFUND" || l.type === "REFUND" ? "Wallet Refund" : "Wallet Payment",
+                amount: Math.abs(Number(l.amount) || 0),
+                date: l.createdAt,
+                reference: l.reference,
+                orderId: l.orderId?.orderId,
+                checkoutGroupId: l.metadata?.checkoutGroupId || l.orderId?.checkoutGroupId,
+                channel,
+            });
+        }
+
+        combined.sort((a, b) => new Date(b.date) - new Date(a.date));
+        const total = combined.length;
+        const items = combined.slice(skip, skip + perPage);
 
         return handleResponse(res, 200, "Transactions fetched", {
             items,
             total,
-            page: parseInt(page, 10),
+            page: pageNum,
             totalPages: Math.ceil(total / perPage) || 1,
         });
     } catch (error) {

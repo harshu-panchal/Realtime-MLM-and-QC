@@ -16,10 +16,12 @@ export const customerApi = {
     axiosInstance.get("/customer/subscription/status"),
   paySubscriptionFromWallet: () => {
     invalidateCache("/customer/profile");
+    invalidateCache("/customer/transactions");
     return axiosInstance.post("/customer/subscription/pay-from-wallet");
   },
   requestWithdrawal: (data) => {
     invalidateCache("/customer/profile");
+    invalidateCache("/customer/transactions");
     return axiosInstance.post("/customer/request-withdrawal", data);
   },
   getWithdrawals: () => axiosInstance.get("/customer/withdrawals"),
@@ -29,6 +31,7 @@ export const customerApi = {
   findTransferRecipient: (phone) => axiosInstance.get("/customer/wallet-transfer/recipient", { params: { phone } }),
   walletTransfer: (data) => {
     invalidateCache("/customer/profile");
+    invalidateCache("/customer/transactions");
     return axiosInstance.post("/customer/wallet-transfer", data);
   },
   getProfile: () => getWithDedupe("/customer/profile", {}, { ttl: 5000 }), // Short cache for profile
@@ -101,7 +104,7 @@ export const customerApi = {
     axiosInstance.post(`/orders/${orderId}/cod/reconcile`, data),
   placeOrder: (data) =>
     axiosInstance.post("/orders/place", data, { timeout: 120000 }),
-  getMyOrders: () => getWithDedupe("/orders/my-orders"),
+  getMyOrders: (params) => getWithDedupe("/orders/my-orders", params),
   /**
    * Order details must reflect live workflow, but we still dedupe in-flight requests to avoid
    * network spam when multiple effects/events trigger refresh simultaneously.
