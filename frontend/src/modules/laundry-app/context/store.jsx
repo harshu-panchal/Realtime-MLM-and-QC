@@ -205,7 +205,10 @@ export function StoreProvider({ children }) {
           if (cart[itemId] === 0) delete cart[itemId]
           return { ...b, cart }
         }),
-      clearBooking: () => setBookingState(EMPTY_BOOKING),
+      // After an order the basket starts again, but at the same shop, so Home
+      // keeps showing that shop's own categories.
+      clearBooking: () =>
+        setBookingState((b) => (b.shopId ? { ...EMPTY_BOOKING, shopId: b.shopId, category: null } : EMPTY_BOOKING)),
       // Each shop has its own items, so changing shop empties the basket.
       chooseShop: (shopId) =>
         setBookingState((b) =>

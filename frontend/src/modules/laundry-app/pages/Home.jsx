@@ -10,12 +10,14 @@ import Icon from '../components/Icon.jsx'
 import WithdrawSheet from '../components/WithdrawSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
-const SERVICES = [
-  { label: 'Wash', icon: 'washer', category: 'wash-iron' },
-  { label: 'Dry clean', icon: 'hanger', category: 'dry-clean' },
-  { label: 'Ironing', icon: 'iron', category: 'ironing' },
-  { label: 'Premium', icon: 'star', category: 'premium' },
-]
+// Icons for a shop's categories, by their service type. The categories
+// themselves always come from the chosen shop.
+const ICONS = {
+  'wash-iron': 'washer',
+  'dry-clean': 'hanger',
+  ironing: 'iron',
+  premium: 'star',
+}
 
 export default function Home() {
   const { navigate } = useRouter()
@@ -40,16 +42,18 @@ export default function Home() {
 
   // A shop has its own categories, so a general one is matched by service type.
   const book = (category) => {
+    // Without a shop there are no categories to book from: choose a shop first.
+    if (!shop) return navigate('/shops')
     const own = shop && catalog.shopCategories.find((c) => c.id === category || c.type === category)
     navigate('/items', { onUpdate: () => actions.setBooking({ category: shop ? (own?.id ?? null) : category }) })
   }
   const services = shop
     ? catalog.shopCategories.map((c) => ({
         label: c.label,
-        icon: SERVICES.find((s) => s.category === c.type)?.icon ?? 'washer',
+        icon: ICONS[c.type] ?? 'washer',
         category: c.id,
       }))
-    : SERVICES
+    : []
 
   return (
     <main className="screen home">
@@ -136,6 +140,12 @@ export default function Home() {
             Change shop
           </button>
         </div>
+
+        {!shop && (
+          <button type="button" className="primary-button" onClick={() => navigate('/shops')}>
+            Choose a laundry shop
+          </button>
+        )}
 
         <div className="services">
           {services.map((service) => (
