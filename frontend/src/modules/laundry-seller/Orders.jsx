@@ -322,8 +322,8 @@ function ProposeDialog({ order, send, onClose }) {
 }
 
 const OTP_MESSAGES = {
-  dropoff: 'Count the clothes with the customer, then ask for the drop-off code shown in their app.',
-  handback: 'Ask the customer for the collection code shown in their app before handing over the clothes.',
+  dropoff: 'Count the clothes with the customer, then ask for the Receive OTP shown in their app.',
+  handback: 'Ask the customer for the Drop-off OTP shown in their app before handing over the clothes.',
 }
 
 /** A hand-over: the customer's code where one is needed, and the pieces counted where asked. */

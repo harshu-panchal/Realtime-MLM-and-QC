@@ -177,7 +177,7 @@ export default function Preferences({ request }) {
           <textarea
             rows={2}
             maxLength={300}
-            placeholder="e.g. Ask at the counter, bring your collection code"
+            placeholder="e.g. Ask at the counter, bring your Drop-off OTP"
             value={form.collectionInstructions}
             onChange={(e) => change({ collectionInstructions: e.target.value })}
           />

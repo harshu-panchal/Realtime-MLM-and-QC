@@ -96,7 +96,7 @@ const TYPES = {
     link: 'customerOrder',
     build: ({ code, slotLabel }) => ({
       title: 'Time to drop off your clothes',
-      body: `Bring them to the shop${slotLabel ? ` between ${slotLabel}` : ''} and show your drop-off code · ${order(code)}`,
+      body: `Bring them to the shop${slotLabel ? ` between ${slotLabel}` : ''} and share your Receive OTP · ${order(code)}`,
       link: LINKS.customerOrder(code),
     }),
   },
@@ -118,7 +118,7 @@ const TYPES = {
     link: 'customerOrder',
     build: ({ code }) => ({
       title: 'Your clothes are waiting',
-      body: `${order(code)} is ready at the shop. Show your collection code when you pick it up.`,
+      body: `${order(code)} is ready at the shop. Share your Drop-off OTP when you pick it up.`,
       link: LINKS.customerOrder(code),
     }),
   },

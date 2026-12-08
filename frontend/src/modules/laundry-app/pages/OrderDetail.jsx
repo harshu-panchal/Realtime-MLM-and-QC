@@ -18,8 +18,8 @@ import { useToast } from '../components/Toast.jsx'
 
 const OTP_TEXT = {
   pickup: ['Pickup OTP', 'Share it when the driver collects your clothes'],
-  dropoff: ['Drop-off code', 'Show it at the shop counter when you hand over your clothes'],
-  collection: ['Collection code', 'Show it at the shop counter to collect your clothes'],
+  dropoff: ['Receive OTP', 'Share it at the shop counter so the shop can confirm it received your clothes'],
+  collection: ['Drop-off OTP', 'Share it at the shop counter when the shop hands your clothes back'],
   delivery: ['Delivery OTP', 'Share only after you receive your clothes'],
 }
 
@@ -40,7 +40,7 @@ function nextStepFor(order) {
     case 'AWAITING_DROP_OFF':
       return order.pickupLeg.missedAt
         ? 'Your drop-off time has passed. Bring your clothes in soon, or change to a pickup.'
-        : `Bring your clothes to the shop${when(order.pickupLeg)} and show your drop-off code.`
+        : `Bring your clothes to the shop${when(order.pickupLeg)} and share your Receive OTP.`
     case 'PICKUP_DRIVER_PENDING':
     case 'BOOKING_CONFIRMED':
       return `The shop is arranging a driver. Keep your clothes ready${when(order.pickupLeg)}.`
@@ -53,7 +53,7 @@ function nextStepFor(order) {
     case 'QUALITY_CHECK':
       return `The shop has your clothes.${returnText}`
     case 'READY_FOR_COLLECTION':
-      return 'Your clothes are ready. Visit the shop and show your collection code.'
+      return 'Your clothes are ready. Visit the shop and share your Drop-off OTP.'
     case 'READY_FOR_DELIVERY':
     case 'RETURN_DRIVER_PENDING':
     case 'RETURN_DRIVER_ASSIGNED':
