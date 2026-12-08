@@ -93,6 +93,9 @@ const orderSchema = new mongoose.Schema(
       accountNumber: { type: String, trim: true, default: "" },
       ifsc: { type: String, trim: true, default: "" },
       qrImage: { type: String, trim: true, default: "" },
+      // Payment proof uploaded by the customer (screenshot URL) + the exact amount they were asked to pay this seller.
+      screenshot: { type: String, trim: true, default: "" },
+      amount: { type: Number, default: 0 },
     },
     /**
      * @deprecated Phase 4 (P4-7). Use the canonical `paymentBreakdown`

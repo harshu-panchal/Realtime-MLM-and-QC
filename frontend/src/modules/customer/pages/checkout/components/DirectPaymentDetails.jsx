@@ -1,18 +1,45 @@
-import React, { useEffect, useState } from "react";
-import { Copy, QrCode, Landmark, Smartphone } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Copy, QrCode, Landmark, Smartphone, ImagePlus, X, Loader2, CheckCircle2 } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import axiosInstance from "@core/api/axios";
 import { customerApi } from "../../../services/customerApi";
 
 /**
- * Checkout: "Pay to Seller" — shows the payment details (QR / UPI / bank) of the
- * seller(s) in this cart, straight from the DB. The customer pays the seller
- * directly and enters the UTR / transaction ID (optional) for the seller to verify.
+ * Checkout: "Pay to Seller" — direct UPI payment to the seller (no payment gateway).
+ * For every shop in the cart (details straight from the DB):
+ *   1. "Pay ₹X" opens the customer's UPI app (GPay / PhonePe / BHIM ...) with the
+ *      seller's UPI ID and the exact amount already filled in (UPI intent link).
+ *      The seller's QR / UPI ID / bank details stay available as other ways to pay.
+ *   2. After paying, the customer enters the UTR / transaction ID and uploads the
+ *      payment screenshot. The seller checks these and approves / rejects.
  *
  * Props:
- *   sellerBreakdowns – [{ sellerId, breakdown: { grandTotal } }] from checkout preview
- *   utr / onUtrChange
- *   method / onMethodChange  – "qr" | "upi" | "bank" (customer selects exactly one)
+ *   sellerBreakdowns – [{ sellerId, breakdown: { grandTotal, walletAmount } }] from checkout preview
+ *   walletAmount / groupTotal – wallet money used in this checkout and the checkout total
+ *   method / onMethodChange   – "qr" | "upi" | "bank" (how the customer paid)
+ *   proofs / onProofChange(sellerId, patch) – { [sellerId]: { utr, screenshot, uploading } }
  */
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
+
+// Amount the customer has to pay this shop = its total minus its share of the wallet money.
+export const sellerPayableAmount = (seller, walletAmount = 0, groupTotal = 0) => {
+  const grand = Number(seller?.breakdown?.grandTotal || 0);
+  const ownWallet = Number(seller?.breakdown?.walletAmount || 0);
+  const wallet = ownWallet > 0 ? ownWallet : groupTotal > 0 ? (grand / groupTotal) * Number(walletAmount || 0) : 0;
+  return Math.max(0, Math.round((grand - wallet) * 100) / 100);
+};
+
+// UPI intent link: opens the UPI app with payee, amount and note pre-filled.
+const buildUpiLink = ({ upiId, payeeName, amount, note }) =>
+  `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName || "Seller")}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note || "Order payment")}`;
+
+const isPhoneDevice = () => {
+  try {
+    if (Capacitor.isNativePlatform()) return true;
+  } catch { /* not a native app */ }
+  return /Android|iPhone|iPad|iPod/i.test(typeof navigator !== "undefined" ? navigator.userAgent : "");
+};
 
 // Radio dot shown on each payment option
 const Radio = ({ checked }) => (
@@ -21,9 +48,19 @@ const Radio = ({ checked }) => (
   </span>
 );
 
-const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method, onMethodChange }) => {
+const DirectPaymentDetails = ({
+  sellerBreakdowns = [],
+  walletAmount = 0,
+  groupTotal = 0,
+  method,
+  onMethodChange,
+  proofs = {},
+  onProofChange,
+}) => {
   const [details, setDetails] = useState({});
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState({}); // { [sellerId]: message }
+  const fileInputs = useRef({});
   const sellerKey = sellerBreakdowns.map((s) => String(s.sellerId)).join(",");
 
   useEffect(() => {
@@ -47,6 +84,46 @@ const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method,
     try { navigator.clipboard?.writeText(text); } catch { /* ignore */ }
   };
 
+  const setSellerNotice = (sid, message) => setNotice((prev) => ({ ...prev, [sid]: message }));
+
+  const handlePayWithUpi = (sid, d, amount) => {
+    onMethodChange("upi");
+    if (!isPhoneDevice()) {
+      setSellerNotice(sid, "UPI apps open only on a phone. On a computer, scan the QR or pay to the UPI ID from your phone, then enter the UTR below.");
+      return;
+    }
+    setSellerNotice(sid, "After paying in your UPI app, come back here, enter the UTR and upload the payment screenshot.");
+    window.location.href = buildUpiLink({ upiId: d.upiId, payeeName: d.shopName, amount, note: "Order payment" });
+  };
+
+  const handleScreenshot = async (sid, file) => {
+    if (!file) return;
+    if (!String(file.type || "").startsWith("image/")) {
+      setSellerNotice(sid, "Please upload an image (screenshot) of the payment.");
+      return;
+    }
+    if (file.size > MAX_SCREENSHOT_BYTES) {
+      setSellerNotice(sid, "Screenshot is too large. Please upload an image smaller than 5 MB.");
+      return;
+    }
+    onProofChange(sid, { uploading: true });
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await axiosInstance.post("/media/upload", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+      });
+      const url = res.data?.result?.url || res.data?.result?.secureUrl || "";
+      if (!url) throw new Error("Upload failed");
+      onProofChange(sid, { screenshot: url, uploading: false });
+      setSellerNotice(sid, "");
+    } catch {
+      onProofChange(sid, { uploading: false });
+      setSellerNotice(sid, "Screenshot upload failed. Please check your internet and try again.");
+    }
+  };
+
   if (!sellerBreakdowns.length) return null;
   const multi = sellerBreakdowns.length > 1;
 
@@ -55,7 +132,8 @@ const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method,
       <div>
         <h3 className="font-black text-slate-800">Pay to Seller</h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Select one option below (QR, UPI or Bank), pay the seller, enter the UTR, then place your order.
+          Pay the seller directly, then enter the UTR / Transaction ID and upload the payment screenshot.
+          Your order is confirmed after the seller verifies the payment.
           {multi ? " Your cart has items from more than one shop — pay each shop its own amount." : ""}
         </p>
       </div>
@@ -63,18 +141,33 @@ const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method,
       {loading && <p className="text-xs font-semibold text-slate-400">Loading payment details...</p>}
 
       {sellerBreakdowns.map((s) => {
-        const d = details[String(s.sellerId)];
+        const sid = String(s.sellerId);
+        const d = details[sid];
         const hasAny = d && (d.qrImage || d.upiId || (d.accountNumber && d.ifsc));
+        const amount = sellerPayableAmount(s, walletAmount, groupTotal);
+        const proof = proofs[sid] || {};
         return (
-          <div key={String(s.sellerId)} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3 space-y-3">
+          <div key={sid} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-3 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-black text-slate-900 truncate">{d?.shopName || "Seller"}</p>
-              <p className="text-sm font-black text-emerald-700 shrink-0">Pay {inr(s.breakdown?.grandTotal)}</p>
+              <p className="text-sm font-black text-emerald-700 shrink-0">Pay {inr(amount)}</p>
             </div>
 
             {!loading && !hasAny && (
               <p className="text-xs font-bold text-rose-600">This shop has not added payment details yet. You cannot place this order right now.</p>
             )}
+
+            {d?.upiId && amount > 0 && (
+              <button
+                type="button"
+                onClick={() => handlePayWithUpi(sid, d, amount)}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-black text-sm py-3.5 shadow-sm transition-all"
+              >
+                <Smartphone size={16} /> Pay {inr(amount)} with UPI App
+              </button>
+            )}
+
+            {notice[sid] && <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 rounded-lg px-3 py-2">{notice[sid]}</p>}
 
             {d?.qrImage && (
               <div
@@ -90,7 +183,7 @@ const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method,
                 </div>
                 <div className="flex flex-col items-center gap-1">
                   <img src={d.qrImage} alt="Seller payment QR" className="w-44 h-44 object-contain rounded-xl bg-white border border-slate-200" />
-                  <p className="text-[10px] font-bold text-slate-500">Scan with any UPI app</p>
+                  <p className="text-[10px] font-bold text-slate-500">Scan with any UPI app and pay {inr(amount)}</p>
                 </div>
               </div>
             )}
@@ -135,20 +228,57 @@ const DirectPaymentDetails = ({ sellerBreakdowns = [], utr, onUtrChange, method,
                 </div>
               </div>
             )}
+
+            {/* Payment proof for this shop: UTR + screenshot */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">UTR / Transaction ID <span className="text-rose-500">*</span></label>
+              <input
+                value={proof.utr || ""}
+                onChange={(e) => onProofChange(sid, { utr: e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 30) })}
+                placeholder="e.g. 412345678901"
+                inputMode="text"
+                autoCapitalize="characters"
+                className="w-full px-4 py-3 rounded-xl ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500/30 bg-white text-sm font-semibold outline-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">Payment Screenshot <span className="text-rose-500">*</span></label>
+              <input
+                ref={(el) => { fileInputs.current[sid] = el; }}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  handleScreenshot(sid, file);
+                }}
+              />
+              {proof.screenshot ? (
+                <div className="flex items-center gap-3 rounded-xl bg-white ring-1 ring-emerald-200 p-2">
+                  <img src={proof.screenshot} alt="Payment screenshot" className="h-16 w-16 rounded-lg object-cover border border-slate-200 shrink-0" />
+                  <p className="flex-1 min-w-0 text-xs font-bold text-emerald-700 flex items-center gap-1"><CheckCircle2 size={14} className="shrink-0" /> Screenshot uploaded</p>
+                  <button type="button" onClick={() => onProofChange(sid, { screenshot: "" })} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 shrink-0" title="Remove screenshot"><X size={14} /></button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!!proof.uploading}
+                  onClick={() => fileInputs.current[sid]?.click()}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white py-3 text-xs font-bold text-slate-600 hover:border-emerald-400 disabled:opacity-60 transition-all"
+                >
+                  {proof.uploading ? (<><Loader2 size={14} className="animate-spin" /> Uploading...</>) : (<><ImagePlus size={14} /> Upload payment screenshot</>)}
+                </button>
+              )}
+            </div>
           </div>
         );
       })}
 
-      <div className="space-y-1">
-        <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">UTR / Transaction ID <span className="text-rose-500">*</span></label>
-        <input
-          value={utr}
-          onChange={(e) => onUtrChange(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 30))}
-          placeholder="e.g. 412345678901"
-          className="w-full px-4 py-3 rounded-xl ring-1 ring-slate-200 focus:ring-2 focus:ring-emerald-500/30 text-sm font-semibold outline-none"
-        />
-        <p className="text-[10px] text-slate-400">Required. Select how you paid above, pay the seller, then enter the UTR / transaction ID from your payment app.</p>
-      </div>
+      <p className="text-[10px] text-slate-400">
+        Required: after paying, enter the UTR / Transaction ID from your payment app and upload the payment screenshot. The seller checks the payment and then confirms your order.
+      </p>
     </div>
   );
 };

@@ -472,7 +472,7 @@ const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => 
                             initial={{ scale: 0.9, opacity: 0, y: 20 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                            className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-100"
+                            className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl border border-slate-100 max-h-[92dvh] overflow-y-auto"
                         >
                             <div className="flex flex-col items-center text-center">
                                 <div className="h-20 w-20 bg-primary/10 rounded-full flex items-center justify-center mb-6 animate-bounce">
@@ -483,6 +483,26 @@ const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => 
                                 <p className="text-slate-600 font-medium mb-6">
                                     You have a new order <span className="text-primary font-bold">#{newOrderAlert.orderId}</span> for <span className="text-slate-900 font-bold">₹{newOrderAlert.pricing?.total || newOrderAlert.total}</span>
                                 </p>
+
+                                {/* Pay to Seller: payment proof to verify before approving */}
+                                {newOrderAlert.paymentMode === 'DIRECT' && (
+                                    <div className="w-full mb-6 rounded-2xl bg-slate-50 border border-slate-100 p-3 text-left space-y-2">
+                                        <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">Verify payment</p>
+                                        {Number(newOrderAlert.directPayment?.amount || 0) > 0 && (
+                                            <p className="text-xs font-semibold text-slate-700">Amount to receive: <b>₹{Number(newOrderAlert.directPayment.amount).toFixed(2)}</b></p>
+                                        )}
+                                        <p className="text-xs font-semibold text-slate-700 break-all">UTR / Transaction ID: <b>{newOrderAlert.directPayment?.utr || 'Not given'}</b></p>
+                                        {newOrderAlert.directPayment?.screenshot ? (
+                                            <a href={newOrderAlert.directPayment.screenshot} target="_blank" rel="noreferrer" className="block">
+                                                <img src={newOrderAlert.directPayment.screenshot} alt="Payment screenshot" className="w-full max-h-40 object-contain rounded-xl bg-white border border-slate-200" />
+                                                <span className="mt-1 block text-[10px] font-bold text-primary underline">Tap to open the payment screenshot</span>
+                                            </a>
+                                        ) : (
+                                            <p className="text-xs font-semibold text-amber-600">No payment screenshot uploaded.</p>
+                                        )}
+                                        <p className="text-[10px] font-semibold text-slate-500">Check this payment in your own bank / UPI app. Approve only if the money is received.</p>
+                                    </div>
+                                )}
 
                                 {/* Timer Bar — width from real server deadline */}
                                 <div className="w-full bg-slate-100 h-2 rounded-full mb-8 overflow-hidden">
@@ -510,14 +530,14 @@ const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => 
                                         className="flex items-center justify-center gap-2 py-4 rounded-2xl bg-slate-100 text-slate-600 font-bold hover:bg-slate-200 transition-colors"
                                     >
                                         <X className="h-5 w-5" />
-                                        Decline
+                                        {newOrderAlert.paymentMode === 'DIRECT' ? 'Reject' : 'Decline'}
                                     </button>
                                     <button
                                         onClick={() => handleAcceptOrder(newOrderAlert.orderId)}
                                         className="flex items-center justify-center gap-2 py-4 rounded-2xl bg-primary text-primary-foreground font-bold hover:bg-primary/90 shadow-xl shadow-primary/20 transition-all active:scale-95"
                                     >
                                         <Check className="h-5 w-5" />
-                                        Accept
+                                        {newOrderAlert.paymentMode === 'DIRECT' ? 'Approve' : 'Accept'}
                                     </button>
                                 </div>
                             </div>

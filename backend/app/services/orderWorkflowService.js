@@ -415,7 +415,10 @@ export async function sellerRejectAtomic(sellerId, orderId) {
     customerId: order.customer,
     userId: order.customer,
     sellerId: order.seller,
-    customerMessage: "Your order was cancelled by the seller.",
+    customerMessage:
+      order.paymentMode === "DIRECT"
+        ? "The seller could not verify your payment, so your order was cancelled. If money was deducted, please contact the seller."
+        : "Your order was cancelled by the seller.",
     sellerMessage: `Order #${order.orderId} was cancelled.`,
   });
   return order;

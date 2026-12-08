@@ -266,6 +266,10 @@ const OrderDetailPage = () => {
     }
   }, [orderId]);
 
+  // Latest order status for the fallback refresh below (no re-subscribe on every change).
+  const latestOrderStatusRef = useRef("");
+  latestOrderStatusRef.current = String(order?.status || "").toLowerCase();
+
   useEffect(() => {
     if (!orderId) return undefined;
     const getToken = createSocketTokenReader(STORAGE_KEYS.AUTH_CUSTOMER);
@@ -333,7 +337,17 @@ const OrderDetailPage = () => {
       }
     });
 
+    // Fallback: if a live update is missed (weak network / app in background), re-check the
+    // order every 15s while this screen is open and the order is still in progress.
+    const pollId = setInterval(() => {
+      const st = latestOrderStatusRef.current;
+      if (st === "delivered" || st === "cancelled") return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      refresh();
+    }, 15000);
+
     return () => {
+      clearInterval(pollId);
       offStatus();
       offOtp();
       offReturnOtp();
@@ -1258,7 +1272,7 @@ const OrderDetailPage = () => {
                   {order.payment.method === "cash"
                     ? "Cash on Delivery"
                     : order.payment.method === "direct"
-                      ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}${order.directPayment?.verification === "completed" ? " • Payment Completed ✓" : order.directPayment?.verification === "incomplete" ? " • Payment Incomplete (contact seller)" : ""}`
+                      ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}${order.directPayment?.verification === "completed" ? " • Payment Verified ✓" : order.directPayment?.verification === "incomplete" ? " • Payment Not Verified (contact seller)" : order.directPayment?.utr && String(order.status || "").toLowerCase() === "pending" ? " • Waiting for seller to verify payment" : ""}`
                       : order.payment.method}
                 </p>
               </div>
