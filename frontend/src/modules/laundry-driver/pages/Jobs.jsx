@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
+import { useDriverLocation } from '../context/location.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { formatRupees, jobWindow, longDate, plural } from '../utils/utils.js'
+import { buildOrderMapData, destinationOf, formatRupees, jobWindow, longDate, plural, toCoord } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
+import LiveMap from '../components/LiveMap.jsx'
 import LiveStatus from '../components/LiveStatus.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import OfferSheet from '../components/OfferSheet.jsx'
+import OrderLocationMap from '../components/OrderLocationMap.jsx'
 import VanArt from '../components/VanArt.jsx'
 import { useToast } from '../components/Toast.jsx'
 
@@ -187,11 +190,14 @@ function Dashboard() {
               <p>No pending {tab} right now.</p>
             </div>
           ) : (
-            <ul key={tab} className="job-list stagger">
-              {jobs.map((job) => (
-                <JobCard key={job.id} job={job} today={today} />
-              ))}
-            </ul>
+            <>
+              <JobsOverviewMap jobs={jobs} tab={tab} />
+              <ul key={tab} className="job-list stagger">
+                {jobs.map((job) => (
+                  <JobCard key={job.id} job={job} today={today} />
+                ))}
+              </ul>
+            </>
           )}
         </div>
       </div>
@@ -211,9 +217,102 @@ function Dashboard() {
   )
 }
 
+function JobsOverviewMap({ jobs, tab }) {
+  const { position } = useDriverLocation() ?? {}
+  const [open, setOpen] = useState(true)
+
+  const markers = []
+  const routes = []
+  const seenShops = new Set()
+
+  jobs.forEach((job, idx) => {
+    const data = buildOrderMapData(job, { driverPosition: position })
+    if (data.custPoint) {
+      markers.push({
+        id: `c-${job.id}`,
+        position: data.custPoint,
+        kind: 'customer',
+        label: jobs.length > 1 ? String(idx + 1) : 'C',
+        title: `#${job.orderId} · ${job.customer.name} · ${destinationOf(job.customer)}`,
+      })
+    }
+    if (data.shopPoint) {
+      const shopKey = `${data.shopPoint.lat.toFixed(5)},${data.shopPoint.lng.toFixed(5)}`
+      if (!seenShops.has(shopKey)) {
+        seenShops.add(shopKey)
+        markers.push({
+          id: `s-${shopKey}`,
+          position: data.shopPoint,
+          kind: 'shop',
+          label: 'S',
+          title: job.shop?.name || 'Shop',
+        })
+      }
+    }
+    if (data.custPoint && data.shopPoint) {
+      routes.push({
+        id: `leg-${job.id}`,
+        points: job.type === 'pickup' ? [data.custPoint, data.shopPoint] : [data.shopPoint, data.custPoint],
+        color: '#0a55f0',
+        weight: 3,
+        dashed: true,
+      })
+    }
+  })
+
+  const driverPoint = toCoord(position)
+  if (driverPoint) {
+    markers.push({
+      id: 'driver-me',
+      position: driverPoint,
+      kind: 'driver',
+      label: 'You',
+      title: 'Your current location',
+    })
+  }
+
+  const hasOrderPins = markers.some((m) => m.kind !== 'driver')
+  if (!hasOrderPins) return null
+
+  return (
+    <section className="card jobs-map">
+      <div className="jobs-map__head">
+        <strong>
+          {tab === 'pickups' ? 'Pickup map' : 'Delivery map'} ({jobs.length})
+        </strong>
+        <button type="button" className="jobs-map__toggle" onClick={() => setOpen((v) => !v)}>
+          {open ? 'Hide map' : 'Show map'}
+        </button>
+      </div>
+      {open && (
+        <>
+          <LiveMap className="live-map--compact" markers={markers} routes={routes} />
+          <div className="location-card__legend">
+            <span>
+              <i className="location-dot location-dot--customer" /> Customer
+            </span>
+            {seenShops.size > 0 && (
+              <span>
+                <i className="location-dot location-dot--shop" /> Shop
+              </span>
+            )}
+            {driverPoint && (
+              <span>
+                <i className="location-dot location-dot--driver" /> You
+              </span>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 function JobCard({ job, today }) {
-  const { customer, distanceKm, payment } = job
+  const { customer, shop, distanceKm, payment } = job
+  const [showMap, setShowMap] = useState(false)
   const late = new Date(job.dueAt) < new Date()
+  const fullAddress = destinationOf(customer) || customer.area
 
   const summary =
     job.type === 'pickup'
@@ -238,7 +337,8 @@ function JobCard({ job, today }) {
           </span>
           <strong>{customer.name}</strong>
           <span className="job__area">
-            {customer.area}
+            {fullAddress}
+            {shop?.name ? ` · ${job.type === 'pickup' ? 'To' : 'From'} ${shop.name}` : ''}
             {distanceKm != null && ` · ${distanceKm} km`}
           </span>
           <span className="job__summary">{summary}</span>
@@ -246,6 +346,15 @@ function JobCard({ job, today }) {
         <Icon name="chevron" size={18} strokeWidth={2.4} />
       </Link>
       <div className="job__quick">
+        <button
+          type="button"
+          className={showMap ? 'is-active' : ''}
+          aria-expanded={showMap}
+          onClick={() => setShowMap((v) => !v)}
+        >
+          <Icon name="pin" size={16} />
+          {showMap ? 'Hide map' : 'Map'}
+        </button>
         <Link to={`/jobs/${job.id}/navigate`}>
           <Icon name="navigate" size={16} />
           Navigate
@@ -255,6 +364,11 @@ function JobCard({ job, today }) {
           Call
         </a>
       </div>
+      {showMap && (
+        <div className="job__map-drawer">
+          <OrderLocationMap job={job} compact showNavigateLink={false} />
+        </div>
+      )}
     </li>
   )
 }

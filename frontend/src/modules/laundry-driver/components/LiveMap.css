@@ -1,11 +1,17 @@
 /* Shared by the user, driver and admin apps, so it uses no app variables. */
 :where(.driver-app) .live-map {
   position: relative;
+  z-index: 0;
+  isolation: isolate;
   flex-shrink: 0;
   height: 220px;
   overflow: hidden;
   background: #eef1f6;
   border-radius: 16px;
+}
+
+:where(.driver-app) .live-map--compact {
+  height: 168px;
 }
 
 :where(.driver-app) .live-map--tall {
@@ -15,6 +21,16 @@
 :where(.driver-app) .live-map__canvas {
   width: 100%;
   height: 100%;
+}
+
+:where(.driver-app) .leaflet-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+:where(.driver-app) .live-map__leaflet-pin {
+  background: transparent;
+  border: 0;
 }
 
 :where(.driver-app) .live-map__loading {

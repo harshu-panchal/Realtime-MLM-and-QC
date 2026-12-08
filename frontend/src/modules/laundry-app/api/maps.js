@@ -4,6 +4,26 @@ const CALLBACK = '__onGoogleMapsLoad'
 export const hasMapsKey = Boolean(API_KEY)
 
 let loading
+let authFailed = false
+const authListeners = new Set()
+
+if (typeof window !== 'undefined') {
+  const prevAuthFailure = window.gm_authFailure
+  window.gm_authFailure = () => {
+    authFailed = true
+    authListeners.forEach((listener) => listener())
+    if (typeof prevAuthFailure === 'function') prevAuthFailure()
+  }
+}
+
+export const isMapsAuthFailed = () => authFailed
+
+/** Subscribes a map component to Google Maps key/billing rejection events. */
+export function onMapsAuthFailure(listener) {
+  if (authFailed) listener()
+  authListeners.add(listener)
+  return () => authListeners.delete(listener)
+}
 
 function loadScript() {
   // The shop may already have loaded Google Maps; loading it twice breaks it.

@@ -114,18 +114,20 @@ export default function History() {
           <ul className="card history-list">
             {jobs.map((job) => (
               <li key={job.id}>
-                <span className="avatar">
-                  <Icon name={job.type === 'pickup' ? 'box' : 'truck'} size={19} />
-                </span>
-                <div>
-                  <h3>
-                    #{job.orderId} · {job.type === 'pickup' ? 'Pickup' : 'Delivery'}
-                  </h3>
-                  <p>{historyDetail(job, today)}</p>
-                </div>
-                <span className={job.status === 'done' ? 'badge badge--green' : 'badge badge--red'}>
-                  {job.status === 'done' ? `+ ${formatRupees(job.pay.net)}` : 'Missed'}
-                </span>
+                <Link to={`/jobs/${job.id}`} className="history-list__link">
+                  <span className="avatar">
+                    <Icon name={job.type === 'pickup' ? 'box' : 'truck'} size={19} />
+                  </span>
+                  <div>
+                    <h3>
+                      #{job.orderId} · {job.type === 'pickup' ? 'Pickup' : 'Delivery'}
+                    </h3>
+                    <p>{historyDetail(job, today)}</p>
+                  </div>
+                  <span className={job.status === 'done' ? 'badge badge--green' : 'badge badge--red'}>
+                    {job.status === 'done' ? `+ ${formatRupees(job.pay.net)}` : 'Missed'}
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

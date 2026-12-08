@@ -1,7 +1,8 @@
 import { useResource } from '../hooks/useResource.js'
-import { formatRupees, jobTitle, jobWindow, plural } from '../utils/utils.js'
+import { destinationOf, formatRupees, jobTitle, jobWindow, plural } from '../utils/utils.js'
 import Countdown from './Countdown.jsx'
 import Icon from './Icon.jsx'
+import OrderLocationMap from './OrderLocationMap.jsx'
 import PayBreakdown from './PayBreakdown.jsx'
 
 const PAID_BY = { online: 'Paid online', wallet: 'Paid by wallet' }
@@ -17,7 +18,7 @@ export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) 
     ['Distance', offer.distanceKm != null && `${offer.distanceKm} km`],
     ['Zone', offer.zoneName],
     ['Customer', customer.name],
-    ['Address', customer.address.includes(customer.area) ? customer.address : `${customer.address}, ${customer.area}`],
+    ['Address', destinationOf(customer)],
     ['Note', customer.note],
     ['Shop', shop && `${shop.name}, ${shop.address}`],
     ['Service', offer.service],
@@ -39,6 +40,7 @@ export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) 
       </div>
 
       <div className="offer__body">
+        <OrderLocationMap job={offer} compact showNavigateLink={false} />
         <dl className="offer__details">
           {rows.map(([label, value]) => (
             <div key={label}>

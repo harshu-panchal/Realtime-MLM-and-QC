@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
-import { useDriverLocation } from '../context/location.jsx'
-import LiveMap from '../components/LiveMap.jsx'
 import { useResource } from '../hooks/useResource.js'
 import {
   clockTime,
@@ -17,7 +15,7 @@ import { toFormData } from '../api/api.js'
 import Header from '../components/Header.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
-import MapPreview from '../components/MapPreview.jsx'
+import OrderLocationMap from '../components/OrderLocationMap.jsx'
 import PayBreakdown from '../components/PayBreakdown.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import Sheet from '../components/Sheet.jsx'
@@ -60,13 +58,15 @@ export default function JobDetail({ jobId }) {
       {job.status === 'assigned' ? (
         <JobForm job={job} customerLive={data.customerLive} items={data.items} />
       ) : (
-        <div className="screen__scroll">
+        <div className="screen__scroll job-detail">
+          <TripMap job={job} customerLive={data.customerLive} />
           <div className="card">
             <h2 className="card__title">
               {job.status === 'offered' ? 'Waiting for your answer' : `Job ${job.status}`}
             </h2>
             <p className="card__text">{closedNote(job, today)}</p>
           </div>
+          <BookedItems items={data.items} />
           {['offered', 'done'].includes(job.status) && (
             <section className="card earning">
               <h2>{job.status === 'done' ? 'You earned' : 'You will earn'}</h2>
@@ -87,39 +87,9 @@ function closedNote(job, today) {
   return job.closedAt ? historyDetail(job, today) : 'Accept or decline it from the Jobs screen.'
 }
 
-/** The driver and the customer on one map; the address alone if it has no pin. */
+/** Shows the pickup or delivery location pins (Customer, Shop, and Driver) with fallback maps. */
 function TripMap({ job, customerLive }) {
-  const { position } = useDriverLocation()
-  const target = customerLive ?? job.customer.location
-  if (!target) return <MapPreview customer={job.customer} />
-
-  const markers = [
-    {
-      id: customerLive ? 'live' : 'pin',
-      position: { lat: target.lat, lng: target.lng },
-      kind: 'customer',
-      label: 'C',
-      title: job.customer.name,
-    },
-    position && {
-      id: 'me',
-      position: { lat: position.lat, lng: position.lng },
-      kind: 'driver',
-      label: 'You',
-      title: 'You',
-    },
-  ].filter(Boolean)
-
-  return (
-    <>
-      <LiveMap markers={markers} />
-      {customerLive && (
-        <p className="live-customer" role="status">
-          {job.customer.name} is sharing their live location.
-        </p>
-      )}
-    </>
-  )
+  return <OrderLocationMap job={job} customerLive={customerLive} showNavigateLink={false} />
 }
 
 function ContactCard({ job, customerLive }) {

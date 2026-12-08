@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { hasMapsKey, importLibrary } from '@modules/laundry-app/api/maps.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  hasMapsKey,
+  importLibrary,
+  isMapsAuthFailed,
+  onMapsAuthFailure,
+} from '@modules/laundry-app/api/maps.js'
+import LeafletMap from '@modules/laundry-app/components/LeafletMap.jsx'
+import { useDriverLocation } from '../context/location.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { destinationOf, mapsUrl } from '../utils/utils.js'
+import { Link } from '../routes/router.jsx'
+import { destinationOf, mapsUrl, toCoord } from '../utils/utils.js'
 import Header from '../components/Header.jsx'
 import LoadState from '../components/LoadState.jsx'
 import './Navigate.css'
@@ -65,33 +73,43 @@ function Directions({ job, customerLive, toShop }) {
   const point = live ?? place.location
   const pinned = Number.isFinite(point?.lat) && Number.isFinite(point?.lng)
   // Without a pin, Google looks up the written address.
-  const destination = pinned
-    ? { lat: point.lat, lng: point.lng }
-    : shop
-      ? place.address
-      : destinationOf(place)
+  const destination = useMemo(
+    () =>
+      pinned
+        ? { lat: point.lat, lng: point.lng }
+        : shop
+          ? place.address
+          : destinationOf(place),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pinned, point?.lat, point?.lng, shop, place.address, place.area],
+  )
 
-  const { position, error: locationError } = useMyPosition()
+  const { position: driverLive } = useDriverLocation() ?? {}
+  const geo = useMyPosition()
+  const position = geo.position ?? toCoord(driverLive)
+  const locationError = position ? '' : geo.error
   const canvas = useRef(null)
   const map = useRef(null)
   const drawn = useRef({})
   const asked = useRef(null)
   const [ready, setReady] = useState(false)
-  const [failed, setFailed] = useState(!hasMapsKey)
+  const [failed, setFailed] = useState(!hasMapsKey || isMapsAuthFailed())
   const [route, setRoute] = useState(null)
   const [step, setStep] = useState(0)
   const [following, setFollowing] = useState(true)
 
   useEffect(() => {
-    if (!hasMapsKey) return undefined
+    if (!hasMapsKey || isMapsAuthFailed()) return undefined
     let cancelled = false
-    window.gm_authFailure = () => setFailed(true)
+    const unsubscribe = onMapsAuthFailure(() => {
+      if (!cancelled) setFailed(true)
+    })
     importLibrary('maps')
       .then(({ Map: GoogleMap }) => {
-        if (cancelled) return
+        if (cancelled || isMapsAuthFailed() || !canvas.current) return
         map.current = new GoogleMap(canvas.current, {
-          center: { lat: 22.7533, lng: 75.8937 },
-          zoom: 17,
+          center: pinned ? { lat: point.lat, lng: point.lng } : { lat: 22.7533, lng: 75.8937 },
+          zoom: 16,
           disableDefaultUI: true,
           clickableIcons: false,
           gestureHandling: 'greedy',
@@ -103,7 +121,9 @@ function Directions({ job, customerLive, toShop }) {
       .catch(() => !cancelled && setFailed(true))
     return () => {
       cancelled = true
+      unsubscribe()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Ask for a route at the start, then as the driver or the destination moves.
@@ -187,6 +207,51 @@ function Directions({ job, customerLive, toShop }) {
   const turnAt = steps[step]?.endLocation
   const minutes = route ? Math.max(1, Math.round(route.durationMillis / 60_000)) : 0
 
+  const targetPoint = pinned ? { lat: point.lat, lng: point.lng } : null
+  const originCounterpoint = toShop
+    ? toCoord(customerLive ?? job.customer?.location)
+    : toCoord(job.shop)
+  const showFallback = failed || route === false
+
+  const fallbackMarkers = [
+    targetPoint && {
+      id: 'dest',
+      position: targetPoint,
+      kind: shop ? 'shop' : 'customer',
+      label: shop ? 'S' : 'C',
+      title: shop ? job.shop.name : job.customer.name,
+    },
+    originCounterpoint && {
+      id: 'origin',
+      position: originCounterpoint,
+      kind: shop ? 'customer' : 'shop',
+      label: shop ? 'C' : 'S',
+      title: shop ? job.customer.name : job.shop.name,
+    },
+    position && {
+      id: 'me',
+      position,
+      kind: 'driver',
+      label: 'You',
+      title: 'You',
+    },
+  ].filter(Boolean)
+
+  const fallbackRoutes = [
+    position && targetPoint && { id: 'approach', points: [position, targetPoint], color: '#1750d6', weight: 4 },
+    originCounterpoint &&
+      targetPoint && {
+        id: 'trip',
+        points: [originCounterpoint, targetPoint],
+        color: '#0a55f0',
+        weight: 3,
+        dashed: true,
+      },
+  ].filter(Boolean)
+
+  const approxMetres = position && targetPoint ? metresBetween(position, targetPoint) : null
+  const approxMinutes = approxMetres != null ? Math.max(1, Math.round(approxMetres / 450)) : null
+
   return (
     <div className="navigate">
       {turn?.instructions && (
@@ -197,7 +262,16 @@ function Directions({ job, customerLive, toShop }) {
       )}
 
       <div className="navigate__map">
-        {!failed && <div ref={canvas} className="navigate__canvas" />}
+        {showFallback ? (
+          <LeafletMap
+            markers={fallbackMarkers}
+            routes={fallbackRoutes}
+            follow={following ? (position ?? targetPoint ?? originCounterpoint) : null}
+            onDragStart={() => setFollowing(false)}
+          />
+        ) : (
+          <div ref={canvas} className="navigate__canvas" />
+        )}
         {!following && (
           <button type="button" className="navigate__recentre" onClick={() => setFollowing(true)}>
             Re-centre
@@ -210,24 +284,32 @@ function Directions({ job, customerLive, toShop }) {
           <p className="navigate__eta">
             <strong>{minutes} min</strong> {distanceText(route.distanceMeters)}
           </p>
+        ) : approxMetres != null ? (
+          <p className="navigate__eta">
+            <strong>~{approxMinutes} min</strong> {distanceText(approxMetres)} straight line
+          </p>
         ) : (
           <p className="navigate__eta">
-            {failed
-              ? 'The map is not available.'
-              : route === false
-                ? 'The route could not be found.'
-                : locationError || 'Finding your route…'}
+            {locationError || (targetPoint ? `Showing ${shop ? 'shop' : 'customer'} location on map` : 'Open Google Maps for written address')}
           </p>
         )}
         <p className="navigate__address">
-          {shop ? job.shop.name : job.customer.name} · {place.address}
+          {shop ? job.shop.name : job.customer.name} · {destinationOf(place)}
         </p>
-        {/* Only so that a driver is never left without directions. */}
-        {(failed || route === false) && (
+        <div className="navigate__actions">
           <a className="button button--soft" href={mapsUrl(place, live)} target="_blank" rel="noreferrer">
             Open in Google Maps
           </a>
-        )}
+          {job.shop && (
+            <Link
+              className="button button--outline"
+              to={`/jobs/${job.id}/navigate${toShop ? '' : '?to=shop'}`}
+              replace
+            >
+              {toShop ? 'Go to customer' : 'Go to shop'}
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   )

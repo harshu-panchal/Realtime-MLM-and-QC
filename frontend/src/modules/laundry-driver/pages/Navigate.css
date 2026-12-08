@@ -23,20 +23,34 @@
 
 .driver-app .navigate__map {
   position: relative;
+  z-index: 0;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   background: #eef1f6;
 }
 
-.driver-app .navigate__canvas {
+.driver-app .navigate__canvas,
+.driver-app .navigate__map .live-map__canvas {
   width: 100%;
   height: 100%;
+}
+
+.driver-app .navigate__map .leaflet-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.driver-app .navigate__map .live-map__leaflet-pin {
+  background: transparent;
+  border: 0;
 }
 
 .driver-app .navigate__recentre {
   position: absolute;
   right: 14px;
   bottom: 24px;
+  z-index: 500;
   padding: 10px 16px;
   background: #fff;
   border: 0;
@@ -68,4 +82,16 @@
 .driver-app .navigate__address {
   color: var(--subtle);
   font-size: 13px;
+}
+
+.driver-app .navigate__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.driver-app .navigate__actions .button {
+  min-height: 44px;
+  font-size: 13.5px;
 }

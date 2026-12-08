@@ -61,14 +61,85 @@ export function jobWindow(job, today = dayKey(Date.now())) {
 }
 
 /** A customer's address as one searchable line. */
-export const destinationOf = ({ address, area }) =>
-  address.includes(area) ? address : `${address}, ${area}`
+export const hasCoords = (point) =>
+  Boolean(point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng)))
 
-/** Directions to the customer: where they are now, else their pin, else the address. */
-export const mapsUrl = (customer, live) => {
-  const point = live ?? customer.location
-  const destination = point ? `${point.lat},${point.lng}` : destinationOf(customer)
+export const toCoord = (point) =>
+  hasCoords(point) ? { lat: Number(point.lat), lng: Number(point.lng) } : null
+
+export const destinationOf = ({ address = '', area = '' } = {}) => {
+  if (!address) return area
+  if (!area || address.includes(area)) return address
+  return `${address}, ${area}`
+}
+
+/** Directions to the customer or shop: live point first, else pin, else written address. */
+export const mapsUrl = (place = {}, live = null) => {
+  const point = toCoord(live) ?? toCoord(place.location) ?? toCoord(place)
+  const destination = point ? `${point.lat},${point.lng}` : destinationOf(place)
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
+}
+
+const BEFORE_COLLECTION = new Set(['offered', 'accepted', 'heading_to_pickup', 'arrived_at_pickup'])
+
+/** Builds map markers and route polylines for a pickup or delivery job. */
+export function buildOrderMapData(job, { customerLive = null, driverPosition = null } = {}) {
+  const isPickup = job?.type === 'pickup'
+  const custPoint = toCoord(customerLive) ?? toCoord(job?.customer?.location)
+  const shopPoint = toCoord(job?.shop)
+  const driverPoint = toCoord(driverPosition)
+
+  const custAddress = destinationOf(job?.customer)
+  const markers = [
+    custPoint && {
+      id: customerLive ? 'customer-live' : 'customer-pin',
+      position: custPoint,
+      kind: 'customer',
+      label: 'C',
+      title: `${job.customer?.name || 'Customer'}${custAddress ? ` · ${custAddress}` : ''}`,
+    },
+    shopPoint && {
+      id: 'shop-pin',
+      position: shopPoint,
+      kind: 'shop',
+      label: 'S',
+      title: `${job.shop?.name || 'Shop'}${job.shop?.address ? ` · ${job.shop.address}` : ''}`,
+    },
+    driverPoint && {
+      id: 'driver-live',
+      position: driverPoint,
+      kind: 'driver',
+      label: 'You',
+      title: 'Your current location',
+    },
+  ].filter(Boolean)
+
+  const routes = []
+  if (custPoint && shopPoint) {
+    routes.push({
+      id: 'order-leg',
+      points: isPickup ? [custPoint, shopPoint] : [shopPoint, custPoint],
+      color: '#0a55f0',
+      weight: 4,
+      dashed: true,
+    })
+  }
+
+  const headingToShop = isPickup
+    ? !BEFORE_COLLECTION.has(job?.trip?.status ?? 'accepted')
+    : BEFORE_COLLECTION.has(job?.trip?.status ?? 'accepted')
+  const activeStop = headingToShop ? (shopPoint ?? custPoint) : (custPoint ?? shopPoint)
+  if (driverPoint && activeStop) {
+    routes.push({
+      id: 'driver-approach',
+      points: [driverPoint, activeStop],
+      color: '#1750d6',
+      weight: 3,
+      opacity: 0.72,
+    })
+  }
+
+  return { custPoint, shopPoint, driverPoint, markers, routes }
 }
 
 function outcome(job) {
