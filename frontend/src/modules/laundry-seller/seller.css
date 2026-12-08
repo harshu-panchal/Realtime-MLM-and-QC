@@ -446,6 +446,7 @@ img.ls-avatar { object-fit: cover; }
 .ls-section { margin: 6px 2px 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .ls-assign { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #eceff5; }
 .ls-assign .ls-form { gap: 10px; }
+.ls-assign .ls-info { font-variant-numeric: tabular-nums; }
 
 /* Keep order code unbroken (#FF-1303) on compact cards and refine button readability */
 .ls-card > .ls-line:first-child { align-items: flex-start; }

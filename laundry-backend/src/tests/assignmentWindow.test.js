@@ -278,6 +278,22 @@ describe('Seller-first assignment', () => {
     assert.equal((await assign(order, String(who.link._id))).status, 200); // personal still allowed
   });
 
+  it('expires an overdue window immediately when viewed by the seller', async () => {
+    const order = await makeOrder(who.shop, 120);
+    await estimate(order, 30);
+    const past = new Date(Date.now() - 1000);
+    await Order.updateOne({ _id: order._id }, { 'assignment.personalDeadlineAt': past });
+
+    const view = (await get(order)).data;
+    assert.equal(view.state, 'PERSONAL_ASSIGNMENT_EXPIRED');
+    assert.equal(view.canBroadcast, true);
+    assert.equal((await JobEvent.countDocuments({ orderCode: order.code, action: 'window_expired' })), 1);
+
+    // The scheduler finishing later does not log a duplicate expiry.
+    await assignment.runDueTasks();
+    assert.equal((await JobEvent.countDocuments({ orderCode: order.code, action: 'window_expired' })), 1);
+  });
+
   it('recovers a window whose task was lost, as after a restart', async () => {
     const order = await makeOrder(who.shop, 120);
     await estimate(order, 30);

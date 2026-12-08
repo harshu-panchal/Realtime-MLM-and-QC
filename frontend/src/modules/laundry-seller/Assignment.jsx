@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const STATES = {
   AWAITING_ESTIMATE: ['amber', 'Set your time to find a driver'],
@@ -11,7 +11,8 @@ const STATES = {
 }
 
 const clock = (value, now) => {
-  const left = Math.max(Math.floor((new Date(value) - now) / 1000), 0)
+  const ms = new Date(value).getTime() - now
+  const left = Number.isFinite(ms) ? Math.max(Math.ceil(ms / 1000), 0) : 0
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
 }
 
@@ -30,39 +31,107 @@ export default function Assignment({ request, order, onChange, leg = 'pickup' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [minutes, setMinutes] = useState('')
-  // The server's clock, so a wrong phone clock cannot extend the window.
-  const [skew, setSkew] = useState(0)
-  const [now, setNow] = useState(() => new Date())
-
-  const apply = useCallback((next) => {
-    setView(next)
-    setSkew(new Date(next.serverNow) - new Date())
-  }, [])
-
-  const load = useCallback(async () => {
-    try {
-      apply(await request(base))
-      setError('')
-    } catch (err) {
-      setError(err.message)
-    }
-  }, [request, base, apply])
+  // Keep server clock offset in a ref so syncing it never tears down polling or ticks.
+  const skewRef = useRef(0)
+  const prevStateRef = useRef(null)
+  const onChangeRef = useRef(onChange)
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
-    load()
-    const timer = setInterval(load, 10000)
-    const tick = setInterval(() => setNow(new Date(Date.now() + skew)), 1000)
-    return () => {
-      clearInterval(timer)
-      clearInterval(tick)
+    onChangeRef.current = onChange
+  }, [onChange])
+
+  const apply = useCallback((next, startedAt) => {
+    const prevState = prevStateRef.current
+    prevStateRef.current = next?.state ?? null
+    setView(next)
+    const serverNow = next?.serverNow ? new Date(next.serverNow).getTime() : NaN
+    if (Number.isFinite(serverNow)) {
+      const finishedAt = Date.now()
+      const clientAtReply = startedAt != null ? (startedAt + finishedAt) / 2 : finishedAt
+      skewRef.current = serverNow - clientAtReply
     }
-  }, [load, skew])
+    setNow(Date.now() + skewRef.current)
+    return Boolean(prevState && next?.state && prevState !== next.state)
+  }, [])
+
+  const load = useCallback(
+    (isActive = () => true) => {
+      const startedAt = Date.now()
+      return request(base).then(
+        (next) => {
+          if (!isActive()) return
+          const changed = apply(next, startedAt)
+          setError('')
+          if (changed) onChangeRef.current?.()
+        },
+        (err) => {
+          if (isActive()) setError(err.message)
+        },
+      )
+    },
+    [request, base, apply],
+  )
+
+  useEffect(() => {
+    prevStateRef.current = null
+    let active = true
+    const isActive = () => active
+    Promise.resolve().then(() => {
+      if (active) load(isActive)
+    })
+    const timer = setInterval(() => load(isActive), 10000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [load])
+
+  const activeDeadline =
+    (view?.state === 'PERSONAL_WINDOW' && view.deadlineAt) ||
+    (view?.driver?.status === 'offered' && view.driver.offerExpiresAt) ||
+    view?.broadcast?.current?.expiresAt ||
+    null
+
+  useEffect(() => {
+    if (!activeDeadline) return undefined
+    const targetMs = new Date(activeDeadline).getTime()
+    if (!Number.isFinite(targetMs)) return undefined
+
+    let prevLeft = null
+    let lastExpiredFetch = 0
+
+    const syncTick = () => {
+      const currentNow = Date.now() + skewRef.current
+      const nextLeft = Math.max(Math.ceil((targetMs - currentNow) / 1000), 0)
+      if (nextLeft !== prevLeft) {
+        prevLeft = nextLeft
+        setNow(currentNow)
+      }
+      if (currentNow >= targetMs && Date.now() - lastExpiredFetch >= 2000) {
+        lastExpiredFetch = Date.now()
+        load()
+      }
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncTick()
+    }
+
+    const tick = setInterval(syncTick, 250)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(tick)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [activeDeadline, load])
 
   const act = async (path, body) => {
     setBusy(true)
     setError('')
+    const startedAt = Date.now()
     try {
-      apply(await request(`${base}${path}`, { method: 'POST', body: body ?? {} }))
+      apply(await request(`${base}${path}`, { method: 'POST', body: body ?? {} }), startedAt)
       onChange?.()
     } catch (err) {
       setError(err.message)

@@ -488,9 +488,27 @@ async function onJobChange(job) {
 async function view(order, shop, leg = 'pickup') {
   const settings = await getSettings();
   const now = new Date();
-  const a = stateOf(order, leg);
+  let a = stateOf(order, leg);
   const window = tripWindow(order, settings, leg);
   const workable = !order.cancelled && legFor(order) === leg && order.stage === LEGS[leg].stage;
+  if (workable && a.state === 'PERSONAL_WINDOW' && a.personalDeadlineAt && a.personalDeadlineAt <= now) {
+    if (await expireWindow(order.code, { now, leg })) {
+      order = await Order.findById(order._id);
+      a = stateOf(order, leg);
+    }
+  }
+  if (workable && a.state === 'BROADCASTING') {
+    const due = await Broadcast.exists({
+      orderCode: order.code,
+      tripType: leg,
+      status: 'active',
+      expiresAt: { $lte: now },
+    });
+    if (due && (await require('./broadcast').expire(order.code, { now, leg }))) {
+      order = await Order.findById(order._id);
+      a = stateOf(order, leg);
+    }
+  }
   const latest = workable ? latestDeadline(order, settings, now, leg) : null;
   const roomMinutes = latest ? Math.floor((latest.getTime() - now.getTime()) / MINUTE) : 0;
   const drivers = workable && PERSONAL_OK.includes(a.state) ? await personalDrivers(shop._id, order, leg) : [];
