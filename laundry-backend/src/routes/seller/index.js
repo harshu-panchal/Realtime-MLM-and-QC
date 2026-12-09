@@ -854,7 +854,7 @@ router.post('/earnings/pay/verify', async (req, res) => {
   }
   const sum = await totals(await owedOrders({ 'shop.id': req.shop._id }));
   const amount = Number(expected);
-  if (!Number.isFinite(amount) || amount !== sum.amount) {
+  if (!Number.isFinite(amount) || amount <= 0 || amount !== Math.round(Math.max(-sum.amount, 0) * 100) / 100) {
     throw new HttpError(409, 'The amount owed has changed. Refresh and try again.');
   }
   await payShop(req.shop, { expected: sum.amount, reference: gatewayPaymentId, paidBy: 'seller' });

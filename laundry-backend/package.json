@@ -14,7 +14,7 @@
     "test:flow": "node --test src/tests/flow.test.js",
     "test:assignment": "node --test --test-concurrency=1 src/tests/assignmentModels.test.js src/tests/sellerDrivers.test.js src/tests/assignmentWindow.test.js src/tests/zoneBroadcast.test.js src/tests/trips.test.js src/tests/driverCancel.test.js src/tests/adminDrivers.test.js src/tests/flow.test.js src/tests/logistics.test.js src/tests/driverEarnings.test.js",
     "test:logistics": "node --test src/tests/logistics.test.js",
-    "test:earnings": "node --test src/tests/shopEarnings.test.js src/tests/driverEarnings.test.js"
+    "test:earnings": "node --test src/tests/shopEarnings.test.js src/tests/driverEarnings.test.js src/tests/shopWallet.test.js"
   },
   "keywords": [],
   "author": "",

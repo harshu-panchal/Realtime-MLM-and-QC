@@ -67,9 +67,16 @@ const owedOrders = (filter, session) =>
     .session(session ?? null);
 
 /** What a shop currently owes the platform in commission (+ its GST), unsettled. */
+/**
+ * What the shop must pay the admin to clear its ledger: the unsettled orders'
+ * net balance (`totals().amount`, negative when the shop owes more commission
+ * than its share of what it has already collected), as a positive amount, or
+ * 0 when the balance is in the shop's favour (the admin owes the shop instead,
+ * settled the normal way, not through this "pay to admin" flow).
+ */
 async function outstandingCommission(shop) {
   const sum = totals(await owedOrders({ 'shop.id': shop._id }));
-  return round2(Math.max(sum.commission + sum.commissionGst, 0));
+  return round2(Math.max(-sum.amount, 0));
 }
 
 /**

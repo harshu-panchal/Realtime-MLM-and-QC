@@ -61,7 +61,9 @@ async function respond(res, status = 200) {
         payTo: shop.payTo ? { method: shop.payTo.method, account: shop.payTo.account } : null,
         documents: Object.keys(SHOP_DOCUMENTS).filter((type) => shop.documents?.[type]?.file),
         owed: shopOwed,
-        outstandingCommission: Math.round((shopOwed.commission + shopOwed.commissionGst) * 100) / 100,
+        // What the shop still must pay the admin: the ledger's net balance
+        // against the shop, not just its cumulative commission.
+        outstandingCommission: Math.round(Math.max(-shopOwed.amount, 0) * 100) / 100,
         commissionHold: shop.commissionHold,
         services: servicesByShop.get(shop.id) ?? [],
         categories: shop.categories.map((c) => ({
