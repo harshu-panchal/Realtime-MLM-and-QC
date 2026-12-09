@@ -16,6 +16,7 @@ const { Driver } = require('../models/Driver');
 const { Session } = require('../models/Session');
 const { Zone } = require('../models/Zone');
 const { SellerDriverLink } = require('../models/SellerDriverLink');
+const { AppNotification } = require('../models/AppNotification');
 const { getSettings, Settings } = require('../models/Settings');
 const { sha256 } = require('../utils/otp');
 
@@ -152,6 +153,8 @@ describe('Seller personal drivers', () => {
     const again = await invite();
     assert.equal(again.status, 201);
     assert.equal(again.data.drivers[0].registered, true);
+    const notif = await AppNotification.findOne({ audience: 'driver', owner: who.driver._id, type: 'driver.invited' });
+    assert.ok(notif, 'notifies the invited driver in-app');
   });
 
   it('lets a driver decline, and leave a seller', async () => {
@@ -182,9 +185,12 @@ describe('Seller personal drivers', () => {
     await call('/driver/auth/otp', { body: { phone: '9555566666' } });
     assert.equal((await register('9555566666')).status, 403);
 
-    assert.equal((await invite({ phone: '9666677777' })).status, 201);
+    assert.equal((await invite({ phone: '919666677777' })).status, 201);
     await call('/driver/auth/otp', { body: { phone: '9666677777' } });
-    assert.equal((await register('9666677777')).status, 201);
+    const reg = await register('9666677777');
+    assert.equal(reg.status, 201);
+    const mineAfterReg = await call('/driver/sellers', { token: reg.data.token });
+    assert.equal(mineAfterReg.data.invitations.length, 1);
 
     await Settings.updateOne({ key: 'main' }, { 'assignment.driverSelfRegistration': true });
     await call('/driver/auth/otp', { body: { phone: '9555566666' } });

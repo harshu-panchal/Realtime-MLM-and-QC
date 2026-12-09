@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from '../api/api.js'
 import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush'
 
@@ -62,6 +62,13 @@ export function SessionProvider({ children }) {
   }, [request, clear])
 
   useLaundryPush('driver', token ? request : null)
+
+  // Hydrate the driver profile even when opening directly onto /requests or /history.
+  useEffect(() => {
+    if (token && !driver) {
+      request('/me').catch(() => {})
+    }
+  }, [token, driver, request])
 
   const value = useMemo(
     () => ({ token, driver, signIn, signOut, request }),

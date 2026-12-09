@@ -10,9 +10,9 @@ class HttpError extends Error {
 const text = (value) =>
   typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
 
-/** Accepts "99887 76655" or "+91 9988776655" and returns the 10 digits. */
+/** Accepts "99887 76655", "+91 9988776655" or "919988776655" and returns the 10 digits. */
 function parsePhone(value) {
-  const digits = text(value).replace(/[\s-]/g, '').replace(/^\+91/, '');
+  const digits = text(value).replace(/[\s-]/g, '').replace(/^(?:\+?91)(?=\d{10}$)/, '');
   if (!/^[6-9]\d{9}$/.test(digits)) {
     throw new HttpError(400, 'Enter a valid 10-digit mobile number');
   }

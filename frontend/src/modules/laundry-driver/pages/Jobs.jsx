@@ -13,6 +13,7 @@ import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import OfferSheet from '../components/OfferSheet.jsx'
 import OrderLocationMap from '../components/OrderLocationMap.jsx'
+import SellerInviteCard from '../components/SellerInviteCard.jsx'
 import VanArt from '../components/VanArt.jsx'
 import ZoneRequestSheet from '../components/ZoneRequestSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -34,9 +35,33 @@ export default function Jobs() {
 
 const firstName = (name) => name.split(' ')[0]
 
+function useInviteAction(afterAnswer) {
+  const { respondToInvite } = useZoneRequests() ?? {}
+  const showToast = useToast()
+  const [busyId, setBusyId] = useState('')
+
+  const answerInvite = async (invite, accept) => {
+    if (!respondToInvite) return
+    setBusyId(invite.id)
+    try {
+      await respondToInvite(invite.id, accept)
+      showToast(accept ? `You work for ${invite.shopName}` : 'Invitation declined')
+      await afterAnswer?.()
+    } catch (err) {
+      showToast(err.message)
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  return { busyId, answerInvite }
+}
+
 function AwaitingApproval({ driver }) {
   // Keeps checking, so the jobs appear as soon as an admin approves.
   useResource('/me', { interval: REFRESH_MS })
+  const { invitations } = useZoneRequests() ?? { invitations: [] }
+  const { busyId: busyInviteId, answerInvite } = useInviteAction()
   const { state, note } = driver.verification
   const status = STATE_TEXT[state]
 
@@ -48,6 +73,14 @@ function AwaitingApproval({ driver }) {
           <p>{state === 'rejected' ? 'Your application' : 'Almost ready to drive'}</p>
         </header>
         <div className="jobs__content">
+          {invitations.map((invite) => (
+            <SellerInviteCard
+              key={invite.id}
+              invite={invite}
+              busy={busyInviteId === invite.id}
+              onAnswer={answerInvite}
+            />
+          ))}
           <div className="art-panel">
             <VanArt className="art-panel__art" />
             <h2>{status.title}</h2>
@@ -67,13 +100,20 @@ function Dashboard() {
   const { query, navigate } = useRouter()
   const { request } = useSession()
   const { data, error, reload } = useResource('/jobs/dashboard', { interval: REFRESH_MS })
-  const { requests: zoneRequests, serverNow, reload: reloadRequests } = useZoneRequests() ?? {
+  const {
+    requests: zoneRequests,
+    invitations,
+    serverNow,
+    reload: reloadRequests,
+  } = useZoneRequests() ?? {
     requests: [],
+    invitations: [],
     serverNow: null,
     reload: () => {},
   }
   const showToast = useToast()
   const [busy, setBusy] = useState(false)
+  const { busyId: busyInviteId, answerInvite } = useInviteAction(reload)
   const [dismissedIds, setDismissedIds] = useState(() => new Set())
 
   if (!data) {
@@ -165,6 +205,15 @@ function Dashboard() {
           )}
 
           <LiveStatus />
+
+          {invitations.map((invite) => (
+            <SellerInviteCard
+              key={invite.id}
+              invite={invite}
+              busy={busyInviteId === invite.id}
+              onAnswer={answerInvite}
+            />
+          ))}
 
           {approvedAlerts(driver).map((alert) => (
             <Link

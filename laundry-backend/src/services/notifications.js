@@ -22,6 +22,7 @@ const PATTERNS = {
   customerRefer: '/laundry/refer',
   customerWallet: '/laundry/wallet',
   driverJob: '/driver/jobs/:id',
+  driverRequests: '/driver/requests',
   driverRequest: '/driver/requests/:id',
   sellerOrder: '/laundaryseller/orders/:code',
 };
@@ -217,6 +218,17 @@ const TYPES = {
       title: `${leg === 'pickup' ? 'Pickup' : 'Delivery'} cancelled`,
       body: `${order(code)} no longer needs you`,
       link: LINKS.driverJob(jobId),
+    }),
+  },
+  'driver.invited': {
+    audience: 'driver',
+    setting: null,
+    label: 'Shop invited the driver to join as their personal driver',
+    link: 'driverRequests',
+    build: ({ shopName }) => ({
+      title: 'Shop driver invitation',
+      body: `${shopName || 'A laundry shop'} invited you to work as their driver. Open Requests to accept.`,
+      link: LINKS.driverRequests(),
     }),
   },
 

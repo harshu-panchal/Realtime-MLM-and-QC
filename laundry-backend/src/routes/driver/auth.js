@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const { Driver } = require('../../models/Driver');
+const { SellerDriverLink } = require('../../models/SellerDriverLink');
 const { Session } = require('../../models/Session');
 const { assertMayRegister } = require('../../services/sellerDrivers');
 const { requireDriver } = require('../../middleware/auth');
@@ -57,6 +58,10 @@ router.post('/register', async (req, res) => {
 
   try {
     const driver = await Driver.create({ name, phone });
+    await SellerDriverLink.updateMany(
+      { phone, driver: null, status: { $in: ['invited', 'active'] } },
+      { $set: { driver: driver._id } },
+    ).catch(() => {});
     res.status(201).json(await startSession(driver));
   } catch (err) {
     if (err.code === 11000) {

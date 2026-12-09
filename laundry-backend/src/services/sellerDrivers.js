@@ -10,6 +10,7 @@ const { Job } = require('../models/Job');
 const { Zone } = require('../models/Zone');
 const { getSettings } = require('../models/Settings');
 const { OPEN_JOB } = require('./orders');
+const { notify } = require('./notifications');
 const { HttpError, text, parsePhone } = require('../utils/http');
 
 /** Whether the seller has to wait for admin approval before using a driver. */
@@ -65,6 +66,14 @@ async function invite(shop, body) {
       // Known driver: link now. Unknown number: the invitation waits for them to register.
       driver: driver?._id ?? null,
     });
+    if (driver?._id) {
+      await notify(
+        'driver.invited',
+        driver._id,
+        { shopName: shop.name || shop.ownerName, tag: `invite:${link.id}` },
+        settings.autoNotifications,
+      ).catch(() => {});
+    }
     return { link, existingDriver: Boolean(driver) };
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'This driver is already added or invited.');
@@ -123,7 +132,7 @@ async function remove(shopId, linkId, by = 'seller') {
 async function listForDriver(driver) {
   const links = await SellerDriverLink.find({
     status: { $in: ['invited', 'active'] },
-    $or: [{ driver: driver._id }, { phone: driver.phone, driver: null }],
+    $or: [{ driver: driver._id }, { phone: driver.phone }],
   })
     .populate('shop', 'name ownerName address')
     .sort({ createdAt: -1 });

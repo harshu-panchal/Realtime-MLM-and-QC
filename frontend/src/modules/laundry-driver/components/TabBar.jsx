@@ -14,8 +14,9 @@ export const TAB_PATHS = ['/jobs', '/requests', '/history']
 
 export default function TabBar() {
   const { pathname } = useRouter()
-  const { requests } = useZoneRequests() ?? { requests: [] }
+  const { requests, invitations } = useZoneRequests() ?? { requests: [], invitations: [] }
   const active = TABS.findIndex((tab) => tab.path === pathname)
+  const requestBadge = requests.length + invitations.length
 
   return (
     <nav className="tabbar" aria-label="Main">
@@ -39,9 +40,9 @@ export default function TabBar() {
               <Icon name={tab.icon} size={24} strokeWidth={1.8} />
             </span>
             <span className="tabbar__label">{tab.label}</span>
-            {tab.path === '/requests' && requests.length > 0 && (
-              <b className="tabbar__count" aria-label={`${requests.length} new zone requests`}>
-                {requests.length}
+            {tab.path === '/requests' && requestBadge > 0 && (
+              <b className="tabbar__count" aria-label={`${requestBadge} pending requests`}>
+                {requestBadge}
               </b>
             )}
           </Link>
