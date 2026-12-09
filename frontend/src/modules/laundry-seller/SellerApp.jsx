@@ -45,7 +45,8 @@ export default function SellerApp() {
     async (path, options) => {
       try {
         const response = await api(path, { ...options, token })
-        if (response?.shop) setData(response)
+        // Only full shop payloads carry `shop.status`; sub-endpoints like /logistics also return a summary `shop` object.
+        if (response?.shop?.status) setData(response)
         return response
       } catch (err) {
         if (err.status === 401) signOut()

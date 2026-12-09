@@ -11,8 +11,9 @@ const STATUSES = {
 
 /** What a shop sees until it is approved. */
 export default function Onboarding({ shop, act, error, onReload, onLogout }) {
-  const [title, note, Icon, tone] = STATUSES[shop.status]
-  const uploaded = shop.documents.filter((d) => d.required).every((d) => d.uploadedAt)
+  const [title, note, Icon, tone] = STATUSES[shop?.status] ?? STATUSES.draft
+  const documents = Array.isArray(shop?.documents) ? shop.documents : []
+  const uploaded = documents.filter((d) => d.required).every((d) => d.uploadedAt)
   const sent = shop.status === 'pending'
   const steps = [
     ['Documents', uploaded],
