@@ -57,6 +57,7 @@ function describe(entry, fields) {
 const METHOD_FLAGS = ['selfDropOffEnabled', 'sellerPickupEnabled', 'selfCollectionEnabled', 'sellerDeliveryEnabled']
 const ZONE_FLAGS = ['sellerZoneOverride']
 const CHANGE_FLAGS = ['customerChangesEnabled', 'returnChangeAfterHandover']
+const CHARGE_FLAGS = ['pickupChargesEnabled', 'returnChargesEnabled']
 
 function SettingsForm({ data, busy, onSave }) {
   const [values, setValues] = useState(data.values)
@@ -106,7 +107,15 @@ function SettingsForm({ data, busy, onSave }) {
       <section className="card block">
         <h2>Service areas</h2>
         <div className="choice-list">{checks(ZONE_FLAGS)}</div>
-        <p className="muted">Customers pay no booking charges; commission is deducted from the seller.</p>
+      </section>
+
+      <section className="card block">
+        <h2>Customer pickup &amp; delivery fees</h2>
+        <p className="muted">
+          Off by default: customers pay no booking charges and commission is deducted from the seller. Switch one
+          on only once its rate card is set in Billing.
+        </p>
+        <div className="choice-list">{checks(CHARGE_FLAGS)}</div>
       </section>
 
       <section className="card block">

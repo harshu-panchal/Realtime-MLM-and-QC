@@ -116,6 +116,12 @@ export default function Sellers() {
           <tr key={shop.id}>
             <td>
               <strong>{shop.name}</strong>
+              {shop.commissionHold && (
+                <span title={`Owes ${formatRupees(shop.outstandingCommission)}; new bookings blocked`}>
+                  {' '}
+                  <Badge tone="red">Payment due</Badge>
+                </span>
+              )}
               <br />
               {shop.address}
             </td>

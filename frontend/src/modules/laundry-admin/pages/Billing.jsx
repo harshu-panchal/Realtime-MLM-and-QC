@@ -26,9 +26,14 @@ export default function Billing() {
       <div className="split">
         {/* A saved change resets the form to what the server kept. */}
         <BillingForm
-          key={JSON.stringify({ billing: data.billing, shopCommissionRate: data.shopCommissionRate })}
+          key={JSON.stringify({
+            billing: data.billing,
+            shopCommissionRate: data.shopCommissionRate,
+            commissionSettlementThreshold: data.commissionSettlementThreshold,
+          })}
           billing={data.billing}
           shopCommissionRate={data.shopCommissionRate ?? 10}
+          commissionSettlementThreshold={data.commissionSettlementThreshold ?? 0}
           roadDistance={data.roadDistance}
           busy={busy}
           onSave={save}
@@ -39,8 +44,8 @@ export default function Billing() {
   )
 }
 
-function BillingForm({ billing, shopCommissionRate, roadDistance, busy, onSave }) {
-  const [values, setValues] = useState({ ...billing, shopCommissionRate })
+function BillingForm({ billing, shopCommissionRate, commissionSettlementThreshold, roadDistance, busy, onSave }) {
+  const [values, setValues] = useState({ ...billing, shopCommissionRate, commissionSettlementThreshold })
 
   /** Props for an input bound to `values[group][name]`, or `values[name]`. */
   const bind = (name, group) => ({
@@ -50,6 +55,14 @@ function BillingForm({ billing, shopCommissionRate, roadDistance, busy, onSave }
       setValues((v) =>
         group ? { ...v, [group]: { ...v[group], [name]: value } } : { ...v, [name]: value },
       )
+    },
+  })
+  /** Props for a tiered {baseFee, includedKm, perKmAfter} field at `values[group][leg][name]`. */
+  const bindRate = (group, leg, name) => ({
+    value: values[group][leg][name],
+    onChange: (e) => {
+      const { value } = e.target
+      setValues((v) => ({ ...v, [group]: { ...v[group], [leg]: { ...v[group][leg], [name]: value } } }))
     },
   })
   const setShop = (changes) => setValues((v) => ({ ...v, shop: { ...v.shop, ...changes } }))
@@ -74,39 +87,39 @@ function BillingForm({ billing, shopCommissionRate, roadDistance, busy, onSave }
             General seller commission (%, up to 100)
             <input {...rate} max={100} {...bind('shopCommissionRate')} />
           </label>
+          <label className="field billing__wide">
+            Block new bookings once a shop owes this much (₹, 0 = never)
+            <input {...rate} step="1" max={10000000} {...bind('commissionSettlementThreshold')} />
+          </label>
         </div>
       </section>
 
-      <section className="card block">
-        <h2>Driver pay &amp; commission</h2>
-        <p className="hint">
-          Trip fee = trip distance × rate per km. The driver receives the trip fee minus commission,
-          and GST on that commission. Service zones can set their own rates.
-        </p>
-        {!(billing.driver.pickupPerKm && billing.driver.deliveryPerKm && billing.shop?.lat) && (
+      <TieredFeeSection
+        title="Customer pickup & delivery fees"
+        hint="Fee = base fee + (distance beyond the included km) × the rate after that. Takes effect only once the matching switch is on in Logistics Settings; until then customers pay ₹0."
+        group="customerFee"
+        bindRate={bindRate}
+      />
+
+      <TieredFeeSection
+        title="Independent driver payout"
+        hint="What an independent driver who takes a broadcast is paid. A seller's own driver is paid separately, from the shop's own rate card, outside the app."
+        group="driverPayout"
+        bindRate={bindRate}
+      >
+        {!(billing.shop?.lat) && (
           <div className="notice billing__notice">
-            <strong>Finish driver pay setup</strong>
-            <p>
-              Set both rates per km and the shop location. A driver cannot be assigned to a trip that
-              has no rate or no distance.
-            </p>
+            <strong>Set the shop location</strong>
+            <p>A driver cannot be assigned to a trip with no measurable distance.</p>
           </div>
         )}
         <div className="billing__fields">
-          <label className="field">
-            Pickup rate per km (₹)
-            <input {...rate} max={1000} {...bind('pickupPerKm', 'driver')} />
-          </label>
-          <label className="field">
-            Delivery rate per km (₹)
-            <input {...rate} max={1000} {...bind('deliveryPerKm', 'driver')} />
-          </label>
           <label className="field billing__wide">
             Platform commission (%, up to 50)
             <input {...rate} max={50} {...bind('commissionRate', 'driver')} />
           </label>
         </div>
-      </section>
+      </TieredFeeSection>
 
       <ShopLocation
         shop={values.shop}
@@ -171,8 +184,50 @@ function BillingForm({ billing, shopCommissionRate, roadDistance, busy, onSave }
   )
 }
 
+/** A pickup/delivery pair of {baseFee, includedKm, perKmAfter} rate cards. */
+function TieredFeeSection({ title, hint, group, bindRate, children }) {
+  const rate = { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' }
+  return (
+    <section className="card block">
+      <h2>{title}</h2>
+      <p className="hint">{hint}</p>
+      <div className="billing__fields">
+        {['pickup', 'delivery'].map((leg) => (
+          <div key={leg} className="billing__wide">
+            <h3>{leg === 'pickup' ? 'Pickup' : 'Delivery'}</h3>
+            <div className="billing__fields">
+              <label className="field">
+                Base fee (₹)
+                <input {...rate} max={10000} {...bindRate(group, leg, 'baseFee')} />
+              </label>
+              <label className="field">
+                Included distance (km)
+                <input {...rate} max={100} {...bindRate(group, leg, 'includedKm')} />
+              </label>
+              <label className="field">
+                Rate per km after that (₹)
+                <input {...rate} max={1000} {...bindRate(group, leg, 'perKmAfter')} />
+              </label>
+            </div>
+          </div>
+        ))}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** The fee's own line items: base fee, then the extra-km charge. */
+function tieredLines(fee) {
+  return [
+    ['Base fee', fee.baseFee],
+    [`${fee.includedKm} km included, ${fee.extraKm} extra km × ${formatRupees(fee.perKmAfter)}`, round2(fee.amount - fee.baseFee)],
+  ]
+}
+const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100
+
 function Example({ example, gstOn }) {
-  const { subtotal, km, bill, pickup, delivery } = example
+  const { subtotal, km, bill, pickup, delivery, customerPickupFee, customerDeliveryFee } = example
 
   return (
     <div>
@@ -184,6 +239,29 @@ function Example({ example, gstOn }) {
         <Bill bill={bill} />
         {!gstOn && <p className="hint">GST is off, so no tax is charged.</p>}
       </section>
+
+      <section className="card block">
+        <h2>Customer fee example</h2>
+        <p className="hint">A trip of {km} km. Uses the saved rules; ₹0 unless the matching switch is on.</p>
+        {[
+          ['Pickup fee', customerPickupFee],
+          ['Delivery fee', customerDeliveryFee],
+        ].map(([title, fee]) => (
+          <dl key={title} className="bill">
+            {tieredLines(fee).map(([label, amount]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{formatRupees(amount)}</dd>
+              </div>
+            ))}
+            <div className="bill__total">
+              <dt>{title}</dt>
+              <dd>{formatRupees(fee.amount)}</dd>
+            </div>
+          </dl>
+        ))}
+      </section>
+
       <section className="card block">
         <h2>Driver pay example</h2>
         <p className="hint">Trips of {km} km. Uses the saved rules.</p>
@@ -192,12 +270,14 @@ function Example({ example, gstOn }) {
           ['Delivery trip', delivery],
         ].map(([title, pay]) => (
           <dl key={title} className="bill">
-            <div>
-              <dt>
-                {title}: {km} km × {formatRupees(pay.perKm)}
-              </dt>
-              <dd>{formatRupees(pay.gross)}</dd>
-            </div>
+            {tieredLines({ baseFee: pay.baseFee, includedKm: pay.includedKm, perKmAfter: pay.perKmAfter, extraKm: round2(Math.max(0, km - pay.includedKm)), amount: pay.gross }).map(
+              ([label, amount]) => (
+                <div key={`${title}-${label}`}>
+                  <dt>{label}</dt>
+                  <dd>{formatRupees(amount)}</dd>
+                </div>
+              ),
+            )}
             <div>
               <dt>Commission {pay.commissionRate}%</dt>
               <dd>− {formatRupees(pay.commission)}</dd>
