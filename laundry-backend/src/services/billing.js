@@ -30,6 +30,17 @@ function bestOffer(offers, subtotal, isFirstOrder) {
 const halfTax = (taxable, rate) => round2((taxable * rate) / 200);
 
 /**
+ * A base fee plus whatever distance goes beyond the included stretch, at the
+ * extra rate. Used for customer pickup/delivery fees and for driver payouts,
+ * seller-paid or platform-paid alike.
+ */
+function tieredFee({ baseFee = 0, includedKm = 0, perKmAfter = 0 } = {}, distanceKm) {
+  const extraKm = Math.max(0, distanceKm - includedKm);
+  const amount = round2(baseFee + extraKm * perKmAfter);
+  return { baseFee, includedKm, perKmAfter, distanceKm, extraKm: round2(extraKm), amount };
+}
+
+/**
  * The customer's complete bill for items worth `subtotal` rupees.
  * Supports service-specific eligible amounts, pickup/delivery charges,
  * GST calculation, wallet deduction, and final payable amount.
@@ -128,18 +139,29 @@ function computeBill({
 }
 
 /**
- * What one trip pays a driver: the distance times the rate per km, less the
- * platform's commission and its GST.
+ * What one trip pays an independent (platform) driver: the base fee plus
+ * whatever distance goes beyond the included stretch, less the platform's
+ * commission and its GST.
  */
 function driverPay(billing, type, distanceKm) {
-  const { driver, gst } = billing;
-  const perKm = driver[`${type}PerKm`] ?? 0;
-  const gross = round2(distanceKm * perKm);
+  const { driver, driverPayout, gst } = billing;
+  const rate = driverPayout?.[type];
+  // A rate card that was never configured (no base fee, no included distance,
+  // no per-km rate) falls back to the old flat per-km field, so settings saved
+  // before the tiered formula existed still pay what they always paid.
+  const configured = rate && (rate.baseFee || rate.includedKm || rate.perKmAfter);
+  const { baseFee, includedKm, perKmAfter, amount: gross } = configured
+    ? tieredFee(rate, distanceKm)
+    : { baseFee: 0, includedKm: 0, perKmAfter: driver[`${type}PerKm`] ?? 0, amount: round2(distanceKm * (driver[`${type}PerKm`] ?? 0)) };
   const commission = round2((gross * driver.commissionRate) / 100);
   const commissionGstRate = gst.enabled && commission > 0 ? gst.feeRate : 0;
   const commissionGst = round2((commission * commissionGstRate) / 100);
   return {
-    perKm,
+    payer: 'platform',
+    baseFee,
+    includedKm,
+    perKmAfter,
+    perKm: perKmAfter,
     gross,
     commissionRate: driver.commissionRate,
     commission,
@@ -149,4 +171,27 @@ function driverPay(billing, type, distanceKm) {
   };
 }
 
-module.exports = { round2, offerDiscount, bestOffer, computeBill, driverPay };
+/**
+ * What a seller's own driver earns for a trip, by the seller's own rate card.
+ * The platform takes no commission on this: the seller pays their driver
+ * outside the app, and this is only what the figure is worked out to be.
+ */
+function sellerDriverPay(driverPricing, type, distanceKm) {
+  const rate = driverPricing?.[type];
+  const { baseFee, includedKm, perKmAfter, amount: gross } = tieredFee(rate, distanceKm);
+  return {
+    payer: 'seller',
+    baseFee,
+    includedKm,
+    perKmAfter,
+    perKm: perKmAfter,
+    gross,
+    commissionRate: 0,
+    commission: 0,
+    commissionGstRate: 0,
+    commissionGst: 0,
+    net: gross,
+  };
+}
+
+module.exports = { round2, offerDiscount, bestOffer, computeBill, tieredFee, driverPay, sellerDriverPay };

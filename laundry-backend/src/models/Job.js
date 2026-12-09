@@ -87,9 +87,15 @@ const jobSchema = new mongoose.Schema(
     pushed: Boolean, // the driver was notified
     // What the driver receives for this trip, after commission and its GST.
     earning: { type: Number, default: 0 },
-    // How `earning` was worked out, fixed when the trip was offered.
+    // How `earning` was worked out, fixed when the trip was offered. `payer`
+    // says whose rate card this is: the platform (independent drivers) or the
+    // seller (their own drivers, who settle this amount outside the app).
     pay: {
-      perKm: Number,
+      payer: { type: String, enum: ['platform', 'seller'] },
+      baseFee: Number,
+      includedKm: Number,
+      perKmAfter: Number,
+      perKm: Number, // legacy jobs priced before the tiered formula existed
       gross: Number,
       commissionRate: Number,
       commission: Number,
@@ -169,6 +175,10 @@ jobSchema.methods.toClient = function toClient() {
 /** Jobs saved before commission existed paid the driver their whole fee. */
 jobSchema.methods.payBreakdown = function payBreakdown() {
   return {
+    payer: this.pay?.payer ?? (this.assignmentType === 'personal' ? 'seller' : 'platform'),
+    baseFee: this.pay?.baseFee ?? 0,
+    includedKm: this.pay?.includedKm ?? 0,
+    perKmAfter: this.pay?.perKmAfter ?? this.pay?.perKm ?? 0,
     // 0 for trips that paid a fixed fee.
     perKm: this.pay?.perKm ?? 0,
     distanceKm: this.distanceKm ?? null,

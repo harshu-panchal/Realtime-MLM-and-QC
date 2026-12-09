@@ -1,11 +1,20 @@
 /** Seller panel → Driver Management → My Drivers. */
 const express = require('express');
 const sellerDrivers = require('../../services/sellerDrivers');
+const driverPricing = require('../../services/sellerDriverPricing');
 
 const router = express.Router();
 
 router.get('/', async (req, res) => {
   res.json({ drivers: await sellerDrivers.listForShop(req.shop._id) });
+});
+
+router.get('/pricing', async (req, res) => {
+  res.json(await driverPricing.describe(req.shop));
+});
+
+router.put('/pricing', async (req, res) => {
+  res.json(await driverPricing.update(req.shop, req.body, `shop:${req.shop.id}`));
 });
 
 router.post('/', async (req, res) => {

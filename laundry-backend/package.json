@@ -9,6 +9,7 @@
     "seed:demo": "node src/scripts/seed.js",
     "admin:create": "node src/scripts/createAdmin.js",
     "driver:approve": "node src/scripts/approveDriver.js",
+    "migrate:driver-payout": "node src/scripts/migrateDriverPayoutConfig.js",
     "test": "node --test --test-concurrency=1 src/tests/offers.test.js src/tests/content.test.js",
     "test:flow": "node --test src/tests/flow.test.js",
     "test:assignment": "node --test --test-concurrency=1 src/tests/assignmentModels.test.js src/tests/sellerDrivers.test.js src/tests/assignmentWindow.test.js src/tests/zoneBroadcast.test.js src/tests/trips.test.js src/tests/driverCancel.test.js src/tests/adminDrivers.test.js src/tests/flow.test.js src/tests/logistics.test.js",

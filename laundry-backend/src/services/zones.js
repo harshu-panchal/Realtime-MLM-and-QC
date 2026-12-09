@@ -51,6 +51,13 @@ function rulesFor(settings, zone, vendor) {
   const { billing, orderRules, slots } = settings.toObject();
   const driver = { ...billing.driver };
   for (const key of ['pickupPerKm', 'deliveryPerKm']) driver[key] = zone?.[key] ?? driver[key];
+  // A zone's flat per-km figure, where it sets one, only replaces the rate
+  // charged beyond the included distance; the base fee and included distance
+  // stay the platform's own.
+  const driverPayout = {
+    pickup: { ...billing.driverPayout.pickup, perKmAfter: zone?.pickupPerKm ?? billing.driverPayout.pickup.perKmAfter },
+    delivery: { ...billing.driverPayout.delivery, perKmAfter: zone?.deliveryPerKm ?? billing.driverPayout.delivery.perKmAfter },
+  };
 
   return {
     billing: {
@@ -60,6 +67,7 @@ function rulesFor(settings, zone, vendor) {
       deliveryFee: 0,
       freeDeliveryAbove: 0,
       driver,
+      driverPayout,
       // Trips for a partner shop's order start at that shop.
       shop: hasPoint(vendor)
         ? { address: vendor.address, lat: vendor.lat, lng: vendor.lng }

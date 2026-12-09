@@ -15,6 +15,9 @@ const broadcastSchema = new mongoose.Schema(
     zoneName: { type: String, default: '' },
     // The trip being offered: the pickup, or the return delivery.
     tripType: { type: String, enum: ['pickup', 'delivery'], default: 'pickup' },
+    // 'seller': only this shop's own linked drivers were asked, with priority.
+    // 'independent': every eligible platform driver in the zone was asked.
+    scope: { type: String, enum: ['seller', 'independent'], default: 'independent' },
     // 1 for the first broadcast of an order, then one more per retry.
     attempt: { type: Number, default: 1 },
     status: { type: String, enum: BROADCAST_STATUSES, default: 'active' },

@@ -8,6 +8,9 @@ const MAX_GST_RATE = 40;
 const MAX_COMMISSION_RATE = 50;
 const MAX_SELLER_COMMISSION_RATE = 100;
 const MAX_PER_KM = 1000;
+const MAX_BASE_FEE = 10000;
+const MAX_INCLUDED_KM = 100;
+const MAX_THRESHOLD = 10_000_000;
 const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 // The item total and trip length used in the examples.
 const SAMPLE_SUBTOTAL = 200;
@@ -42,8 +45,18 @@ function words(value, label, { max, required }) {
   return result;
 }
 
+/** A {baseFee, includedKm, perKmAfter} rate card, validated field by field. */
+function tieredRate(value, label) {
+  const row = value ?? {};
+  return {
+    baseFee: decimal(row.baseFee ?? 0, `${label} base fee`, MAX_BASE_FEE, 2),
+    includedKm: decimal(row.includedKm ?? 0, `${label} included distance`, MAX_INCLUDED_KM, 2),
+    perKmAfter: decimal(row.perKmAfter ?? 0, `${label} rate per km after that`, MAX_PER_KM, 2),
+  };
+}
+
 async function respond(res) {
-  const { billing: saved, shopCommissionRate } = (await getSettings()).toObject();
+  const { billing: saved, shopCommissionRate, assignment } = (await getSettings()).toObject();
   const billing = {
     ...saved,
     platformFee: 0,
@@ -54,6 +67,7 @@ async function respond(res) {
   res.json({
     billing,
     shopCommissionRate: shopCommissionRate ?? 10,
+    commissionSettlementThreshold: assignment?.commissionSettlementThreshold ?? 0,
     // False means distances are straight-line estimates.
     roadDistance: hasRoadKey(),
     example: {
@@ -62,6 +76,8 @@ async function respond(res) {
       bill: computeBill({ subtotal: SAMPLE_SUBTOTAL, billing }),
       pickup: driverPay(billing, 'pickup', SAMPLE_KM),
       delivery: driverPay(billing, 'delivery', SAMPLE_KM),
+      customerPickupFee: require('../../services/billing').tieredFee(billing.customerFee.pickup, SAMPLE_KM),
+      customerDeliveryFee: require('../../services/billing').tieredFee(billing.customerFee.delivery, SAMPLE_KM),
     },
   });
 }
@@ -71,7 +87,8 @@ router.get('/', (_req, res) => respond(res));
 router.put('/', async (req, res) => {
   const body = req.body ?? {};
   const gst = body.gst ?? {};
-  const driver = body.driver ?? {};
+  const driverPayout = body.driverPayout ?? {};
+  const customerFee = body.customerFee ?? {};
   const enabled = gst.enabled === true;
   const gstin = text(gst.gstin).toUpperCase();
 
@@ -82,18 +99,31 @@ router.put('/', async (req, res) => {
   const sac = text(gst.sac);
   if (!/^\d{4,8}$/.test(sac)) throw new HttpError(400, 'Enter the SAC code (4 to 8 digits)');
 
-  const rates = {
-    pickupPerKm: decimal(driver.pickupPerKm, 'Pickup rate per km', MAX_PER_KM, 2),
-    deliveryPerKm: decimal(driver.deliveryPerKm, 'Delivery rate per km', MAX_PER_KM, 2),
+  const payout = {
+    pickup: tieredRate(driverPayout.pickup, 'Pickup driver payout'),
+    delivery: tieredRate(driverPayout.delivery, 'Delivery driver payout'),
+  };
+  const fee = {
+    pickup: tieredRate(customerFee.pickup, 'Customer pickup fee'),
+    delivery: tieredRate(customerFee.delivery, 'Customer delivery fee'),
   };
   const shop = readShop(body.shop);
-  if ((rates.pickupPerKm || rates.deliveryPerKm) && !hasPoint(shop)) {
+  const paysByDistance = [payout.pickup, payout.delivery].some((r) => r.baseFee || r.perKmAfter);
+  if (paysByDistance && !hasPoint(shop)) {
     throw new HttpError(400, 'Set your shop location to pay drivers per kilometre');
   }
 
   const settings = await getSettings();
   if (body.shopCommissionRate !== undefined) {
     settings.shopCommissionRate = percent(body.shopCommissionRate, 'Seller commission', MAX_SELLER_COMMISSION_RATE);
+  }
+  if (body.commissionSettlementThreshold !== undefined) {
+    settings.assignment.commissionSettlementThreshold = decimal(
+      body.commissionSettlementThreshold,
+      'Commission settlement threshold',
+      MAX_THRESHOLD,
+      2,
+    );
   }
   settings.billing = {
     platformFee: 0,
@@ -110,10 +140,19 @@ router.put('/', async (req, res) => {
       address: words(gst.address, 'registered address', { max: 200, required: enabled }),
       state: words(gst.state, 'state', { max: 50, required: enabled }),
     },
+    // Kept only so old zone overrides and legacy jobs still read a value; new
+    // pay is worked out from driverPayout below.
     driver: {
-      ...rates,
-      commissionRate: percent(driver.commissionRate, 'Driver commission', MAX_COMMISSION_RATE),
+      pickupPerKm: payout.pickup.perKmAfter,
+      deliveryPerKm: payout.delivery.perKmAfter,
+      commissionRate: percent(
+        body.driverCommissionRate ?? driverPayout.commissionRate ?? body.driver?.commissionRate,
+        'Driver commission',
+        MAX_COMMISSION_RATE,
+      ),
     },
+    driverPayout: payout,
+    customerFee: fee,
     shop,
   };
   await settings.save();

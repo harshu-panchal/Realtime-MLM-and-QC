@@ -114,6 +114,15 @@ const legSchema = new mongoose.Schema(
     // What this leg costs the customer now, before GST. The booking's own
     // pickupFee and deliveryFee stay as charged; changes are in `adjustments`.
     fee: { type: Number, default: 0 },
+    // How `fee` was worked out, fixed when the booking was placed: the rate
+    // card used and the distance it was applied to. Null while fees are ₹0.
+    feeBreakdown: {
+      type: new mongoose.Schema(
+        { baseFee: Number, includedKm: Number, perKmAfter: Number, distanceKm: Number },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // The physical hand-over: when, who confirmed it, and what was counted.
     handoverAt: Date,
     handoverBy: { type: String, enum: ['seller', 'driver', 'customer'] },

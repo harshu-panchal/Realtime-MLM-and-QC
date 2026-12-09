@@ -13,7 +13,7 @@ const { getSettings } = require('../models/Settings');
 const { moveMoney } = require('./wallet');
 const { createCommissions } = require('./commissions');
 const { issueInvoice } = require('./invoices');
-const { driverPay } = require('./billing');
+const { driverPay, sellerDriverPay } = require('./billing');
 const { handleOrderCancellationOffer } = require('./offerService');
 const { tripDistance, hasPoint } = require('./distance');
 const { rulesFor } = require('./zones');
@@ -126,7 +126,7 @@ async function assignDriver(
   const [settings, zone, shopDoc] = await Promise.all([
     getSettings(),
     order.zone?.id ? Zone.findById(order.zone.id) : null,
-    order.shop?.id ? Shop.findById(order.shop.id).select('phone') : null,
+    order.shop?.id ? Shop.findById(order.shop.id).select('phone driverPricing') : null,
   ]);
   const { billing } = rulesFor(settings, zone, order.shop);
   const { slots, dispatch } = settings;
@@ -137,14 +137,17 @@ async function assignDriver(
   const place = logistics.legPlace(order, leg);
   const cash = isPickup ? 0 : logistics.cashDue(order);
 
-  if (!personal && !billing.driver[`${leg}PerKm`]) {
-    throw new HttpError(409, `Set the ${leg} rate per km in Fees, GST & commission first`);
+  const payoutRate = billing.driverPayout?.[leg];
+  const payoutConfigured = Boolean(payoutRate && (payoutRate.baseFee || payoutRate.includedKm || payoutRate.perKmAfter));
+  if (!personal && !payoutConfigured && !billing.driver[`${leg}PerKm`]) {
+    throw new HttpError(409, `Set the ${leg} rate in Fees, GST & commission first`);
   }
   // Measured first, so a slow map service never leaves the order half changed.
-  const distance = personal
-    ? { km: distanceKm }
-    : distanceKm === undefined
-      ? await tripDistance(billing.shop, place)
+  // A personal (seller's own) driver needs no distance to be assigned; it is
+  // still measured when possible, only to work out what the seller owes them.
+  const distance =
+    distanceKm === undefined
+      ? await tripDistance(billing.shop, place).catch((err) => (personal ? null : Promise.reject(err)))
       : { km: distanceKm, source: 'admin' };
   // Without a distance the trip would pay nothing.
   if (!personal && !distance?.km) {
@@ -155,7 +158,11 @@ async function assignDriver(
         : 'Set the shop location in Fees, GST & commission, or enter the trip km',
     );
   }
-  const { net, ...pay } = personal ? { net: 0 } : driverPay(billing, leg, distance.km);
+  const { net, ...pay } = personal
+    ? distance?.km
+      ? sellerDriverPay(shopDoc?.driverPricing, leg, distance.km)
+      : { net: 0 }
+    : driverPay(billing, leg, distance.km);
 
   if (!auto) await cancelJobs(order.code, {}, by);
   // With `auto`, a trip another driver holds stays current and blocks this one.
@@ -203,8 +210,8 @@ async function assignDriver(
         note: order.instructions,
         location: place.location,
       },
-      distanceKm: distance.km,
-      distanceSource: distance.source,
+      distanceKm: distance?.km,
+      distanceSource: distance?.source,
       service: order.service,
       pieces: order.pieces,
       otp: isPickup ? order.pickupOtp : order.deliveryOtp,
@@ -213,7 +220,8 @@ async function assignDriver(
         ? undefined
         : { method: cash > 0 ? 'cod' : order.payment.method, amount: cash },
       earning: net,
-      pay: personal ? undefined : pay,
+      // A personal trip with no measurable distance has nothing to show.
+      pay: Object.keys(pay).length ? pay : undefined,
     });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'Another change was just made. Try again.');

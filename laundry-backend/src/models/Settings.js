@@ -150,6 +150,17 @@ const defaultSlots = () => [
   slot('19-21', '7 – 9 PM', '19:00', '21:00'),
 ];
 
+// Base fee + a stretch of included distance + a rate for whatever is beyond it.
+// Used for customer pickup/delivery fees and for driver payouts alike.
+const tieredFeeSchema = new mongoose.Schema(
+  {
+    baseFee: { type: Number, default: 0, min: 0, max: 10000 },
+    includedKm: { type: Number, default: 0, min: 0, max: 100 },
+    perKmAfter: { type: Number, default: 0, min: 0, max: 1000 },
+  },
+  { _id: false },
+);
+
 const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'main', unique: true },
   orderRules: {
@@ -179,6 +190,19 @@ const settingsSchema = new mongoose.Schema({
       pickupPerKm: { type: Number, default: 0 },
       deliveryPerKm: { type: Number, default: 0 },
       commissionRate: { type: Number, default: 0 },
+    },
+    // What an independent (non-seller-owned) driver is paid for a trip: a base
+    // fee, a stretch of included distance, then a rate per km beyond it.
+    driverPayout: {
+      pickup: { type: tieredFeeSchema, default: () => ({}) },
+      delivery: { type: tieredFeeSchema, default: () => ({}) },
+    },
+    // What a customer is charged for a trip, in the same base+included+extra
+    // shape. Takes effect only once logistics.pickupChargesEnabled /
+    // returnChargesEnabled is switched on; until then customers pay ₹0.
+    customerFee: {
+      pickup: { type: tieredFeeSchema, default: () => ({}) },
+      delivery: { type: tieredFeeSchema, default: () => ({}) },
     },
     // Where trip distances are measured from.
     shop: { address: String, lat: Number, lng: Number },
@@ -217,6 +241,10 @@ const settingsSchema = new mongoose.Schema({
     escalationMinutes: { type: Number, default: 30, min: 1, max: 1440 },
     // Cancellations after accepting that a driver may make in a day.
     driverCancelLimitPerDay: { type: Number, default: 3, min: 0, max: 50 },
+    // A shop's outstanding commission (unsettled orders) at or above this amount
+    // blocks it from accepting new bookings, until it pays down below it again.
+    // 0 means no threshold is enforced.
+    commissionSettlementThreshold: { type: Number, default: 0, min: 0, max: 10_000_000 },
   },
   // How customers may send clothes to a shop and get them back. Every option is
   // on by default, so bookings carry on as before until an admin changes this.

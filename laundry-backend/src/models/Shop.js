@@ -12,6 +12,31 @@ const REQUIRED_DOCUMENTS = ['ownerId', 'shopPhoto'];
 
 const documentSchema = new mongoose.Schema({ file: String, uploadedAt: Date }, { _id: false });
 
+// Base fee + a stretch of included distance + a rate for whatever is beyond
+// it. Mirrors Settings.billing.customerFee/driverPayout, but these rates are
+// what the seller pays their own drivers, never charged to the customer.
+const tieredFeeSchema = new mongoose.Schema(
+  {
+    baseFee: { type: Number, default: 0, min: 0, max: 10000 },
+    includedKm: { type: Number, default: 0, min: 0, max: 100 },
+    perKmAfter: { type: Number, default: 0, min: 0, max: 1000 },
+  },
+  { _id: false },
+);
+
+// What the seller pays their own drivers, and how long their own drivers get
+// priority before a booking is broadcast to independent drivers.
+const driverPricingSchema = new mongoose.Schema(
+  {
+    pickup: { type: tieredFeeSchema, default: () => ({}) },
+    delivery: { type: tieredFeeSchema, default: () => ({}) },
+    // Null: the platform's default (Settings.assignment.personalOfferMinutes).
+    priorityWaitMinutes: { type: Number, default: null, min: 1, max: 240 },
+    updatedAt: Date,
+  },
+  { _id: false },
+);
+
 // draft: registered, details not sent yet. Only approved shops are shown to customers.
 const SHOP_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'blocked'];
 
@@ -95,6 +120,10 @@ const shopSchema = new mongoose.Schema(
     // Where payouts are sent.
     payTo: { type: new mongoose.Schema({ method: String, account: String }, { _id: false }), default: undefined },
     logistics: { type: logisticsSchema, default: () => ({}) },
+    driverPricing: { type: driverPricingSchema, default: () => ({}) },
+    // Set automatically once this shop's outstanding commission reaches the
+    // admin's settlement threshold; blocks new bookings until it pays down.
+    commissionHold: { type: Boolean, default: false },
     submittedAt: Date,
     decidedAt: Date,
     decidedBy: String,
