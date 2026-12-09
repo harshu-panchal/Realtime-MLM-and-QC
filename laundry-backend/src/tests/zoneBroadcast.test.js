@@ -462,6 +462,24 @@ describe('Zone broadcast', () => {
     assert.ok(settings);
   });
 
+  it('never offers an independent broadcast to a driver who is any seller’s own, even for another shop', async () => {
+    const independent = await makeDriver();
+    const ownHere = await makeDriver();
+    const ownElsewhere = await makeDriver();
+    await SellerDriverLink.create({ shop: who.shop._id, driver: ownHere.driver._id, phone: ownHere.driver.phone, name: 'Mine', status: 'active' });
+    const otherShop = await Shop.create({ phone: '9000099999', ownerName: 'Other', name: 'Other Shop', status: 'approved', location: PIN });
+    await SellerDriverLink.create({ shop: otherShop._id, driver: ownElsewhere.driver._id, phone: ownElsewhere.driver.phone, name: 'Theirs', status: 'active' });
+
+    const order = await makeOrder();
+    const names = (await broadcast.eligibleDrivers(await fresh(order), await getSettings())).map((d) => d.id);
+    assert.ok(names.includes(independent.driver.id));
+    assert.ok(!names.includes(ownHere.driver.id));
+    assert.ok(!names.includes(ownElsewhere.driver.id));
+
+    // Leaves who.shop as later tests expect it: with no seller driver link yet.
+    await SellerDriverLink.deleteMany({ shop: { $in: [who.shop._id, otherShop._id] } });
+  });
+
   it('cancels the broadcast and tells drivers it is gone when the booking is cancelled', async () => {
     const d = await makeDriver();
     const order = await makeOrder();

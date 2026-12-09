@@ -237,6 +237,10 @@ const settingsSchema = new mongoose.Schema({
     maxBroadcastRadiusKm: { type: Number, default: 10, min: 1, max: 100 },
     // Broadcast on its own when the seller's window closes with no driver.
     autoBroadcast: { type: Boolean, default: false },
+    // Ask the seller's own eligible drivers automatically, as soon as a trip
+    // needs one, instead of waiting for the seller to pick one manually. Off
+    // by default so existing manual seller-assignment flows are unaffected.
+    autoPersonalBroadcast: { type: Boolean, default: false },
     // Minutes after a failed broadcast before the admin is alerted.
     escalationMinutes: { type: Number, default: 30, min: 1, max: 1440 },
     // Cancellations after accepting that a driver may make in a day.

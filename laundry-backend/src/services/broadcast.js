@@ -10,6 +10,7 @@ const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
 const { Zone } = require('../models/Zone');
 const { Shop } = require('../models/Shop');
+const { SellerDriverLink } = require('../models/SellerDriverLink');
 const { ZoneBroadcast: Broadcast, ZoneBroadcastResponse: BroadcastResponse } = require('../models/ZoneBroadcast');
 const { AssignmentTask } = require('../models/AssignmentTask');
 const { getSettings } = require('../models/Settings');
@@ -65,12 +66,19 @@ async function eligibleDrivers(order, settings, leg = 'pickup') {
       String(r.driver),
     ),
   );
-  const candidates = await Driver.find({
-    status: 'approved',
-    online: true,
-    laundryEnabled: { $ne: false },
-    'location.at': { $gt: new Date(now - BROADCAST_LOCATION_MS) },
-  });
+  // A driver who is any seller's own (active link, to any shop) is never
+  // offered an independent broadcast: that priority is theirs alone.
+  const sellerOwned = new Set(
+    (await SellerDriverLink.find({ status: 'active', driver: { $ne: null } }).select('driver')).map((l) => String(l.driver)),
+  );
+  const candidates = (
+    await Driver.find({
+      status: 'approved',
+      online: true,
+      laundryEnabled: { $ne: false },
+      'location.at': { $gt: new Date(now - BROADCAST_LOCATION_MS) },
+    })
+  ).filter((driver) => !sellerOwned.has(driver.id));
   const open = await openJobsByDriver(candidates.map((d) => d._id));
   const { day, slotLabel } = assignment.tripWindow(order, settings, leg);
   const zoneId = order.zone?.id ? String(order.zone.id) : null;
