@@ -632,8 +632,11 @@ async function checkOtp(order, field, otp) {
     { $inc: { shopOtpAttempts: 1 } },
     { returnDocument: 'after' },
   );
-  const locked = new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
-  if (!counted) throw locked;
+  if (!counted) {
+    const ms = order.shopOtpLockedUntil ? order.shopOtpLockedUntil.getTime() - now.getTime() : 0;
+    const minutes = Math.max(1, Math.ceil(ms / 60000));
+    throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+  }
   if (order[field] === otp) {
     await Order.updateOne({ _id: order._id }, { shopOtpAttempts: 0 });
     return;
@@ -643,7 +646,7 @@ async function checkOtp(order, field, otp) {
       { _id: order._id },
       { shopOtpAttempts: 0, shopOtpLockedUntil: new Date(Date.now() + OTP_LOCK_MS) },
     );
-    throw locked;
+    throw new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
   }
   throw new HttpError(400, 'That OTP is not correct. Check with the customer.');
 }

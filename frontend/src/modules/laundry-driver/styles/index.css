@@ -377,6 +377,7 @@ html[data-nav='fade']::view-transition-new(screen) {
 
 :where(.driver-app) .banner {
   padding: 14px 16px;
+  margin-bottom: 12px;
   background: var(--amber-bg);
   border-radius: var(--radius);
   color: var(--amber-ink);

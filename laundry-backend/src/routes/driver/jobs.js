@@ -113,6 +113,13 @@ router.post('/:id/decline', async (req, res) => {
   res.json({ job: job.toClient() });
 });
 
+/** How many whole minutes until this job's OTP lock lifts, for the error message. */
+async function lockMinutesLeft(req) {
+  const job = await Job.findOne(ownJob(req)).select('otpLockedUntil');
+  const ms = job?.otpLockedUntil ? job.otpLockedUntil.getTime() - Date.now() : 0;
+  return Math.max(1, Math.ceil(ms / 60000));
+}
+
 /** Counts the attempt first, so parallel guesses cannot get past the limit. */
 async function checkCustomerOtp(req, otp) {
   const job = await Job.findOneAndUpdate(
@@ -125,16 +132,25 @@ async function checkCustomerOtp(req, otp) {
     { $inc: { otpAttempts: 1 } },
     { returnDocument: 'after' },
   );
-  const locked = new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
-  if (!job) throw locked;
-  if (job.otp === otp) return;
+  if (!job) {
+    const minutes = await lockMinutesLeft(req);
+    throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+  }
+
+  // The job's otp is a copy taken when it was assigned. Check the order's
+  // current code instead, so a customer reading today's code off their app
+  // is never rejected because of a stale copy; keep the job's copy in step.
+  const order = await Order.findOne({ code: job.orderId }).select('pickupOtp deliveryOtp');
+  const current = order && (job.type === 'pickup' ? order.pickupOtp : order.deliveryOtp);
+  if (current && current !== job.otp) await Job.updateOne({ _id: job._id }, { otp: current });
+  if ((current ?? job.otp) === otp) return;
 
   if (job.otpAttempts >= MAX_OTP_ATTEMPTS) {
     await Job.updateOne(
       { _id: job._id },
       { otpAttempts: 0, otpLockedUntil: new Date(Date.now() + OTP_LOCK_MS) },
     );
-    throw locked;
+    throw new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
   }
   throw new HttpError(400, 'That OTP is not correct. Check with the customer.');
 }

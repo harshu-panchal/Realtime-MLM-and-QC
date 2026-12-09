@@ -1445,6 +1445,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 12px 16px;
+  margin-bottom: 12px;
   background: var(--amber-bg);
   border-radius: var(--radius);
   color: var(--amber-ink);
