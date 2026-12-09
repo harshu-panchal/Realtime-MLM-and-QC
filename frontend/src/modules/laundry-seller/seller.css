@@ -346,6 +346,9 @@ section.ls-card,
 .ls-progress span { flex: 1; height: 5px; border-radius: 99px; background: #e6e9f0; }
 .ls-progress .is-done { background: var(--blue); }
 
+.ls-handover-bar { height: 8px; border-radius: 99px; background: #e6e9f0; overflow: hidden; }
+.ls-handover-bar__fill { height: 100%; border-radius: 99px; background: #b42318; }
+
 .ls-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); }
 .ls-icon--danger { background: #fde8e8; color: #b42318; }
 

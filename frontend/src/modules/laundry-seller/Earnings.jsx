@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Wallet } from 'lucide-react'
+import { payWithRazorpay } from '../laundry-app/api/razorpay.js'
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
 
-export default function Earnings({ request }) {
+export default function Earnings({ request, shop }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -43,6 +44,8 @@ export default function Earnings({ request }) {
         </div>
       </div>
 
+      <HandoverToAdmin request={request} shop={shop} wallet={data.wallet} onPaid={load} />
+
       {data.orders.length > 0 && (
         <section className="ls-card">
           <h2>Unpaid orders</h2>
@@ -81,5 +84,79 @@ export default function Earnings({ request }) {
         ))}
       </section>
     </>
+  )
+}
+
+/** What the shop must pay the admin directly, once cash it collected outweighs
+ * what it is owed, and the threshold that blocks new bookings until it is paid. */
+function HandoverToAdmin({ request, shop, wallet, onPaid }) {
+  const [paying, setPaying] = useState(false)
+  const [message, setMessage] = useState({ text: '', error: false })
+  if (!wallet) return null
+  const { outstandingCommission, threshold, commissionHold, progressPercent, canPayOnline } = wallet
+
+  const pay = async () => {
+    setPaying(true)
+    setMessage({ text: '', error: false })
+    try {
+      const init = await request('/earnings/pay/init', { method: 'POST' })
+      let gatewayPaymentId = init.demoPaymentId
+      let signature
+      if (!gatewayPaymentId) {
+        const result = await payWithRazorpay(
+          { keyId: init.keyId, gatewayOrderId: init.gatewayOrderId },
+          { name: shop.ownerName, phone: shop.phone },
+        )
+        if (!result) {
+          setPaying(false)
+          return
+        }
+        gatewayPaymentId = result.gatewayPaymentId
+        signature = result.signature
+      }
+      await request('/earnings/pay/verify', {
+        method: 'POST',
+        body: { gatewayOrderId: init.gatewayOrderId, gatewayPaymentId, signature, expected: init.amount },
+      })
+      setMessage({ text: 'Payment received. Thank you.', error: false })
+      await onPaid()
+    } catch (err) {
+      setMessage({ text: err.message, error: true })
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  return (
+    <section className="ls-card">
+      <h2>Handover to admin</h2>
+      <p className="ls-muted">
+        Cash you have collected for orders can outweigh what you are owed after commission. That difference is
+        yours to hand over.
+      </p>
+      <strong style={outstandingCommission > 0 ? { color: '#b42318' } : undefined}>{rupees(outstandingCommission)}</strong>
+      {threshold > 0 && (
+        <>
+          <div className="ls-handover-bar">
+            <div className="ls-handover-bar__fill" style={{ width: `${progressPercent}%` }} />
+          </div>
+          <span className="ls-muted">
+            {rupees(outstandingCommission)} of {rupees(threshold)} before new bookings are blocked
+          </span>
+        </>
+      )}
+      {commissionHold && (
+        <p className="ls-alert">New bookings are blocked until this is paid.</p>
+      )}
+      {message.text && <p className={message.error ? 'ls-alert' : 'ls-info'}>{message.text}</p>}
+      {outstandingCommission > 0 && (
+        <button type="button" className="ls-primary" disabled={paying || !canPayOnline} onClick={pay}>
+          {paying ? 'Processing…' : 'Pay to admin'}
+        </button>
+      )}
+      {outstandingCommission > 0 && !canPayOnline && (
+        <p className="ls-muted">Online payment is not available right now. Contact support to settle another way.</p>
+      )}
+    </section>
   )
 }

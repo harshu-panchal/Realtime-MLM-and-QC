@@ -140,7 +140,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
           })()}
         {tab === 'orders' && <Orders request={request} {...orders} />}
         {tab === 'drivers' && <Drivers request={request} />}
-        {tab === 'earnings' && <Earnings request={request} />}
+        {tab === 'earnings' && <Earnings request={request} shop={shop} />}
         {tab === 'profile' && <Profile shop={shop} act={act} request={request} onLogout={onLogout} />}
       </main>
     </div>
