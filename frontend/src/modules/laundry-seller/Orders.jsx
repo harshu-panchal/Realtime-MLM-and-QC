@@ -70,7 +70,7 @@ function dueBadge(order) {
   return null
 }
 
-export default function Orders({ request, orders, error, load }) {
+export default function Orders({ request, orders, error, load, commissionHold, onGoToEarnings }) {
   const [done, setDone] = useState(false)
   const [permission, setPermission] = useState(() => window.Notification?.permission)
   // The step or rejection waiting on the owner, as { type, order, action }.
@@ -230,15 +230,26 @@ export default function Orders({ request, orders, error, load }) {
             {(() => {
               const action = primaryAction(order)
               if (!action) return null
+              const blocked = action.step === 'accept' && commissionHold
               return (
-                <button
-                  type="button"
-                  className="ls-primary"
-                  disabled={busy === order.code}
-                  onClick={() => advance(order, action)}
-                >
-                  {action.label}
-                </button>
+                <>
+                  {blocked && (
+                    <p className="ls-alert" role="alert">
+                      Please pay the admin to accept this booking.{' '}
+                      <button type="button" className="ls-link" onClick={onGoToEarnings}>
+                        Pay now
+                      </button>
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="ls-primary"
+                    disabled={busy === order.code || blocked}
+                    onClick={() => advance(order, action)}
+                  >
+                    {action.label}
+                  </button>
+                </>
               )
             })()}
             {!isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && (

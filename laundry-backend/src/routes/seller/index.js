@@ -671,6 +671,11 @@ router.post('/orders/:code/advance', async (req, res) => {
   let order = await findShopOrder(req);
   const step = text(req.body?.step);
   if (!stepsFor(order, await acceptedTrips([order.code])).includes(step)) throw stale();
+  // Outstanding commission at or above the admin's threshold: the booking still
+  // reaches the shop, but it cannot be accepted until that is paid down.
+  if (step === 'accept' && req.shop.commissionHold) {
+    throw new HttpError(403, 'Please pay the admin to accept this booking.');
+  }
   // Checked before the OTP, so a typo does not use up an attempt.
   const pieces = STEPS[step].pieces ? readPieces(req.body, step === 'dropoff') : null;
   if (STEPS[step].otp) await checkOtp(order, STEPS[step].otp, text(req.body?.otp));
