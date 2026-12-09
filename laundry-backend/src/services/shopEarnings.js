@@ -1,23 +1,44 @@
 /**
  * What shops earn: the item total of each delivered, paid order, less anything
  * refunded, the platform's commission and its GST. Offer discounts are the
- * platform's cost, and fees stay with the platform.
+ * platform's cost, and fees stay with the platform — except a leg a seller's
+ * own driver handled: the seller collected that fee, so it is added to what
+ * they are owed, and commission is taken on it too.
  */
 const mongoose = require('mongoose');
 const { Order } = require('../models/Order');
+const { Job } = require('../models/Job');
+const { Shop } = require('../models/Shop');
 const { ShopPayout } = require('../models/ShopPayout');
+const { getSettings } = require('../models/Settings');
 const { round2 } = require('./billing');
 const { HttpError } = require('../utils/http');
 
 function orderEarning(order) {
-  const gross = round2(Math.max(order.subtotal - (order.refunded ?? 0), 0));
+  const base = Math.max(order.subtotal - (order.refunded ?? 0), 0);
+  // Added to the commission base only for a leg the seller's own driver
+  // handled; an independent driver's leg fee stays with the platform.
+  const sellerFees =
+    (order.assignment?.driverType === 'personal' ? (order.pickupFee ?? 0) : 0) +
+    (order.returnAssignment?.driverType === 'personal' ? (order.deliveryFee ?? 0) : 0);
+  const gross = round2(base + sellerFees);
   // Both rates were fixed when the order was booked.
   const rate = order.shop?.commissionRate ?? 0;
   const commission = round2((gross * rate) / 100);
   const commissionGst = round2((commission * (order.shop?.commissionGstRate ?? 0)) / 100);
   // Below zero when the shop took more cash at the door than its share.
   const cash = order.shopCash ?? 0;
-  return { gross, rate, commission, commissionGst, cash, net: round2(gross - commission - commissionGst - cash) };
+  return { gross, sellerFees: round2(sellerFees), rate, commission, commissionGst, cash, net: round2(gross - commission - commissionGst - cash) };
+}
+
+/**
+ * What a shop owes its own drivers for this order's legs — informational
+ * only; the platform never disburses it, the seller settles it outside the
+ * app (services/billing.js sellerDriverPay).
+ */
+async function sellerDriverPayout(orderCode) {
+  const jobs = await Job.find({ orderId: orderCode, assignmentType: 'personal', status: 'done' }).select('pay earning');
+  return round2(jobs.reduce((sum, job) => sum + (job.pay?.gross ?? job.earning ?? 0), 0));
 }
 
 function totals(orders) {
@@ -45,6 +66,29 @@ const owedOrders = (filter, session) =>
     .sort({ deliveredAt: -1 })
     .session(session ?? null);
 
+/** What a shop currently owes the platform in commission (+ its GST), unsettled. */
+async function outstandingCommission(shop) {
+  const sum = totals(await owedOrders({ 'shop.id': shop._id }));
+  return round2(Math.max(sum.commission + sum.commissionGst, 0));
+}
+
+/**
+ * Recomputes whether a shop's outstanding commission has reached the admin's
+ * settlement threshold, and saves the result on the shop. 0 means no
+ * threshold is enforced. Called after delivery/payment and after a payout.
+ */
+async function recomputeCommissionHold(shop) {
+  const settings = await getSettings();
+  const threshold = settings.assignment.commissionSettlementThreshold;
+  const outstanding = await outstandingCommission(shop);
+  const hold = threshold > 0 && outstanding >= threshold;
+  if (hold !== shop.commissionHold) {
+    await Shop.updateOne({ _id: shop._id }, { commissionHold: hold });
+    shop.commissionHold = hold;
+  }
+  return { outstanding, threshold, hold };
+}
+
 /**
  * Records a settlement with a shop, if the balance still matches `expected`.
  * A negative amount is money received from the shop.
@@ -71,6 +115,15 @@ async function payShop(shop, { expected, reference, paidBy }) {
   } finally {
     await session.endSession();
   }
+  await recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
 }
 
-module.exports = { orderEarning, totals, owedOrders, payShop };
+module.exports = {
+  orderEarning,
+  sellerDriverPayout,
+  totals,
+  owedOrders,
+  payShop,
+  outstandingCommission,
+  recomputeCommissionHold,
+};

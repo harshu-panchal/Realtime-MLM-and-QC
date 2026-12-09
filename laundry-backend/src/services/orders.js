@@ -29,6 +29,10 @@ const DELIVERY_BY = '18:30';
 async function afterDelivery(order) {
   await issueInvoice(order);
   await createCommissions(order);
+  if (order.shop?.id) {
+    const shop = await Shop.findById(order.shop.id).select('commissionHold');
+    if (shop) await require('./shopEarnings').recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
+  }
 }
 
 /**

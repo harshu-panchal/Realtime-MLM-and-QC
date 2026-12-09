@@ -149,6 +149,9 @@ async function openShop(id, { session } = {}) {
     ? await Shop.findOne({ _id: id, status: 'approved', open: true }).session(session ?? null)
     : null;
   if (!shop) throw new HttpError(409, 'This shop is not taking orders right now');
+  // Outstanding commission at or above the admin's threshold: no new
+  // bookings until it is paid down. Orders already placed are unaffected.
+  if (shop.commissionHold) throw new HttpError(403, 'This shop cannot take new bookings until its outstanding commission is paid.');
   return shop;
 }
 

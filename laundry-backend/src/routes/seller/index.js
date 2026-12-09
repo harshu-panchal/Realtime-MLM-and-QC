@@ -14,7 +14,9 @@ const logistics = require('../../services/logistics');
 const { cancelFor } = require('../../services/assignment');
 const trips = require('../../services/trips');
 const { Job } = require('../../models/Job');
-const { orderEarning, totals, owedOrders } = require('../../services/shopEarnings');
+const { orderEarning, totals, owedOrders, outstandingCommission, payShop } = require('../../services/shopEarnings');
+const { getSettings } = require('../../models/Settings');
+const razorpay = require('../../services/razorpay');
 const { upload } = require('../../middleware/upload');
 const { photoPath } = require('../../services/shops');
 const { sendUpload } = require('../../utils/sendUpload');
@@ -799,15 +801,65 @@ router.post('/orders/:code/reject', async (req, res) => {
 });
 
 router.get('/earnings', async (req, res) => {
-  const [orders, payouts] = await Promise.all([
+  const [orders, payouts, settings, outstanding] = await Promise.all([
     owedOrders({ 'shop.id': req.shop._id }),
     ShopPayout.find({ shop: req.shop._id }).sort({ at: -1 }).limit(50),
+    getSettings(),
+    outstandingCommission(req.shop),
   ]);
+  const threshold = settings.assignment.commissionSettlementThreshold;
   res.json({
     owed: totals(orders),
     orders: orders.slice(0, 100).map((order) => ({ code: order.code, ...orderEarning(order) })),
     payouts: payouts.map((p) => ({ id: p.id, orders: p.orders, amount: p.amount, reference: p.reference, at: p.at })),
+    // The "handover to admin" box: what is owed, against the threshold that
+    // blocks new bookings once reached.
+    wallet: {
+      outstandingCommission: outstanding,
+      threshold,
+      commissionHold: req.shop.commissionHold,
+      progressPercent: threshold > 0 ? Math.min(100, Math.round((outstanding / threshold) * 100)) : 0,
+      canPayOnline: razorpay.isConfigured() || process.env.NODE_ENV !== 'production',
+    },
   });
+});
+
+/** Starts an online payment of the shop's outstanding commission. */
+router.post('/earnings/pay/init', async (req, res) => {
+  const live = razorpay.isConfigured();
+  if (!live && process.env.NODE_ENV === 'production') {
+    throw new HttpError(503, 'Online payment is not available. Contact support to settle by another method.');
+  }
+  const outstanding = await outstandingCommission(req.shop);
+  if (!outstanding) throw new HttpError(409, 'There is no outstanding commission to pay');
+
+  const receipt = `COMM_${req.shop.id}_${crypto.randomBytes(6).toString('hex')}`;
+  const gatewayOrderId = live ? await razorpay.createGatewayOrder(outstanding, receipt) : receipt;
+  const demoPaymentId = live ? null : `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  res.json({
+    amount: outstanding,
+    gatewayOrderId,
+    keyId: live ? razorpay.keyId() : null,
+    ...(demoPaymentId && { demoPaymentId }),
+  });
+});
+
+/** Verifies the payment and settles the shop's unpaid orders for it. */
+router.post('/earnings/pay/verify', async (req, res) => {
+  const live = razorpay.isConfigured();
+  const { gatewayOrderId, gatewayPaymentId, signature, expected } = req.body ?? {};
+  if (!text(gatewayOrderId) || !text(gatewayPaymentId)) throw new HttpError(400, 'Payment reference is required');
+  if (live && !razorpay.isSigned(gatewayOrderId, gatewayPaymentId, signature)) {
+    throw new HttpError(400, 'The payment could not be verified');
+  }
+  const sum = await totals(await owedOrders({ 'shop.id': req.shop._id }));
+  const amount = Number(expected);
+  if (!Number.isFinite(amount) || amount !== sum.amount) {
+    throw new HttpError(409, 'The amount owed has changed. Refresh and try again.');
+  }
+  await payShop(req.shop, { expected: sum.amount, reference: gatewayPaymentId, paidBy: 'seller' });
+  const outstanding = await outstandingCommission(req.shop);
+  res.json({ ok: true, outstandingCommission: outstanding, commissionHold: req.shop.commissionHold });
 });
 
 /** Orders booked from this shop. The hand-over codes stay private. */
