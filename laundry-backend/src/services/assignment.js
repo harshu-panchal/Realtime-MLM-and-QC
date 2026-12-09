@@ -17,6 +17,7 @@
 const { Order, STAGE } = require('../models/Order');
 const { Job } = require('../models/Job');
 const { Driver } = require('../models/Driver');
+const { Shop } = require('../models/Shop');
 const { JobEvent } = require('../models/JobEvent');
 const { ZoneBroadcast: Broadcast } = require('../models/ZoneBroadcast');
 const { AssignmentTask } = require('../models/AssignmentTask');
@@ -173,9 +174,14 @@ async function expireWindow(code, { force = false, now = new Date(), leg = 'pick
     to: 'PERSONAL_ASSIGNMENT_EXPIRED',
     leg,
   });
+  // A personal broadcast that nobody answered is done too; it reused this window.
+  await Broadcast.updateMany(
+    { orderCode: code, tripType: leg, scope: 'seller', status: 'active' },
+    { status: 'expired', closedAt: now, closeReason: 'No driver accepted in time' },
+  );
   const { assignment: rules } = await getSettings();
   // Only once the seller's time has really ended, and only if an admin switched it on.
-  if (rules.autoBroadcast && rules.independentDriversEnabled) {
+  if ((rules.autoBroadcast || rules.autoPersonalBroadcast) && rules.independentDriversEnabled) {
     await require('./broadcast')
       .startFor(code, leg)
       .catch((err) => console.warn('Automatic broadcast skipped', code, err.message));
@@ -245,6 +251,21 @@ async function reconcile() {
     for (const order of waiting) {
       if (!latestDeadline(order, settings, now, leg) || !settings.assignment.personalDriversEnabled) {
         await expireWindow(order.code, { force: true, leg });
+        continue;
+      }
+      // With the setting on, ask the seller's own drivers first, automatically,
+      // instead of waiting for the seller to send an estimate by hand.
+      if (settings.assignment.autoPersonalBroadcast && order.shop?.id) {
+        const shop = await Shop.findById(order.shop.id).select('driverPricing');
+        const started = shop
+          ? await require('./broadcast')
+              .startPersonal(order, shop, leg)
+              .catch((err) => {
+                console.warn('Automatic personal broadcast skipped', order.code, err.message);
+                return null;
+              })
+          : null;
+        if (!started) await expireWindow(order.code, { force: true, leg });
       }
     }
 
@@ -468,7 +489,7 @@ async function onJobChange(job) {
 
   if (job.status === 'assigned') {
     const moved = await Order.updateOne(
-      { code: job.orderId, [path(leg, 'state')]: { $in: ['PERSONAL_ASSIGNED', 'BROADCASTING'] } },
+      { code: job.orderId, [path(leg, 'state')]: { $in: ['PERSONAL_ASSIGNED', 'BROADCASTING', 'PERSONAL_WINDOW'] } },
       {
         [path(leg, 'state')]: 'DRIVER_ASSIGNED',
         [path(leg, 'driverType')]: job.assignmentType === 'personal' ? 'personal' : 'independent',

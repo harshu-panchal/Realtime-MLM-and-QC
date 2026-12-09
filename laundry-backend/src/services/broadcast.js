@@ -205,6 +205,74 @@ async function startFor(code, leg = 'pickup') {
   if (order && shop) await start(order, shop, { system: true, leg });
 }
 
+/**
+ * Automatically asks only the seller's own eligible drivers, with priority,
+ * before any independent driver is asked. Reuses the `PERSONAL_WINDOW` state
+ * and its deadline task, so the existing timer/expiry plumbing (and a seller's
+ * manual `assignPersonal` override while it is open) both keep working as is.
+ * Returns the broadcast, or null if there was nothing to ask (the caller
+ * should then move straight on to an independent broadcast).
+ */
+async function startPersonal(order, shop, leg = 'pickup') {
+  const a = stateOf(order, leg);
+  if (a?.state !== 'AWAITING_ESTIMATE') return null;
+  const settings = await getSettings();
+  if (!settings.assignment.personalDriversEnabled) return null;
+
+  const rows = (await assignment.personalDrivers(shop._id, order, leg)).filter((r) => r.eligible);
+  if (!rows.length) return null;
+
+  const minutes = shop.driverPricing?.priorityWaitMinutes ?? settings.assignment.personalOfferMinutes;
+  const now = new Date();
+  const deadline = new Date(now.getTime() + minutes * 60_000);
+
+  let broadcast;
+  try {
+    broadcast = await Broadcast.create({
+      orderCode: order.code,
+      shop: order.shop.id,
+      zone: order.zone?.id ?? null,
+      zoneName: order.zone?.name ?? '',
+      tripType: leg,
+      scope: 'seller',
+      attempt: 1,
+      expiresAt: deadline,
+      targets: rows.map((r) => r._driver._id),
+      startedBy: 'system',
+    });
+  } catch (err) {
+    if (err.code !== 11000) throw err;
+    return null; // one is already running for this trip
+  }
+
+  const claimed = await Order.findOneAndUpdate(
+    { _id: order._id, cancelled: false, stage: LEGS[leg].stage, [path(leg, 'state')]: 'AWAITING_ESTIMATE' },
+    {
+      [path(leg, 'state')]: 'PERSONAL_WINDOW',
+      [path(leg, 'estimatedMinutes')]: minutes,
+      [path(leg, 'estimateSetAt')]: now,
+      [path(leg, 'personalDeadlineAt')]: deadline,
+    },
+    { returnDocument: 'after' },
+  );
+  if (!claimed) {
+    await Broadcast.deleteOne({ _id: broadcast._id, status: 'active' });
+    return null;
+  }
+
+  await assignment.schedule(order.code, deadline, taskType(leg, 'deadline'));
+  await assignment.logEvent(order.code, 'personal_broadcast_started', {
+    broadcast,
+    from: 'AWAITING_ESTIMATE',
+    to: 'PERSONAL_WINDOW',
+    actorType: 'system',
+    note: `${rows.length} of the seller's own drivers, ${minutes} min`,
+    leg,
+  });
+  await require('./notifier').announceBroadcasts().catch((err) => console.warn('Broadcast push failed:', err.message));
+  return broadcast;
+}
+
 // ---------------------------------------------------------------- driver side
 
 /** One driver's open requests. Carries nothing that identifies the customer. */
@@ -316,11 +384,17 @@ async function accept(driver, id) {
   }
 
   try {
+    const personal = broadcast.scope === 'seller';
+    const requiredState = personal ? 'PERSONAL_WINDOW' : 'BROADCASTING';
     const latest = await Order.findById(order._id);
-    if (!stillOpen(latest) || stateOf(latest, leg)?.state !== 'BROADCASTING') {
+    if (!stillOpen(latest) || stateOf(latest, leg)?.state !== requiredState) {
       throw new HttpError(409, 'This request is no longer available');
     }
-    await assignDriver(latest, fresh, { assignmentType: 'broadcast', shopId: broadcast.shop });
+    await assignDriver(latest, fresh, {
+      assignmentType: personal ? 'personal' : 'broadcast',
+      personal,
+      shopId: broadcast.shop,
+    });
     const job = await Job.findOneAndUpdate(
       { orderId: broadcast.orderCode, type: leg, current: true, driver: driver._id, status: 'offered' },
       { status: 'assigned', acceptedAt: new Date(), broadcast: broadcast._id },
@@ -334,13 +408,13 @@ async function accept(driver, id) {
       { $setOnInsert: { orderCode: broadcast.orderCode, action: 'accepted', at: new Date() } },
       { upsert: true },
     );
-    await closeTask(broadcast.orderCode, taskType(leg, 'expiry'));
+    await closeTask(broadcast.orderCode, personal ? taskType(leg, 'deadline') : taskType(leg, 'expiry'));
     await closeTask(broadcast.orderCode, taskType(leg, 'escalate'));
     await assignment.logEvent(broadcast.orderCode, 'broadcast_accepted', {
       job,
       broadcast,
       driver,
-      from: 'BROADCASTING',
+      from: requiredState,
       to: 'DRIVER_ASSIGNED',
       actorType: 'driver',
       actorId: driver._id,
@@ -389,11 +463,12 @@ async function cancel(order, leg = 'pickup') {
     { returnDocument: 'after' },
   );
   if (!ended) throw new HttpError(409, 'There is no running broadcast.');
+  const fromState = ended.scope === 'seller' ? 'PERSONAL_WINDOW' : 'BROADCASTING';
   await Order.updateOne(
-    { code: order.code, [path(leg, 'state')]: 'BROADCASTING' },
+    { code: order.code, [path(leg, 'state')]: fromState },
     { [path(leg, 'state')]: 'PERSONAL_ASSIGNMENT_EXPIRED' },
   );
-  await closeTask(order.code, taskType(leg, 'expiry'));
+  await closeTask(order.code, ended.scope === 'seller' ? taskType(leg, 'deadline') : taskType(leg, 'expiry'));
   await assignment.logEvent(order.code, 'broadcast_cancelled', {
     broadcast: ended,
     actorType: 'seller',
@@ -510,6 +585,7 @@ async function sellerView(order, settings, leg = 'pickup') {
 module.exports = {
   start,
   startFor,
+  startPersonal,
   accept,
   reject,
   cancel,

@@ -567,4 +567,67 @@ describe('Zone broadcast', () => {
     await Settings.updateOne({ key: 'main' }, { 'assignment.independentDriversEnabled': false });
     assert.equal((await startBroadcast(order)).status, 403);
   });
+
+  describe('automatic personal-first broadcast', () => {
+    beforeEach(async () => {
+      await Settings.updateOne({ key: 'main' }, { 'assignment.autoPersonalBroadcast': true });
+    });
+
+    after(async () => {
+      await Settings.updateOne({ key: 'main' }, { 'assignment.autoPersonalBroadcast': false });
+    });
+
+    it('asks only the seller’s own eligible drivers first, automatically, and assigns the one who accepts', async () => {
+      const mine = await makeDriver();
+      await SellerDriverLink.create({ shop: who.shop._id, driver: mine.driver._id, phone: mine.driver.phone, name: 'Mine', status: 'active' });
+      const order = await makeOrder();
+
+      await assignment.tick();
+      assert.equal((await fresh(order)).assignment.state, 'PERSONAL_WINDOW');
+      const personal = await ZoneBroadcast.findOne({ orderCode: order.code, status: 'active' });
+      assert.equal(personal.scope, 'seller');
+      assert.deepEqual(personal.targets.map(String), [mine.driver.id]);
+
+      const res = await accept(personal.id, mine.token);
+      assert.equal(res.status, 200);
+      const settled = await fresh(order);
+      assert.equal(settled.assignment.state, 'DRIVER_ASSIGNED');
+      assert.equal(settled.assignment.driverType, 'personal');
+
+      await SellerDriverLink.deleteMany({ shop: who.shop._id });
+    });
+
+    it('falls through to an independent broadcast once the seller’s own drivers let the window pass', async () => {
+      const mine = await makeDriver();
+      await SellerDriverLink.create({ shop: who.shop._id, driver: mine.driver._id, phone: mine.driver.phone, name: 'Mine', status: 'active' });
+      const other = await makeDriver();
+      const order = await makeOrder();
+
+      await assignment.tick();
+      assert.equal((await fresh(order)).assignment.state, 'PERSONAL_WINDOW');
+
+      const past = new Date(Date.now() - 1000);
+      await Order.updateOne({ _id: order._id }, { 'assignment.personalDeadlineAt': past });
+      await AssignmentTask.updateOne({ orderCode: order.code, type: 'personal_deadline' }, { runAt: past });
+      await assignment.tick();
+
+      const settled = await fresh(order);
+      assert.equal(settled.assignment.state, 'BROADCASTING');
+      const independent = await active(order);
+      assert.equal(independent.scope, 'independent');
+      assert.deepEqual(independent.targets.map(String), [other.driver.id]);
+
+      await SellerDriverLink.deleteMany({ shop: who.shop._id });
+    });
+
+    it('starts an independent broadcast right away when the seller has no eligible driver of their own', async () => {
+      await makeDriver();
+      const order = await makeOrder();
+
+      await assignment.tick();
+      const settled = await fresh(order);
+      assert.equal(settled.assignment.state, 'BROADCASTING');
+      assert.equal((await active(order)).scope, 'independent');
+    });
+  });
 });
