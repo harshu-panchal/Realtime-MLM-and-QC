@@ -34,6 +34,32 @@ export const sellerPayableAmount = (seller, walletAmount = 0, groupTotal = 0) =>
 const buildUpiLink = ({ upiId, payeeName, amount, note }) =>
   `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName || "Seller")}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note || "Order payment")}`;
 
+const isCapacitorApp = () => {
+  try {
+    return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+};
+
+// Android app built as a plain WebView wrapper (not Capacitor): opening a upi:// link in the
+// page itself makes the wrapper show its "No Internet Connection" error page and the checkout
+// is lost. There the link is opened from a hidden frame so the checkout page always stays.
+const isWrapperWebView = () =>
+  !isCapacitorApp() && /; wv\)/.test(typeof navigator !== "undefined" ? navigator.userAgent : "");
+
+const openUpiLink = (link) => {
+  if (isWrapperWebView()) {
+    const frame = document.createElement("iframe");
+    frame.style.display = "none";
+    frame.src = link;
+    document.body.appendChild(frame);
+    setTimeout(() => frame.remove(), 3000);
+    return;
+  }
+  window.location.href = link;
+};
+
 const isPhoneDevice = () => {
   try {
     if (Capacitor.isNativePlatform()) return true;
@@ -93,7 +119,16 @@ const DirectPaymentDetails = ({
       return;
     }
     setSellerNotice(sid, "After paying in your UPI app, come back here, enter the UTR and upload the payment screenshot.");
-    window.location.href = buildUpiLink({ upiId: d.upiId, payeeName: d.shopName, amount, note: "Order payment" });
+    openUpiLink(buildUpiLink({ upiId: d.upiId, payeeName: d.shopName, amount, note: "Order payment" }));
+    // UPI app did not open (page still on screen): tell the customer the other ways to pay.
+    setTimeout(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        setSellerNotice(
+          sid,
+          `If your UPI app did not open: copy the UPI ID ${d.upiId} (copy button below) and pay ${inr(amount)} in any UPI app${d.qrImage ? ", or scan the QR" : ""}. Then come back, enter the UTR and upload the screenshot.`,
+        );
+      }
+    }, 2500);
   };
 
   const handleScreenshot = async (sid, file) => {
