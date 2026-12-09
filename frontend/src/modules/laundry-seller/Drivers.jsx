@@ -45,6 +45,7 @@ export default function Drivers({ request }) {
 
   return (
     <>
+      <DriverSettings request={request} />
       <button type="button" className="ls-primary" onClick={() => setAdding(true)}>
         <UserPlus size={18} /> Invite a driver
       </button>
@@ -89,6 +90,117 @@ export default function Drivers({ request }) {
         />
       )}
     </>
+  )
+}
+
+/** What the seller's own drivers are paid, and how long they get priority
+ * over independent drivers, before a booking is broadcast more widely. The
+ * platform never pays this money out: it is settled by the seller directly. */
+function DriverSettings({ request }) {
+  const [open, setOpen] = useState(false)
+  const [settings, setSettings] = useState(null)
+  const [form, setForm] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState({ text: '', error: false })
+
+  useEffect(() => {
+    if (!open || settings) return
+    request('/drivers/pricing')
+      .then((data) => {
+        setSettings(data)
+        setForm({
+          pickup: { baseFee: String(data.pickup.baseFee), includedKm: String(data.pickup.includedKm), perKmAfter: String(data.pickup.perKmAfter) },
+          delivery: { baseFee: String(data.delivery.baseFee), includedKm: String(data.delivery.includedKm), perKmAfter: String(data.delivery.perKmAfter) },
+          priorityWaitMinutes: data.priorityWaitMinutes === null ? '' : String(data.priorityWaitMinutes),
+        })
+      })
+      .catch((err) => setMessage({ text: err.message, error: true }))
+  }, [open, settings, request])
+
+  const setRate = (leg, field, value) =>
+    setForm((f) => ({ ...f, [leg]: { ...f[leg], [field]: value } }))
+
+  const save = async () => {
+    setSaving(true)
+    setMessage({ text: '', error: false })
+    try {
+      const body = {
+        pickup: { baseFee: Number(form.pickup.baseFee) || 0, includedKm: Number(form.pickup.includedKm) || 0, perKmAfter: Number(form.pickup.perKmAfter) || 0 },
+        delivery: { baseFee: Number(form.delivery.baseFee) || 0, includedKm: Number(form.delivery.includedKm) || 0, perKmAfter: Number(form.delivery.perKmAfter) || 0 },
+        priorityWaitMinutes: form.priorityWaitMinutes === '' ? null : Number(form.priorityWaitMinutes),
+      }
+      const updated = await request('/drivers/pricing', { method: 'PUT', body })
+      setSettings(updated)
+      setMessage({ text: 'Saved.', error: false })
+    } catch (err) {
+      setMessage({ text: err.message, error: true })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="ls-card">
+      <button type="button" className="ls-ghost" onClick={() => setOpen((v) => !v)}>
+        Driver settings {open ? '▲' : '▼'}
+      </button>
+      {open && (
+        <>
+          <p className="ls-muted">
+            What you pay your own drivers, and how long they get first chance at a booking before it goes to any
+            available driver. You settle this with your drivers yourself, outside the app.
+          </p>
+          {!form ? (
+            <span className="ls-spinner" role="status" aria-label="Loading" />
+          ) : (
+            <div className="ls-form">
+              {['pickup', 'delivery'].map((leg) => (
+                <div key={leg}>
+                  <h3 className="ls-section">{leg === 'pickup' ? 'Pickup' : 'Delivery'}</h3>
+                  <label>
+                    Base fee (₹)
+                    <input
+                      inputMode="decimal"
+                      value={form[leg].baseFee}
+                      onChange={(e) => setRate(leg, 'baseFee', e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Included distance (km)
+                    <input
+                      inputMode="decimal"
+                      value={form[leg].includedKm}
+                      onChange={(e) => setRate(leg, 'includedKm', e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Extra per km after that (₹)
+                    <input
+                      inputMode="decimal"
+                      value={form[leg].perKmAfter}
+                      onChange={(e) => setRate(leg, 'perKmAfter', e.target.value)}
+                    />
+                  </label>
+                </div>
+              ))}
+              <label>
+                Priority wait time (minutes)
+                <input
+                  inputMode="numeric"
+                  placeholder={`Platform default: ${settings?.defaultPriorityWaitMinutes ?? 15}`}
+                  value={form.priorityWaitMinutes}
+                  onChange={(e) => setForm((f) => ({ ...f, priorityWaitMinutes: e.target.value }))}
+                />
+              </label>
+              {message.text && <p className={message.error ? 'ls-alert' : 'ls-info'}>{message.text}</p>}
+              <button type="button" className="ls-primary" disabled={saving} onClick={save}>
+                {saving ? 'Saving…' : 'Save driver settings'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
