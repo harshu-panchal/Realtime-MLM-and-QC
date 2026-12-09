@@ -15,6 +15,7 @@ router.use('/sellers', requireDriver, require('./sellers'));
 router.use('/jobs', requireDriver, requireApproved, jobs);
 router.use('/requests', requireDriver, requireApproved, require('./requests'));
 router.use('/history', requireDriver, requireApproved, history);
+router.use('/payout', requireDriver, requireApproved, require('./payout'));
 router.use(
   '/notifications',
   requireDriver,

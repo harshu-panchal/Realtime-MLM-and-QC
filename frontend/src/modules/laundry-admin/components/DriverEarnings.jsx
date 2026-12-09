@@ -7,7 +7,11 @@ import { LoadState, Stale, Table } from './ui.jsx'
 /** What drivers are owed, and the record of what they have been paid. */
 export default function DriverEarnings() {
   const { data, error, reload } = useResource('/finance/driver-earnings', { interval: 15_000 })
+  const { data: requests, reload: reloadRequests } = useResource('/finance/driver-payout-requests', {
+    interval: 15_000,
+  })
   const [run, busy] = useAction()
+  const [requestBusy, setRequestBusy] = useState(null)
   const [paying, setPaying] = useState(null)
 
   if (!data) return <LoadState error={error} onRetry={reload} />
@@ -19,11 +23,52 @@ export default function DriverEarnings() {
     })
     if (result) setPaying(null)
     reload()
+    reloadRequests()
+  }
+
+  const decide = async (request, decision) => {
+    setRequestBusy(request.id)
+    await run(`/finance/driver-payout-requests/${request.id}/${decision}`, {
+      message: decision === 'approve' ? 'Payout request approved and paid' : 'Payout request rejected',
+    })
+    setRequestBusy(null)
+    reload()
+    reloadRequests()
   }
 
   return (
     <>
       <Stale error={error} />
+      <h2 className="section-title">Payout requests</h2>
+      <Table columns={['Requested', 'Driver', 'Trips', 'Amount', '']} empty="No driver has requested a payout.">
+        {(requests ?? []).map((row) => (
+          <tr key={row.id}>
+            <td>{dateTime(row.requestedAt)}</td>
+            <td className="strong">{row.driverName}</td>
+            <td>{row.jobs}</td>
+            <td className="strong">{formatRupees(row.amount)}</td>
+            <td>
+              <button
+                type="button"
+                className="button button--green button--small"
+                disabled={requestBusy === row.id}
+                onClick={() => decide(row, 'approve')}
+              >
+                Approve &amp; pay
+              </button>{' '}
+              <button
+                type="button"
+                className="button button--small"
+                disabled={requestBusy === row.id}
+                onClick={() => decide(row, 'reject')}
+              >
+                Reject
+              </button>
+            </td>
+          </tr>
+        ))}
+      </Table>
+
       <h2 className="section-title">To be paid</h2>
       <Table
         columns={['Driver', 'Trips', 'Trip fees', 'Commission', 'GST', 'Incentives', 'To pay', 'Cash held', '']}

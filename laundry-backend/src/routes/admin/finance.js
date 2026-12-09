@@ -5,7 +5,8 @@ const { Withdrawal, Commission, Refund } = require('../../models/Finance');
 const { DriverPayout } = require('../../models/DriverPayout');
 const { driverStats } = require('../../services/driverStats');
 const { moveMoney } = require('../../services/wallet');
-const { unpaidByDriver, payDriver } = require('../../services/driverEarnings');
+const { unpaidByDriver, payDriver, approvePayoutRequest, rejectPayoutRequest } = require('../../services/driverEarnings');
+const { DriverPayoutRequest } = require('../../models/DriverPayoutRequest');
 const { financeSummary } = require('../../services/financeSummary');
 const { periodStarts, dateRange, requireId } = require('../../utils/query');
 const { HttpError, text } = require('../../utils/http');
@@ -86,6 +87,36 @@ router.post('/drivers/:id/payout', async (req, res) => {
 
   await payDriver(driver, { expected, reference, paidBy: req.admin.email });
   res.status(201).json({ ok: true });
+});
+
+router.get('/driver-payout-requests', async (_req, res) => {
+  const requests = await DriverPayoutRequest.find({ status: 'pending' })
+    .sort({ requestedAt: 1 })
+    .populate('driver', 'name');
+  res.json(
+    requests.map((r) => ({
+      id: r.id,
+      driverId: r.driver?.id,
+      driverName: r.driver?.name ?? 'Removed driver',
+      amount: r.amount,
+      jobs: r.jobs,
+      requestedAt: r.requestedAt,
+    })),
+  );
+});
+
+router.post('/driver-payout-requests/:id/approve', async (req, res) => {
+  const request = await DriverPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This request has already been decided');
+  await approvePayoutRequest(request, { paidBy: req.admin.email });
+  res.json({ ok: true });
+});
+
+router.post('/driver-payout-requests/:id/reject', async (req, res) => {
+  const request = await DriverPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This request has already been decided');
+  await rejectPayoutRequest(request, { decidedBy: req.admin.email });
+  res.json({ ok: true });
 });
 
 router.get('/', async (_req, res) => {

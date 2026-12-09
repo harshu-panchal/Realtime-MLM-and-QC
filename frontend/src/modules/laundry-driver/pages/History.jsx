@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
 import { dayKey, formatRupees, historyDetail, plural, shortDate } from '../utils/utils.js'
@@ -5,11 +6,27 @@ import CountUp from '../components/CountUp.jsx'
 import Icon from '../components/Icon.jsx'
 import LoadState from '../components/LoadState.jsx'
 import PayBreakdown from '../components/PayBreakdown.jsx'
+import { useToast } from '../components/Toast.jsx'
 import { Link } from '../routes/router.jsx'
 
 export default function History() {
-  const { driver } = useSession()
+  const { driver, request } = useSession()
   const { data, error, reload } = useResource('/history')
+  const { data: payoutData, reload: reloadPayout } = useResource('/payout', { interval: 15_000 })
+  const showToast = useToast()
+  const [requesting, setRequesting] = useState(false)
+
+  const requestPayout = async () => {
+    setRequesting(true)
+    try {
+      await request('/payout', { method: 'POST' })
+      showToast('Payout requested. The office will review it.')
+    } catch (err) {
+      showToast(err.message)
+    }
+    await reloadPayout()
+    setRequesting(false)
+  }
 
   if (!data) {
     const pending = error?.status === 403 && driver?.status !== 'approved'
@@ -61,6 +78,25 @@ export default function History() {
           </div>
           <strong>{formatRupees(owed)}</strong>
         </section>
+
+        {(() => {
+          const pending = payoutData?.requests?.find((r) => r.status === 'pending')
+          if (pending) {
+            return (
+              <p className="banner">
+                Payout request of {formatRupees(pending.amount)} sent — waiting for the office to approve it.
+              </p>
+            )
+          }
+          if (owed > 0) {
+            return (
+              <button type="button" className="button button--primary" disabled={requesting} onClick={requestPayout}>
+                Request payout of {formatRupees(owed)}
+              </button>
+            )
+          }
+          return null
+        })()}
 
         <dl className="history-stats">
           {[

@@ -1,6 +1,7 @@
 const { Job } = require('../models/Job');
 const { Incentive } = require('../models/Incentive');
 const { DriverPayout } = require('../models/DriverPayout');
+const { DriverPayoutRequest } = require('../models/DriverPayoutRequest');
 const { round2 } = require('./billing');
 const { HttpError } = require('../utils/http');
 
@@ -99,4 +100,45 @@ async function payDriver(driver, { expected, reference, paidBy }) {
   return payout;
 }
 
-module.exports = { tripTotals, earnings, unpaidByDriver, payDriver };
+/** What this driver is currently owed by the platform (bulk, all unpaid broadcast trips). */
+const owedToDriver = (driver) =>
+  earnings({ driver: driver._id, ...PLATFORM_PAYABLE, payoutId: null }, { driver: driver._id, payoutId: null });
+
+/** Driver asks to be paid everything owed so far; one pending request at a time. */
+async function requestPayout(driver) {
+  const existing = await DriverPayoutRequest.findOne({ driver: driver._id, status: 'pending' });
+  if (existing) throw new HttpError(409, 'A payout request is already pending');
+
+  const owed = await owedToDriver(driver);
+  if (owed.total <= 0) throw new HttpError(409, 'Nothing is owed to you yet');
+
+  return DriverPayoutRequest.create({ driver: driver._id, amount: owed.total, jobs: owed.jobs });
+}
+
+/** Admin approves a pending request: pays the driver everything currently owed. */
+async function approvePayoutRequest(request, { paidBy }) {
+  const payout = await payDriver(
+    { _id: request.driver },
+    { expected: request.amount, reference: `Payout request ${request._id}`, paidBy },
+  );
+  request.set({ status: 'approved', decidedAt: new Date(), decidedBy: paidBy, payout: payout._id });
+  await request.save();
+  return payout;
+}
+
+/** Admin rejects a pending request; the driver can request again later. */
+async function rejectPayoutRequest(request, { decidedBy }) {
+  request.set({ status: 'rejected', decidedAt: new Date(), decidedBy });
+  await request.save();
+}
+
+module.exports = {
+  tripTotals,
+  earnings,
+  unpaidByDriver,
+  payDriver,
+  owedToDriver,
+  requestPayout,
+  approvePayoutRequest,
+  rejectPayoutRequest,
+};
