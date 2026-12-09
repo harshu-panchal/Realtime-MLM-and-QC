@@ -21,6 +21,8 @@ const FLAGS = [
   ['sellerZoneOverride', 'Sellers may serve zones beyond their own'],
   ['customerChangesEnabled', 'Customers may change their pickup or return method'],
   ['returnChangeAfterHandover', 'Allow return changes after the clothes reach the shop (with seller approval)'],
+  ['pickupChargesEnabled', 'Charge customers a pickup fee (Billing → customer pickup rate)'],
+  ['returnChargesEnabled', 'Charge customers a delivery fee (Billing → customer delivery rate)'],
 ];
 
 const NUMBERS = [
@@ -95,8 +97,9 @@ async function updateAdmin(input, actor) {
     if (FEES.some(([k]) => k === key)) settings.billing[key] = value;
     else settings.logistics[key] = value;
   }
-  settings.logistics.pickupChargesEnabled = false;
-  settings.logistics.returnChargesEnabled = false;
+  // Out of scope here: a seller's own override of the platform's customer
+  // fee. The seller-configurable rates are their own driver pay (Seller →
+  // Driver Settings), not a second customer-facing fee.
   settings.logistics.sellerFeeOverride = false;
   settings.billing.platformFee = 0;
   settings.billing.pickupFee = 0;
@@ -164,10 +167,10 @@ async function describeSeller(shop, settings, zones) {
       extraZones: rules.sellerZoneOverride,
     },
     platform: {
-      pickupFee: 0,
-      deliveryFee: 0,
-      pickupChargesEnabled: false,
-      returnChargesEnabled: false,
+      pickupFee: settings.billing.customerFee.pickup,
+      deliveryFee: settings.billing.customerFee.delivery,
+      pickupChargesEnabled: rules.pickupChargesEnabled,
+      returnChargesEnabled: rules.returnChargesEnabled,
     },
     shop: {
       name: shop.name,

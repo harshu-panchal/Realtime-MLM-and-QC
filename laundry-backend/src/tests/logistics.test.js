@@ -33,6 +33,8 @@ const dispatch = require('../services/dispatch');
 const notifier = require('../services/notifier');
 const push = require('../services/push');
 const { sweep } = require('../services/logisticsSweep');
+const { straightLineKm, ROAD_FACTOR } = require('../services/distance');
+const { tieredFee } = require('../services/billing');
 const { sha256 } = require('../utils/otp');
 const { dayKey, addDays } = require('../utils/time');
 
@@ -733,5 +735,61 @@ describe('Customer-selectable pickup and return', () => {
       headers: ADMIN,
       body: { ...updated.billing, shopCommissionRate: 10 },
     });
+  });
+
+  it('charges the tiered base+included-km+extra-km fee once the admin switches it on', async () => {
+    const before_ = await ok('/admin/billing', { headers: ADMIN });
+    await ok('/admin/logistics/settings', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: { pickupChargesEnabled: true, returnChargesEnabled: true },
+    });
+    await ok('/admin/billing', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: {
+        ...before_.billing,
+        customerFee: {
+          pickup: { baseFee: 40, includedKm: 2, perKmAfter: 10 },
+          delivery: { baseFee: 40, includedKm: 2, perKmAfter: 10 },
+        },
+      },
+    });
+
+    const km = straightLineKm(PIN, { lat: PIN.lat + 0.02, lng: PIN.lng }) * ROAD_FACTOR;
+    const expectedPickup = tieredFee({ baseFee: 40, includedKm: 2, perKmAfter: 10 }, km).amount;
+
+    const quote = await ok('/customer/quote', {
+      token: who.customer,
+      body: {
+        items: [{ id: who.item, qty: 2 }],
+        shopId: who.shopId,
+        addressId: who.home,
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELF_COLLECTION',
+      },
+    });
+    assert.ok(expectedPickup > 0, 'the fixture distance should exceed the included 2 km');
+    assert.equal(quote.bill.pickupFee, expectedPickup);
+    assert.equal(quote.bill.deliveryFee, 0);
+    assert.equal(quote.bill.total, Math.round(200 + expectedPickup));
+
+    // Switching the charges back off (as the suite found them) returns to ₹0.
+    await ok('/admin/logistics/settings', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: { pickupChargesEnabled: false, returnChargesEnabled: false },
+    });
+    const after_ = await ok('/customer/quote', {
+      token: who.customer,
+      body: {
+        items: [{ id: who.item, qty: 2 }],
+        shopId: who.shopId,
+        addressId: who.home,
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELF_COLLECTION',
+      },
+    });
+    assert.equal(after_.bill.pickupFee, 0);
   });
 });

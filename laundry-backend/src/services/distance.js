@@ -91,4 +91,4 @@ function readShop(input) {
   return { address, ...point };
 }
 
-module.exports = { tripDistance, straightLineKm, readShop, hasPoint, hasRoadKey, MAX_TRIP_KM };
+module.exports = { tripDistance, straightLineKm, readShop, hasPoint, hasRoadKey, MAX_TRIP_KM, ROAD_FACTOR };

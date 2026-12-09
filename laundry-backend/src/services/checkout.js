@@ -165,6 +165,8 @@ async function quote(
     useWallet: Boolean(useWallet),
     paymentMethod,
     offerSettings: settings.offerSettings ?? {},
+    pickupFee: legs.fees.pickupFee,
+    deliveryFee: legs.fees.deliveryFee,
   });
 
   return {
@@ -288,6 +290,8 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     useWallet,
     paymentMethod: method,
     offerSettings: settings.offerSettings ?? {},
+    pickupFee: legs.fees.pickupFee,
+    deliveryFee: legs.fees.deliveryFee,
   });
 
   if (body?.expectedTotal !== undefined && body?.expectedTotal !== null) {

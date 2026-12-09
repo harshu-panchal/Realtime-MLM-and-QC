@@ -53,19 +53,22 @@ function computeBill({
   useWallet = false,
   paymentMethod = 'cod',
   offerSettings = {},
+  // ₹0 unless the admin has switched on real pickup/delivery charges
+  // (services/logistics.js legFees); the platform fee stays retired.
+  pickupFee: pickupFeeIn = 0,
+  deliveryFee: deliveryFeeIn = 0,
 }) {
   const discount = Math.min(offer?.discount ?? 0, subtotal);
   const eligibleAmount = offer ? (offer.eligibleAmount ?? subtotal) : subtotal;
   const discountedServiceAmount = round2(subtotal - discount);
 
-  // Customers are not charged platform, pickup, or delivery fees while booking; commission is taken from the seller.
   const platformFee = 0;
   const freeDeliveryAbove = 0;
   const deliveryDiscount = 0;
   const pickupDiscount = 0;
-  const deliveryFee = 0;
-  const pickupFee = 0;
-  const feeValue = 0;
+  const deliveryFee = round2(deliveryFeeIn || 0);
+  const pickupFee = round2(pickupFeeIn || 0);
+  const feeValue = round2(pickupFee + deliveryFee);
 
   const { gst } = billing;
   const serviceRate = gst.enabled ? gst.serviceRate : 0;

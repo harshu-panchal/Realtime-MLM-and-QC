@@ -78,10 +78,15 @@ function rulesForBooking(settings, zones, shop, zone) {
 }
 
 /** Fees and billing for the chosen methods. */
-function pricing({ settings, zones, shop, methods, zone, returnZone }) {
+function pricing({ settings, zones, shop, methods, zone, returnZone, address, returnAddress }) {
   const rules = rulesForBooking(settings, zones, shop, zone);
   const returnRules = returnZone ? rulesFor(settings, returnZone) : rules;
-  const fees = L.legFees(settings, shop, methods, { pickupBilling: rules.billing, returnBilling: returnRules.billing });
+  const fees = L.legFees(settings, shop, methods, {
+    pickupBilling: rules.billing,
+    returnBilling: returnRules.billing,
+    pickupPlace: address,
+    returnPlace: returnAddress,
+  });
   return { rules, returnRules, fees, billing: L.billingWithFees(rules.billing, fees, methods) };
 }
 
@@ -154,12 +159,14 @@ function resolveForCheckout({ body, customer, settings, zones, shop, turnaround 
     ...(methods.pickup === L.PICKUP.SELF ? shopPlace(shop) : addressPlace(places.address)),
     ...timing(first.day, first.slot),
     fee: fees.pickupFee,
+    feeBreakdown: fees.pickupBreakdown ?? undefined,
   };
   const returnDetails = {
     method: methods.ret,
     ...(methods.ret === L.RETURN.SELF ? shopPlace(shop) : addressPlace(places.returnAddress)),
     ...timing(back.day, back.slot),
     fee: fees.deliveryFee,
+    feeBreakdown: fees.deliveryBreakdown ?? undefined,
     prepMinutes: shop?.logistics?.returnPrepMinutes ?? 0,
   };
 
@@ -202,7 +209,7 @@ function optionsView({ settings, zones, shop, customer, query }) {
     settings,
     shop,
     { pickup: L.PICKUP.SELLER, ret: L.RETURN.SELLER },
-    { pickupBilling: rules.billing, returnBilling: returnRules.billing },
+    { pickupBilling: rules.billing, returnBilling: returnRules.billing, pickupPlace: address, returnPlace: returnAddress },
   );
 
   // A driver leg also needs the address served; say why not, without blocking the other choice.

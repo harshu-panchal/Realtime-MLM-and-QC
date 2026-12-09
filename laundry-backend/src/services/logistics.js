@@ -14,7 +14,8 @@
  */
 const { STAGE, STAGES } = require('../models/Order');
 const { zoneAt } = require('./zones');
-const { hasPoint } = require('./distance');
+const { hasPoint, straightLineKm, ROAD_FACTOR } = require('./distance');
+const { tieredFee } = require('./billing');
 const { dayKey, atTime, addDays } = require('../utils/time');
 const { HttpError, text } = require('../utils/http');
 
@@ -130,23 +131,41 @@ function servesCustomerZone(settings, shop, zones, zone) {
 
 // ---------------------------------------------------------------- fees
 
-/**
- * What each leg costs before GST and offers. Self-service legs are free. A
- * seller's own fee applies only when the admin allows it; otherwise the
- * platform's, with the zone's delivery fee where the zone sets one.
- */
-/** Customers are not charged pickup or return delivery fees while booking. */
-function legFees(_settings, _shop, _methods, _billingByLeg) {
-  return { pickupFee: 0, deliveryFee: 0 };
+/** The straight-line distance between a trip's two points, stretched for roads. */
+function legDistanceKm(origin, place) {
+  if (!hasPoint(origin) || !hasPoint(place?.location)) return 0;
+  return straightLineKm(origin, place.location) * ROAD_FACTOR;
 }
 
-/** The billing rules with customer fees zeroed, ready for computeBill. */
+/**
+ * What each leg costs before GST and offers. Self-service legs are free. A
+ * driver leg is priced by the admin's base fee + included distance + extra
+ * per km (services/billing.js tieredFee), only once the admin has switched
+ * that leg's customer charges on; until then it stays at ₹0, as it always has.
+ */
+function legFees(settings, _shop, methods, { pickupBilling, returnBilling, pickupPlace, returnPlace } = {}) {
+  const rules = settings.logistics;
+  const { customerFee } = settings.billing;
+  const priced = (enabled, method, side, billing, place) => {
+    if (!enabled || method !== side.SELLER) return { fee: 0, breakdown: null };
+    const breakdown = tieredFee(customerFee[side === PICKUP ? 'pickup' : 'delivery'], legDistanceKm(billing?.shop, place));
+    return { fee: breakdown.amount, breakdown };
+  };
+  const pickup = priced(rules.pickupChargesEnabled, methods.pickup, PICKUP, pickupBilling, pickupPlace);
+  const delivery = priced(rules.returnChargesEnabled, methods.ret, RETURN, returnBilling, returnPlace);
+  return {
+    pickupFee: pickup.fee,
+    deliveryFee: delivery.fee,
+    pickupBreakdown: pickup.breakdown,
+    deliveryBreakdown: delivery.breakdown,
+  };
+}
+
+/** The billing rules with the platform fee retired, ready for computeBill. */
 function billingWithFees(billing, _fees, _methods) {
   return {
     ...billing,
     platformFee: 0,
-    pickupFee: 0,
-    deliveryFee: 0,
     freeDeliveryAbove: 0,
   };
 }
