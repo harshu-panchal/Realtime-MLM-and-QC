@@ -20,7 +20,9 @@ router.get('/', async (req, res) => {
 
   const [week, owed, payouts, recentCount, onTimeCount, declined, cash, jobs] = await Promise.all([
     earnings({ driver, closedAt: { $gte: weekStart } }, { driver, awardedAt: { $gte: weekStart } }),
-    earnings({ driver, payoutId: null }, { driver, payoutId: null }),
+    // A personal (seller-owned) trip is settled by the seller directly, outside
+    // this app, so it is never part of what the platform still owes the driver.
+    earnings({ driver, assignmentType: { $ne: 'personal' }, payoutId: null }, { driver, payoutId: null }),
     DriverPayout.find({ driver }).sort({ at: -1 }).limit(PAYOUT_LIMIT),
     Job.countDocuments(recent),
     Job.countDocuments({ ...recent, onTime: true }),

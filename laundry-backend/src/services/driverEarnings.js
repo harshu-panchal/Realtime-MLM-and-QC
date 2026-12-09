@@ -46,10 +46,14 @@ async function earnings(match, incentiveMatch) {
   return { jobs, gross, commission, commissionGst, incentives, total: round2(net + incentives) };
 }
 
+// A personal (seller-owned) driver's trip pay is settled by the seller
+// directly, outside the app: the platform never owes it and never pays it out.
+const PLATFORM_PAYABLE = { assignmentType: { $ne: 'personal' } };
+
 /** What each driver is still owed, keyed by driver id. */
 async function unpaidByDriver() {
   const [trips, incentives] = await Promise.all([
-    tripTotals({ payoutId: null }, '$driver'),
+    tripTotals({ ...PLATFORM_PAYABLE, payoutId: null }, '$driver'),
     incentiveTotals({ payoutId: null }, '$driver'),
   ]);
   const owed = new Map(trips.map((t) => [String(t._id), { ...t, incentives: 0 }]));
@@ -78,7 +82,7 @@ async function payDriver(driver, { expected, reference, paidBy }) {
 
   try {
     await Promise.all([
-      Job.updateMany({ ...unpaid, status: 'done' }, { payoutId: payout._id }),
+      Job.updateMany({ ...unpaid, ...PLATFORM_PAYABLE, status: 'done' }, { payoutId: payout._id }),
       Incentive.updateMany(unpaid, { payoutId: payout._id }),
     ]);
     const sum = await earnings(mine, mine);
