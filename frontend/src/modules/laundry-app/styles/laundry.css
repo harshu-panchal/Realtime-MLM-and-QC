@@ -7,6 +7,8 @@
 
 .laundry-app {
   --blue: #0a55f0;
+  --blue-dark: #0433c2;
+  --blue-light: #4a86ff;
   --blue-soft: #e8f0ff;
   --ink: #101012;
   --muted: #7c7f87;
@@ -227,17 +229,32 @@
   flex-shrink: 0;
   width: 100%;
   min-height: 55px;
-  background: var(--ink);
+  background: linear-gradient(135deg, var(--blue-dark), var(--blue) 70%, var(--blue-light));
   color: #fff;
   font-size: 15px;
+  box-shadow: 0 10px 22px -6px rgb(10 85 240 / 38%);
 }
 
 .laundry-app .primary-button--danger {
-  background: var(--error);
+  background: linear-gradient(135deg, #8f251d, var(--error));
+  box-shadow: 0 10px 22px -6px rgb(198 40 40 / 32%);
 }
 
 .laundry-app .primary-button:disabled {
   opacity: 0.55;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .laundry-app .primary-button:not(:disabled):hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  .laundry-app .outline-button:hover,
+  .laundry-app .soft-button:hover {
+    filter: brightness(0.97);
+  }
 }
 
 .laundry-app .soft-button {
@@ -301,9 +318,10 @@
 .laundry-app .avatar--large {
   width: 60px;
   height: 60px;
-  background: var(--blue);
+  background: linear-gradient(135deg, var(--blue-dark), var(--blue-light));
   color: #fff;
   font-size: 20px;
+  box-shadow: 0 8px 18px -4px rgb(10 85 240 / 32%);
 }
 
 /* Lists of rows separated by dividers, inside a card */

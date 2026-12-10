@@ -25,6 +25,8 @@
   --card-border: #e3e9f4;
   --surface: #f3f6fb;
   --shadow: 0 1px 2px rgb(15 27 51 / 4%), 0 6px 20px rgb(15 27 51 / 6%);
+  --shadow-md: 0 2px 4px rgb(15 27 51 / 4%), 0 16px 32px -12px rgb(15 27 51 / 14%);
+  --shadow-brand: 0 10px 22px -6px rgb(23 80 214 / 38%);
 
   /* Type scale */
   --text-xs: 13px;
@@ -181,6 +183,11 @@
   border: 1px solid var(--card-border);
   border-radius: 20px;
   box-shadow: var(--shadow);
+  transition: box-shadow 0.2s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .laundry-admin .card:hover { box-shadow: var(--shadow-md); }
 }
 
 .laundry-admin .block {
@@ -283,6 +290,15 @@
   transform: translateY(1px);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .laundry-admin .button--blue:not(:disabled):hover,
+  .laundry-admin .button--ink:not(:disabled):hover,
+  .laundry-admin .button--green:not(:disabled):hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+}
+
 .laundry-admin .button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
@@ -311,13 +327,14 @@
 }
 
 .laundry-admin .button--ink {
-  background: var(--navy);
+  background: linear-gradient(135deg, #1b2c4f, var(--navy));
   color: #fff;
 }
 
 .laundry-admin .button--green {
-  background: var(--green);
+  background: linear-gradient(135deg, #0d8a6c, var(--green));
   color: #fff;
+  box-shadow: 0 6px 16px rgb(11 102 80 / 26%);
 }
 
 .laundry-admin .button--soft {

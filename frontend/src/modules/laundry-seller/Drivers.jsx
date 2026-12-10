@@ -54,7 +54,9 @@ export default function Drivers({ request }) {
       {!drivers && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
       {drivers?.length === 0 && (
         <div className="ls-card ls-empty">
-          <Users size={32} />
+          <span className="ls-empty__icon">
+            <Users size={26} />
+          </span>
           <p>You have no drivers of your own yet. Invite one by mobile number. When you have none, you can still ask drivers in your zone.</p>
         </div>
       )}

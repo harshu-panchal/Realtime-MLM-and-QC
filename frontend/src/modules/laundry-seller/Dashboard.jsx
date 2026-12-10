@@ -60,10 +60,14 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
             type="button"
             role="switch"
             aria-checked={shop.open}
-            className={`ls-badge ls-badge--${shop.open ? 'green' : 'grey'}`}
+            aria-label={shop.open ? 'Shop is open, tap to close' : 'Shop is closed, tap to open'}
+            className="ls-topbar__toggle"
             onClick={() => act('/me/open', { method: 'PATCH', body: { open: !shop.open } })}
           >
-            {shop.open ? 'Open' : 'Closed'} ⇄
+            <span className={`ls-badge ls-badge--${shop.open ? 'green' : 'grey'}`}>
+              {shop.open ? 'Open' : 'Closed'}
+            </span>
+            <span className="ls-switch ls-switch--light" aria-hidden="true" />
           </button>
           <SellerNotifications request={request} onOpenOrders={() => setTab('orders')} />
         </div>
@@ -279,7 +283,9 @@ function ServicesCatalog({
         </div>
       ) : visible.length === 0 ? (
         <div className="ls-card ls-empty">
-          <Shirt size={32} />
+          <span className="ls-empty__icon">
+            <Shirt size={26} />
+          </span>
           <p>
             No services added yet. Tap <strong>Add Service</strong> and choose an admin-configured category
             and subcategory.

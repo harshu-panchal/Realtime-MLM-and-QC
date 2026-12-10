@@ -129,7 +129,9 @@ export default function Orders({ request, orders, error, load, commissionHold, o
       {!orders && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
       {shown?.length === 0 && (
         <div className="ls-card ls-empty">
-          <ClipboardList size={32} />
+          <span className="ls-empty__icon">
+            <ClipboardList size={26} />
+          </span>
           <p>{done ? 'No completed orders yet.' : 'No active orders right now.'}</p>
         </div>
       )}

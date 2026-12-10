@@ -1,6 +1,8 @@
 /* Same colours, type and shapes as the customer app, so the two feel like one product. */
 .driver-app {
   --blue: #0a55f0;
+  --blue-dark: #0433c2;
+  --blue-light: #4a86ff;
   --blue-soft: #e8f0ff;
   --ink: #101012;
   --muted: #7c7f87;
@@ -284,7 +286,7 @@ html[data-nav='fade']::view-transition-new(screen) {
 
 :where(.driver-app) .button--primary,
 :where(.driver-app) .button--ink {
-  background: var(--ink);
+  background: linear-gradient(135deg, #26262b, var(--ink) 65%);
   color: #fff;
 }
 
@@ -296,8 +298,9 @@ html[data-nav='fade']::view-transition-new(screen) {
 }
 
 :where(.driver-app) .button--blue {
-  background: var(--blue);
+  background: linear-gradient(135deg, var(--blue-dark), var(--blue) 70%, var(--blue-light));
   color: #fff;
+  box-shadow: 0 10px 22px -6px rgb(10 85 240 / 38%);
 }
 
 :where(.driver-app) .button--soft {
@@ -336,6 +339,20 @@ html[data-nav='fade']::view-transition-new(screen) {
 :where(.driver-app) .button:active:not(:disabled),
 :where(.driver-app) button:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :where(.driver-app) .button--blue:not(:disabled):hover,
+  :where(.driver-app) .button--primary:not(:disabled):hover,
+  :where(.driver-app) .button--ink:not(:disabled):hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+  }
+
+  :where(.driver-app) .button--outline:not(:disabled):hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
 }
 
 :where(.driver-app) .text-button {
@@ -444,9 +461,10 @@ html[data-nav='fade']::view-transition-new(screen) {
 :where(.driver-app) .avatar--large {
   width: 60px;
   height: 60px;
-  background: var(--blue);
+  background: linear-gradient(135deg, var(--blue-dark), var(--blue-light));
   color: #fff;
   font-size: 20px;
+  box-shadow: 0 8px 18px -4px rgb(10 85 240 / 32%);
 }
 
 :where(.driver-app) .section-title {

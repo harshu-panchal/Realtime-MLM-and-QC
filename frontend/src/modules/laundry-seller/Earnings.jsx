@@ -65,7 +65,9 @@ export default function Earnings({ request, shop }) {
         <h2>Past payments</h2>
         {data.payouts.length === 0 && (
           <div className="ls-empty">
-            <Wallet size={28} />
+            <span className="ls-empty__icon">
+              <Wallet size={24} />
+            </span>
             <p>No payments yet.</p>
           </div>
         )}
