@@ -2,6 +2,7 @@ const express = require('express');
 const { Job } = require('../../models/Job');
 const { DriverPayout } = require('../../models/DriverPayout');
 const { earnings } = require('../../services/driverEarnings');
+const { UNDEPOSITED_CASH } = require('../../services/driverStats');
 const { dayKey, atTime, addDays } = require('../../utils/time');
 
 const ON_TIME_DAYS = 30;
@@ -28,15 +29,7 @@ router.get('/', async (req, res) => {
     Job.countDocuments({ ...recent, onTime: true }),
     Job.countDocuments({ driver, status: 'declined', closedAt: { $gte: weekStart } }),
     Job.aggregate([
-      {
-        $match: {
-          driver,
-          status: 'done',
-          'payment.method': 'cod',
-          'payment.collected': { $gt: 0 },
-          'payment.depositedAt': null,
-        },
-      },
+      { $match: { driver, ...UNDEPOSITED_CASH } },
       { $group: { _id: null, sum: { $sum: '$payment.collected' }, count: { $sum: 1 } } },
     ]),
     Job.find({ driver, status: { $in: ['done', 'missed'] } })

@@ -372,6 +372,14 @@ async function syncFromJob(job, by) {
     } else {
       order.stage = STAGE.DELIVERED;
       order.deliveredAt = job.closedAt;
+      // A personal (seller-owned) driver collects COD cash on behalf of their
+      // seller, so it settles through `order.shopCash` (like shop hand-over)
+      // rather than Admin's driver cash deposits.
+      const cashCollected =
+        job.payment?.method === 'cod' && (job.payment.collected ?? 0) > 0 ? job.payment.collected : 0;
+      if (job.assignmentType === 'personal' && cashCollected > 0 && !order.shopCash) {
+        order.shopCash = cashCollected;
+      }
       order.payment.paid =
         order.payment.method !== 'cod' || job.payment.cashStatus === 'collected';
     }

@@ -8,8 +8,11 @@ const byDriver = (rows) => new Map(rows.map((row) => [String(row._id), row]));
 
 const countIf = (condition) => ({ $sum: { $cond: [condition, 1, 0] } });
 
+// Personal drivers hand COD cash to their seller (tracked on Order.shopCash);
+// only platform/broadcast drivers hold undeposited COD cash owed to Admin.
 const UNDEPOSITED_CASH = {
   status: 'done',
+  assignmentType: { $ne: 'personal' },
   'payment.method': 'cod',
   'payment.collected': { $gt: 0 },
   'payment.depositedAt': null,

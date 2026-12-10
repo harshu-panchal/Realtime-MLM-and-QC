@@ -10,11 +10,17 @@ const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 const { errorHandler } = require('../middleware/errors');
 const sellerRoutes = require('../routes/seller');
+const driverRoutes = require('../routes/driver');
 const { Shop, ShopSession } = require('../models/Shop');
+const { Driver } = require('../models/Driver');
+const { Session } = require('../models/Session');
 const { Order, STAGE } = require('../models/Order');
+const { Job } = require('../models/Job');
 const { Settings, getSettings } = require('../models/Settings');
 const { sha256 } = require('../utils/otp');
-const { outstandingCommission, payShop, recomputeCommissionHold } = require('../services/shopEarnings');
+const { syncFromJob } = require('../services/orders');
+const { driverStats } = require('../services/driverStats');
+const { outstandingCommission, orderEarning, payShop, recomputeCommissionHold } = require('../services/shopEarnings');
 
 let db;
 let shop;
@@ -57,7 +63,10 @@ describe('Seller wallet: outstanding commission is the net ledger balance', () =
 
   beforeEach(async () => {
     await Order.deleteMany({});
+    await Job.deleteMany({});
     await ShopSession.deleteMany({});
+    await Session.deleteMany({});
+    await Driver.deleteMany({});
     await Settings.deleteMany({});
     shop = await Shop.create({ phone: `9${(seq += 1)}0000000`.slice(0, 10), ownerName: 'S', name: 'Shop', status: 'approved' });
   });
@@ -158,6 +167,134 @@ describe('Seller wallet: outstanding commission is the net ledger balance', () =
         body: JSON.stringify({ step: 'accept' }),
       });
       assert.equal(acceptRes.status, 204);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('COD collected by a seller personal driver sets shopCash and commission owed without counting as Admin driver cash', async () => {
+    const settings = await getSettings();
+    settings.assignment.commissionSettlementThreshold = 50;
+    await settings.save();
+
+    const driver = await Driver.create({ name: 'Personal', phone: '9888888881', status: 'approved' });
+    const dToken = crypto.randomBytes(16).toString('hex');
+    await Session.create({ tokenHash: sha256(dToken), driver: driver._id, expiresAt: new Date(Date.now() + 3600_000) });
+
+    // 500 service + 40 delivery fee handled by seller's personal driver, paid COD (540).
+    const codOrder = await order({
+      deliveredAt: null,
+      stage: STAGE.OUT_FOR_DELIVERY,
+      subtotal: 500,
+      deliveryFee: 40,
+      total: 540,
+      payment: { method: 'cod', paid: false },
+      returnAssignment: { state: 'PERSONAL_ASSIGNED', driverType: 'personal' },
+    });
+    const codJob = await Job.create({
+      orderId: codOrder.code,
+      type: 'delivery',
+      driver: driver._id,
+      assignmentType: 'personal',
+      status: 'done',
+      tripStatus: 'completed',
+      day: '2026-01-01',
+      dueAt: new Date(),
+      closedAt: new Date(),
+      customer: { name: 'x', phone: '9', address: 'a', area: 'b' },
+      otp: '2222',
+      payment: { method: 'cod', amount: 540, cashStatus: 'collected', collected: 540 },
+    });
+
+    await syncFromJob(codJob);
+
+    const saved = await Order.findById(codOrder._id);
+    assert.equal(saved.shopCash, 540);
+    assert.equal(saved.payment.paid, true);
+    // Gross = 500 + 40 = 540; 10% commission = 54; seller keeps 540 cash -> net = -54 (seller owes admin ₹54).
+    assert.equal(orderEarning(saved).net, -54);
+    assert.equal(await outstandingCommission(shop), 54);
+    assert.equal((await Shop.findById(shop._id)).commissionHold, true);
+
+    const statsFor = await driverStats();
+    assert.equal(statsFor(driver._id).cashHeld, 0);
+
+    const app = express();
+    app.use(express.json());
+    app.use('/driver', driverRoutes);
+    app.use(errorHandler);
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    try {
+      const history = await (
+        await fetch(`http://127.0.0.1:${server.address().port}/driver/history`, {
+          headers: { authorization: `Bearer ${dToken}` },
+        })
+      ).json();
+      assert.equal(history.cash.amount, 0);
+      assert.equal(history.cash.orders, 0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('COD collected by a broadcast driver stays on driver cash deposit and credits service-minus-commission to seller', async () => {
+    const driver = await Driver.create({ name: 'Zone', phone: '9888888882', status: 'approved' });
+    const dToken = crypto.randomBytes(16).toString('hex');
+    await Session.create({ tokenHash: sha256(dToken), driver: driver._id, expiresAt: new Date(Date.now() + 3600_000) });
+
+    // 500 service + 40 delivery fee handled by broadcast driver, paid COD (540).
+    const codOrder = await order({
+      deliveredAt: null,
+      stage: STAGE.OUT_FOR_DELIVERY,
+      subtotal: 500,
+      deliveryFee: 40,
+      total: 540,
+      payment: { method: 'cod', paid: false },
+      returnAssignment: { state: 'DRIVER_ASSIGNED', driverType: 'independent' },
+    });
+    const codJob = await Job.create({
+      orderId: codOrder.code,
+      type: 'delivery',
+      driver: driver._id,
+      assignmentType: 'broadcast',
+      status: 'done',
+      tripStatus: 'completed',
+      day: '2026-01-01',
+      dueAt: new Date(),
+      closedAt: new Date(),
+      customer: { name: 'x', phone: '9', address: 'a', area: 'b' },
+      otp: '2222',
+      payment: { method: 'cod', amount: 540, cashStatus: 'collected', collected: 540 },
+    });
+
+    await syncFromJob(codJob);
+
+    const saved = await Order.findById(codOrder._id);
+    assert.equal(saved.shopCash ?? 0, 0);
+    // Broadcast driver deposits 540 to Admin; seller earns 500 - 10% (50) = 450.
+    assert.equal(orderEarning(saved).net, 450);
+    assert.equal(await outstandingCommission(shop), 0);
+
+    const statsFor = await driverStats();
+    assert.equal(statsFor(driver._id).cashHeld, 540);
+
+    const app = express();
+    app.use(express.json());
+    app.use('/driver', driverRoutes);
+    app.use(errorHandler);
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    try {
+      const history = await (
+        await fetch(`http://127.0.0.1:${server.address().port}/driver/history`, {
+          headers: { authorization: `Bearer ${dToken}` },
+        })
+      ).json();
+      assert.equal(history.cash.amount, 540);
+      assert.equal(history.cash.orders, 1);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
