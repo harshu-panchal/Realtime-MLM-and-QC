@@ -46,12 +46,20 @@ async function respond(res, status = 200) {
     });
     servicesByShop.set(sid, list);
   }
+  const shopOwedById = new Map(
+    await Promise.all(
+      shops.map(async (shop) => [
+        shop.id,
+        await totals(owed.filter((order) => String(order.shop.id) === shop.id)),
+      ]),
+    ),
+  );
   res.status(status).json({
     commissionRate: settings.shopCommissionRate,
     commissionSettlementThreshold: settings.assignment.commissionSettlementThreshold,
     documentTypes: SHOP_DOCUMENTS,
     shops: shops.map((shop) => {
-      const shopOwed = totals(owed.filter((order) => String(order.shop.id) === shop.id));
+      const shopOwed = shopOwedById.get(shop.id);
       return {
         id: shop.id,
         name: shop.name,
@@ -154,9 +162,12 @@ router.get('/payout-requests', async (_req, res) => {
     list.push(order);
     byShop.set(sid, list);
   }
+  const currentByRequest = await Promise.all(
+    requests.map((r) => (r.shop ? totals(byShop.get(String(r.shop._id)) ?? []) : { amount: 0, orders: 0 })),
+  );
   res.json(
-    requests.map((r) => {
-      const current = r.shop ? totals(byShop.get(String(r.shop._id)) ?? []) : { amount: 0, orders: 0 };
+    requests.map((r, i) => {
+      const current = currentByRequest[i];
       return {
         id: r.id,
         shopId: r.shop?.id,

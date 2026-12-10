@@ -399,7 +399,6 @@ async function syncFromJob(job, by) {
     if (!isPickup && order.stage === STAGE.OUT_FOR_DELIVERY) order.stage = STAGE.READY;
   } else if (job.status === 'done') {
     order.liveLocation = undefined; // the trip is over
-    if (job.assignmentType === 'personal' && job.pay?.gross > 0) await recordSellerDriverPayout(job);
     if (isPickup) {
       order.pieces = job.pieces;
       if (order.stage <= STAGE.PICKUP_ASSIGNED) order.stage = STAGE.PICKED_UP;
@@ -424,6 +423,11 @@ async function syncFromJob(job, by) {
   }
 
   await order.save();
+  // Logged after the stage is safely committed: a payout-logging failure
+  // must never be able to block the order from reaching DELIVERED.
+  if (job.status === 'done' && job.assignmentType === 'personal' && job.pay?.gross > 0) {
+    await recordSellerDriverPayout(job).catch((err) => console.warn('Seller driver payout logging failed:', err.message));
+  }
   if (order.stage === STAGE.DELIVERED) await afterDelivery(order);
 }
 
