@@ -249,6 +249,11 @@ const settingsSchema = new mongoose.Schema({
     // blocks it from accepting new bookings, until it pays down below it again.
     // 0 means no threshold is enforced.
     commissionSettlementThreshold: { type: Number, default: 0, min: 0, max: 10_000_000 },
+    // A softer, earlier amount than commissionSettlementThreshold: crossing it
+    // only warns the shop (recomputeCommissionHold's `warn`), it does not block
+    // bookings. 0 means no warning is raised. Ignored once it is at or above
+    // the hold threshold, so it never ends up the stricter of the two.
+    commissionWarnThreshold: { type: Number, default: 0, min: 0, max: 10_000_000 },
     // How many days a shop must wait after asking for a payout before it may
     // ask again (any outcome counts). 0 means no limit.
     payoutRequestCooldownDays: { type: Number, default: 0, min: 0, max: 365 },

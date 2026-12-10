@@ -10,6 +10,7 @@ const REPORTS = [
   ['revenue', 'Revenue', 'Sales, fees, taxes and discounts'],
   ['gst', 'GST invoices', 'Taxable value, CGST and SGST per invoice'],
   ['earnings', 'Driver earnings', 'Trip fees, commission, GST and net pay'],
+  ['sellerDriverPayouts', 'Seller driver payouts', 'What each shop owes its own personal drivers, settled or pending'],
   ['payments', 'Payments', 'Online, COD and refunds'],
   ['mlm', 'MLM activity', 'Referrals, levels and commissions'],
   ['payouts', 'Payouts', 'Withdrawals approved and paid'],

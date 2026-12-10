@@ -23,6 +23,7 @@ const {
   payShop,
   requestShopPayout,
 } = require('../../services/shopEarnings');
+const { owedByShop, confirmCollection } = require('../../services/sellerDriverPayout');
 const { getSettings } = require('../../models/Settings');
 const razorpay = require('../../services/razorpay');
 const { upload } = require('../../middleware/upload');
@@ -822,30 +823,54 @@ router.post('/orders/:code/reject', async (req, res) => {
 });
 
 router.get('/earnings', async (req, res) => {
-  const [orders, payouts, settings, outstanding, payoutRequest] = await Promise.all([
+  const [orders, payouts, settings, outstanding, payoutRequest, driverPayouts] = await Promise.all([
     owedOrders({ 'shop.id': req.shop._id }),
     ShopPayout.find({ shop: req.shop._id }).sort({ at: -1 }).limit(50),
     getSettings(),
     outstandingCommission(req.shop),
     ShopPayoutRequest.findOne({ shop: req.shop._id, status: 'pending' }),
+    owedByShop(req.shop),
   ]);
   const threshold = settings.assignment.commissionSettlementThreshold;
+  const warnThreshold = settings.assignment.commissionWarnThreshold;
   res.json({
-    owed: totals(orders),
+    owed: await totals(orders),
     orders: orders.slice(0, 100).map((order) => ({ code: order.code, ...orderEarning(order) })),
-    payouts: payouts.map((p) => ({ id: p.id, orders: p.orders, amount: p.amount, reference: p.reference, at: p.at })),
+    payouts: payouts.map((p) => ({
+      id: p.id,
+      orders: p.orders,
+      amount: p.amount,
+      driverPaid: p.driverPaid ?? 0,
+      reference: p.reference,
+      at: p.at,
+    })),
     // A seller's own ask to be paid what is owed, waiting on the admin.
     payoutRequest: payoutRequest && { id: payoutRequest.id, amount: payoutRequest.amount, orders: payoutRequest.orders },
     // The "handover to admin" box: what is owed, against the threshold that
-    // blocks new bookings once reached.
+    // blocks new bookings once reached, and the softer threshold that only warns.
     wallet: {
       outstandingCommission: outstanding,
       threshold,
+      warnThreshold,
       commissionHold: req.shop.commissionHold,
+      commissionWarn: req.shop.commissionWarn,
       progressPercent: threshold > 0 ? Math.min(100, Math.round((outstanding / threshold) * 100)) : 0,
       canPayOnline: razorpay.isConfigured() || process.env.NODE_ENV !== 'production',
     },
+    // What is owed to the shop's own personal drivers: a COD leg stays here,
+    // pending, until the shop confirms the driver handed over the cash left
+    // after keeping their own fee (POST /earnings/driver-payouts/:driverId/confirm).
+    // An online leg never appears here — it settles itself out of the next
+    // payout, see services/shopEarnings.payShop.
+    driverPayouts,
   });
+});
+
+/** The shop confirms a personal driver handed over the COD cash they were left holding. */
+router.post('/earnings/driver-payouts/:driverId/confirm', async (req, res) => {
+  const driverId = requireId(req.params.driverId, 'driver');
+  const settled = await confirmCollection(req.shop, driverId);
+  res.json({ ok: true, ...settled });
 });
 
 /** Starts an online payment of the shop's outstanding commission. */

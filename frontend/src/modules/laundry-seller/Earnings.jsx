@@ -48,6 +48,8 @@ export default function Earnings({ request, shop }) {
 
       <HandoverToAdmin request={request} shop={shop} wallet={data.wallet} onPaid={load} />
 
+      <DriverPayouts request={request} driverPayouts={data.driverPayouts} onConfirmed={load} />
+
       {data.orders.length > 0 && (
         <section className="ls-card">
           <h2>Unpaid orders</h2>
@@ -138,7 +140,7 @@ function HandoverToAdmin({ request, shop, wallet, onPaid }) {
   const [paying, setPaying] = useState(false)
   const [message, setMessage] = useState({ text: '', error: false })
   if (!wallet) return null
-  const { outstandingCommission, threshold, commissionHold, progressPercent, canPayOnline } = wallet
+  const { outstandingCommission, threshold, commissionHold, commissionWarn, progressPercent, canPayOnline } = wallet
 
   const pay = async () => {
     setPaying(true)
@@ -193,6 +195,9 @@ function HandoverToAdmin({ request, shop, wallet, onPaid }) {
       {commissionHold && (
         <p className="ls-alert">New bookings are blocked until this is paid.</p>
       )}
+      {!commissionHold && commissionWarn && (
+        <p className="ls-info">Settle this soon — new bookings will be blocked if it keeps growing.</p>
+      )}
       {message.text && <p className={message.error ? 'ls-alert' : 'ls-info'}>{message.text}</p>}
       {outstandingCommission > 0 && (
         <button type="button" className="ls-primary" disabled={paying || !canPayOnline} onClick={pay}>
@@ -202,6 +207,61 @@ function HandoverToAdmin({ request, shop, wallet, onPaid }) {
       {outstandingCommission > 0 && !canPayOnline && (
         <p className="ls-muted">Online payment is not available right now. Contact support to settle another way.</p>
       )}
+    </section>
+  )
+}
+
+/**
+ * What this shop owes its own personal drivers for COD legs: the driver
+ * already kept their fee out of the cash they collected and hands the rest
+ * to the shop directly, outside the app. The shop confirms here once that
+ * happens, per driver. An online leg never shows up here — it is paid
+ * straight out of the shop's own payout, with no confirmation needed.
+ */
+function DriverPayouts({ request, driverPayouts, onConfirmed }) {
+  const [confirmingId, setConfirmingId] = useState(null)
+  const [error, setError] = useState('')
+  if (!driverPayouts?.length) return null
+
+  const confirm = async (driverId) => {
+    setConfirmingId(driverId)
+    setError('')
+    try {
+      await request(`/earnings/driver-payouts/${driverId}/confirm`, { method: 'POST' })
+      await onConfirmed()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setConfirmingId(null)
+    }
+  }
+
+  return (
+    <section className="ls-card">
+      <h2>Owed to your drivers</h2>
+      <p className="ls-muted">
+        Cash-on-delivery orders: your driver keeps their own fee out of what they collect and hands you the rest.
+        Confirm once you have it.
+      </p>
+      {error && <p className="ls-alert">{error}</p>}
+      {driverPayouts.map((row) => (
+        <div key={row.driver} className="ls-line ls-divided">
+          <span>
+            {row.legs} leg{row.legs === 1 ? '' : 's'} pending
+          </span>
+          <span>
+            <strong>{rupees(row.amount)}</strong>{' '}
+            <button
+              type="button"
+              className="ls-secondary"
+              disabled={confirmingId === row.driver}
+              onClick={() => confirm(row.driver)}
+            >
+              {confirmingId === row.driver ? 'Confirming…' : 'Received'}
+            </button>
+          </span>
+        </div>
+      ))}
     </section>
   )
 }

@@ -11,11 +11,21 @@ const { Job } = require('../models/Job');
 const { Shop } = require('../models/Shop');
 const { ShopPayout } = require('../models/ShopPayout');
 const { ShopPayoutRequest } = require('../models/ShopPayoutRequest');
+const { SellerDriverPayout } = require('../models/SellerDriverPayout');
 const { getSettings } = require('../models/Settings');
 const { round2 } = require('./billing');
 const { HttpError } = require('../utils/http');
 
-function orderEarning(order) {
+/**
+ * `driverPaid` is this order's online-paid personal-driver legs (see
+ * SellerDriverPayout): the platform now pays that driver directly out of
+ * what it owes the shop, instead of leaving the shop to pay its own driver
+ * out of a sum it was never actually separated from. A COD leg needs no such
+ * subtraction here: the shop never received that slice to begin with — the
+ * driver kept it out of the cash before handing the rest to the shop
+ * (services/sellerDriverPayout.settleCollection).
+ */
+function orderEarning(order, driverPaid = 0) {
   const base = Math.max(order.subtotal - (order.refunded ?? 0), 0);
   // Added to the commission base only for a leg the seller's own driver
   // handled; an independent driver's leg fee stays with the platform.
@@ -29,7 +39,16 @@ function orderEarning(order) {
   const commissionGst = round2((commission * (order.shop?.commissionGstRate ?? 0)) / 100);
   // Below zero when the shop took more cash at the door than its share.
   const cash = order.shopCash ?? 0;
-  return { gross, sellerFees: round2(sellerFees), rate, commission, commissionGst, cash, net: round2(gross - commission - commissionGst - cash) };
+  return {
+    gross,
+    sellerFees: round2(sellerFees),
+    rate,
+    commission,
+    commissionGst,
+    cash,
+    driverPaid: round2(driverPaid),
+    net: round2(gross - commission - commissionGst - cash - driverPaid),
+  };
 }
 
 /**
@@ -42,14 +61,25 @@ async function sellerDriverPayout(orderCode) {
   return round2(jobs.reduce((sum, job) => sum + (job.pay?.gross ?? job.earning ?? 0), 0));
 }
 
-function totals(orders) {
-  const sum = { orders: orders.length, gross: 0, commission: 0, commissionGst: 0, cash: 0, amount: 0 };
+/** Online-paid personal-driver payouts for these orders, summed per order code. */
+async function onlineDriverPayoutsByOrder(orderCodes) {
+  const rows = await SellerDriverPayout.aggregate([
+    { $match: { orderId: { $in: orderCodes }, source: 'online' } },
+    { $group: { _id: '$orderId', amount: { $sum: '$amount' } } },
+  ]);
+  return new Map(rows.map((row) => [row._id, row.amount]));
+}
+
+async function totals(orders) {
+  const driverPaidByOrder = await onlineDriverPayoutsByOrder(orders.map((o) => o.code));
+  const sum = { orders: orders.length, gross: 0, commission: 0, commissionGst: 0, cash: 0, driverPaid: 0, amount: 0 };
   for (const order of orders) {
-    const earning = orderEarning(order);
+    const earning = orderEarning(order, driverPaidByOrder.get(order.code) ?? 0);
     sum.gross = round2(sum.gross + earning.gross);
     sum.commission = round2(sum.commission + earning.commission);
     sum.commissionGst = round2(sum.commissionGst + earning.commissionGst);
     sum.cash = round2(sum.cash + earning.cash);
+    sum.driverPaid = round2(sum.driverPaid + earning.driverPaid);
     sum.amount = round2(sum.amount + earning.net);
   }
   return sum;
@@ -76,7 +106,7 @@ const owedOrders = (filter, session) =>
  * settled the normal way, not through this "pay to admin" flow).
  */
 async function outstandingCommission(shop) {
-  const sum = totals(await owedOrders({ 'shop.id': shop._id }));
+  const sum = await totals(await owedOrders({ 'shop.id': shop._id }));
   return round2(Math.max(-sum.amount, 0));
 }
 
@@ -84,17 +114,23 @@ async function outstandingCommission(shop) {
  * Recomputes whether a shop's outstanding commission has reached the admin's
  * settlement threshold, and saves the result on the shop. 0 means no
  * threshold is enforced. Called after delivery/payment and after a payout.
+ * Also recomputes the softer warn threshold (below the hold one), so a shop
+ * sees it coming before it is actually blocked; `hold` always wins when both
+ * would otherwise be true.
  */
 async function recomputeCommissionHold(shop) {
   const settings = await getSettings();
   const threshold = settings.assignment.commissionSettlementThreshold;
+  const warnThreshold = settings.assignment.commissionWarnThreshold;
   const outstanding = await outstandingCommission(shop);
   const hold = threshold > 0 && outstanding >= threshold;
-  if (hold !== shop.commissionHold) {
-    await Shop.updateOne({ _id: shop._id }, { commissionHold: hold });
+  const warn = !hold && warnThreshold > 0 && outstanding >= warnThreshold;
+  if (hold !== shop.commissionHold || warn !== shop.commissionWarn) {
+    await Shop.updateOne({ _id: shop._id }, { commissionHold: hold, commissionWarn: warn });
     shop.commissionHold = hold;
+    shop.commissionWarn = warn;
   }
-  return { outstanding, threshold, hold };
+  return { outstanding, threshold, warnThreshold, hold, warn };
 }
 
 /**
@@ -112,7 +148,7 @@ async function payShop(
     await session.withTransaction(async () => {
       if (beforePay) await beforePay(session);
       const orders = await owedOrders({ 'shop.id': shop._id }, session);
-      const sum = totals(orders);
+      const sum = await totals(orders);
       if (requirePositive && sum.amount <= 0) {
         throw new HttpError(
           409,
@@ -135,6 +171,14 @@ async function payShop(
         { session },
       );
       if (modifiedCount !== orders.length) throw new HttpError(409, 'Another change was just made. Try again.');
+      // The online personal-driver legs just withheld from this payout are
+      // now actually settled — the driver gets paid out of what the shop no
+      // longer receives.
+      await SellerDriverPayout.updateMany(
+        { orderId: { $in: orders.map((o) => o.code) }, source: 'online', status: 'pending' },
+        { status: 'settled', settledAt: new Date(), shopPayout: payout._id },
+        { session },
+      );
       if (afterPaid) await afterPaid(payout, session);
       created = payout;
     });
@@ -143,6 +187,22 @@ async function payShop(
   }
   await recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
   return created;
+}
+
+/**
+ * Called after an online-paid order is delivered, for a shop that was on
+ * commission hold: a COD-heavy shop's commission debt otherwise only clears
+ * when the shop manually asks for (or the admin approves) a payout, even
+ * though fresh online revenue sitting in the very same unsettled-orders list
+ * (owedOrders covers COD and online together) is already enough to cover it.
+ * Settles automatically the moment it is, instead of leaving the shop
+ * blocked until someone remembers to request one.
+ */
+async function autoSettleIfCovered(shop) {
+  if (!shop.commissionHold) return null;
+  const owed = await totals(await owedOrders({ 'shop.id': shop._id }));
+  if (owed.amount <= 0) return null;
+  return payShop(shop, { reference: 'Automatic settlement (commission hold cleared)', paidBy: 'system' });
 }
 
 /** Shop asks to be paid everything owed so far; one pending request at a time,
@@ -166,7 +226,7 @@ async function requestShopPayout(shop) {
     }
   }
 
-  const owed = totals(await owedOrders({ 'shop.id': shop._id }));
+  const owed = await totals(await owedOrders({ 'shop.id': shop._id }));
   if (owed.amount <= 0) throw new HttpError(409, 'Nothing is owed to you yet');
 
   return ShopPayoutRequest.create({ shop: shop._id, amount: owed.amount, orders: owed.orders });
@@ -214,6 +274,7 @@ module.exports = {
   payShop,
   outstandingCommission,
   recomputeCommissionHold,
+  autoSettleIfCovered,
   requestShopPayout,
   approveShopPayoutRequest,
   rejectShopPayoutRequest,

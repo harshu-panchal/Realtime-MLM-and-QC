@@ -124,6 +124,11 @@ const shopSchema = new mongoose.Schema(
     // Set automatically once this shop's outstanding commission reaches the
     // admin's settlement threshold; blocks new bookings until it pays down.
     commissionHold: { type: Boolean, default: false },
+    // Set once outstanding commission reaches the admin's softer warn
+    // threshold, below the hold threshold above: shown to the shop so it can
+    // settle up before it is actually blocked. Never true while commissionHold
+    // is also true — hold is the stricter state.
+    commissionWarn: { type: Boolean, default: false },
     submittedAt: Date,
     decidedAt: Date,
     decidedBy: String,

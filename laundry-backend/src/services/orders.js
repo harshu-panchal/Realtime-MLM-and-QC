@@ -14,6 +14,7 @@ const { moveMoney } = require('./wallet');
 const { createCommissions } = require('./commissions');
 const { issueInvoice } = require('./invoices');
 const { driverPay, sellerDriverPay } = require('./billing');
+const { SellerDriverPayout } = require('../models/SellerDriverPayout');
 const { handleOrderCancellationOffer } = require('./offerService');
 const { tripDistance, hasPoint } = require('./distance');
 const { rulesFor } = require('./zones');
@@ -30,8 +31,17 @@ async function afterDelivery(order) {
   await issueInvoice(order);
   await createCommissions(order);
   if (order.shop?.id) {
-    const shop = await Shop.findById(order.shop.id).select('commissionHold');
-    if (shop) await require('./shopEarnings').recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
+    const shop = await Shop.findById(order.shop.id).select('commissionHold commissionWarn');
+    if (shop) {
+      const shopEarnings = require('./shopEarnings');
+      await shopEarnings.recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
+      // Fresh online revenue may be enough to clear a hold this order's
+      // COD siblings put the shop under; nothing to do for a COD order
+      // itself, since it only ever adds to what is owed, not what covers it.
+      if (order.payment?.method !== 'cod') {
+        await shopEarnings.autoSettleIfCovered(shop).catch((err) => console.warn('Auto-settlement failed:', err.message));
+      }
+    }
   }
 }
 
@@ -346,6 +356,29 @@ async function cancelOrder(order) {
 }
 
 /**
+ * Logs what the seller owes their own driver for a just-completed leg, using
+ * the rate already fixed on the job at assignment (job.pay, from
+ * billing.sellerDriverPay). Ignored if the job was somehow logged twice
+ * (the unique index on `job`), so a retried status update stays safe.
+ */
+async function recordSellerDriverPayout(job) {
+  if (!job.shopRef) return;
+  try {
+    await SellerDriverPayout.create({
+      shop: job.shopRef,
+      driver: job.driver,
+      orderId: job.orderId,
+      job: job._id,
+      leg: job.type,
+      amount: job.pay.gross,
+      source: job.payment?.method === 'cod' ? 'cod' : 'online',
+    });
+  } catch (err) {
+    if (err?.code !== 11000) throw err;
+  }
+}
+
+/**
  * Applies what was just done with a job to its trip and its order. `by` names
  * who did it when that was not the driver.
  */
@@ -366,6 +399,7 @@ async function syncFromJob(job, by) {
     if (!isPickup && order.stage === STAGE.OUT_FOR_DELIVERY) order.stage = STAGE.READY;
   } else if (job.status === 'done') {
     order.liveLocation = undefined; // the trip is over
+    if (job.assignmentType === 'personal' && job.pay?.gross > 0) await recordSellerDriverPayout(job);
     if (isPickup) {
       order.pieces = job.pieces;
       if (order.stage <= STAGE.PICKUP_ASSIGNED) order.stage = STAGE.PICKED_UP;

@@ -5,6 +5,7 @@ const { Driver } = require('../../models/Driver');
 const { Customer } = require('../../models/Customer');
 const { Commission, Refund, Withdrawal } = require('../../models/Finance');
 const { OfferRedemption } = require('../../models/OfferRedemption');
+const { SellerDriverPayout } = require('../../models/SellerDriverPayout');
 const { driverStats } = require('../../services/driverStats');
 const { dateRange } = require('../../utils/query');
 const { TIME_ZONE, dayKey } = require('../../utils/time');
@@ -246,6 +247,33 @@ const REPORTS = {
         w.payTo.method,
         w.payTo.account,
         w.status,
+      ]),
+    ];
+  },
+
+  /**
+   * What each shop owes its own personal drivers, settled or still pending —
+   * for dispute audit only; the admin never pays or sets this, see
+   * services/sellerDriverPayout and services/shopEarnings.onlineDriverPayoutsByOrder.
+   */
+  async sellerDriverPayouts(range) {
+    const rows = await SellerDriverPayout.find({ createdAt: range })
+      .sort({ createdAt: 1 })
+      .populate('shop', 'name')
+      .populate('driver', 'name phone');
+    return [
+      ['Date', 'Shop', 'Driver', 'Phone', 'Order', 'Leg', 'Source', 'Amount', 'Status', 'Settled'],
+      ...rows.map((r) => [
+        day(r.createdAt),
+        r.shop?.name,
+        r.driver?.name,
+        r.driver?.phone,
+        r.orderId,
+        r.leg,
+        r.source,
+        r.amount,
+        r.status,
+        day(r.settledAt),
       ]),
     ];
   },
