@@ -54,6 +54,7 @@ async function view(shop) {
     status: shop.status,
     note: shop.note,
     open: shop.open,
+    commissionHold: Boolean(shop.commissionHold),
     photo: photoPath(shop),
     payTo: shop.payTo ? { method: shop.payTo.method, account: shop.payTo.account } : null,
     documents: Object.entries(SHOP_DOCUMENTS).map(([type, label]) => ({
@@ -878,7 +879,7 @@ router.post('/earnings/pay/verify', async (req, res) => {
   }
   await payShop(req.shop, { expected: sum.amount, reference: gatewayPaymentId, paidBy: 'seller' });
   const outstanding = await outstandingCommission(req.shop);
-  res.json({ ok: true, outstandingCommission: outstanding, commissionHold: req.shop.commissionHold });
+  res.json({ ok: true, outstandingCommission: outstanding, commissionHold: Boolean(req.shop.commissionHold) });
 });
 
 /** The shop asks to be paid everything it is currently owed; the admin decides. */
@@ -892,6 +893,7 @@ router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
   const trips = await acceptedTrips(orders.map((o) => o.code));
   res.json({
+    commissionHold: Boolean(req.shop.commissionHold),
     orders: orders.map((order) => {
       const { pickup, ret, legacy } = logistics.methodsOf(order);
       const open = !order.cancelled && order.stage < STAGE.DELIVERED;

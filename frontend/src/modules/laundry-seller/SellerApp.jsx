@@ -26,6 +26,12 @@ function writeToken(token) {
   }
 }
 
+function extractCommissionHold(response) {
+  if (typeof response?.commissionHold === 'boolean') return response.commissionHold
+  if (typeof response?.wallet?.commissionHold === 'boolean') return response.wallet.commissionHold
+  return null
+}
+
 /** The laundry shop owner's app, shown under /laundaryseller. It has its own login. */
 export default function SellerApp() {
   const [token, setToken] = useState(readToken)
@@ -46,7 +52,18 @@ export default function SellerApp() {
       try {
         const response = await api(path, { ...options, token })
         // Only full shop payloads carry `shop.status`; sub-endpoints like /logistics also return a summary `shop` object.
-        if (response?.shop?.status) setData(response)
+        if (response?.shop?.status) {
+          setData(response)
+        } else {
+          const hold = extractCommissionHold(response)
+          if (hold !== null) {
+            setData((prev) =>
+              prev?.shop && prev.shop.commissionHold !== hold
+                ? { ...prev, shop: { ...prev.shop, commissionHold: hold } }
+                : prev,
+            )
+          }
+        }
         return response
       } catch (err) {
         if (err.status === 401) signOut()
