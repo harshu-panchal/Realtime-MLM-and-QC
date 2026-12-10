@@ -394,4 +394,66 @@ describe('Trip lifecycle', () => {
     assert.deepEqual(detail.job.trip.timeline.map((t) => t.status), ['offered', 'accepted', 'heading_to_pickup']);
     assert.ok(!JSON.stringify(detail.job.trip).includes('lat'), 'positions stay in the admin trail');
   });
+
+  it('distinguishes real OTP lockouts from closed/missing jobs without lying about a 1-minute lock', async () => {
+    const driverJobs = require('../routes/driver/jobs');
+    assert.equal(driverJobs.lockMinutesLeft(null), 0);
+    assert.equal(driverJobs.lockMinutesLeft(new Date(Date.now() - 1000)), 0);
+    assert.equal(driverJobs.lockMinutesLeft(new Date(Date.now() + 5 * 60_000)), 5);
+
+    const order = await makeOrder();
+    const d = await makeDriver();
+    const job = await acceptedTrip(order, d);
+
+    // Job closed mid-flight: direct checkCustomerOtp and HTTP /complete both report 409 instead of a 1-minute lockout.
+    await Job.updateOne({ _id: job._id }, { status: 'cancelled' });
+    await assert.rejects(
+      driverJobs.checkCustomerOtp({ params: { id: job.id }, driver: d.driver }, '1111'),
+      (err) => err.status === 409 && err.message === 'This job is not open any more',
+    );
+    const closedHttp = await call(`/driver/jobs/${job.id}/complete`, {
+      token: d.token,
+      body: completion({ otp: '1111', bags: 1, pieces: 3, weightKg: 1 }),
+    });
+    assert.equal(closedHttp.status, 409);
+    assert.equal(closedHttp.data.error, 'This job is not open any more');
+
+    // Missing job returns 404, not a fake 1-minute lockout.
+    await assert.rejects(
+      driverJobs.checkCustomerOtp({ params: { id: String(new mongoose.Types.ObjectId()) }, driver: d.driver }, '1111'),
+      (err) => err.status === 404 && err.message === 'Job not found',
+    );
+
+    // Reopen as assigned and verify real 5-attempt lockout works and resets after lock expires.
+    await Job.updateOne({ _id: job._id }, { status: 'assigned', otpAttempts: 0, otpLockedUntil: null });
+    for (let i = 0; i < 4; i += 1) {
+      const bad = await call(`/driver/jobs/${job.id}/complete`, {
+        token: d.token,
+        body: completion({ otp: '9999', bags: 1, pieces: 3, weightKg: 1 }),
+      });
+      assert.equal(bad.status, 400);
+    }
+    const locked = await call(`/driver/jobs/${job.id}/complete`, {
+      token: d.token,
+      body: completion({ otp: '9999', bags: 1, pieces: 3, weightKg: 1 }),
+    });
+    assert.equal(locked.status, 429);
+    assert.match(locked.data.error, /15 minutes/);
+
+    const stillLocked = await call(`/driver/jobs/${job.id}/complete`, {
+      token: d.token,
+      body: completion({ otp: '1111', bags: 1, pieces: 3, weightKg: 1 }),
+    });
+    assert.equal(stillLocked.status, 429);
+    assert.match(stillLocked.data.error, /1[45] minutes/);
+
+    // Once the lock expires, the correct OTP completes the job.
+    await Job.updateOne({ _id: job._id }, { otpLockedUntil: new Date(Date.now() - 1000) });
+    const done = await call(`/driver/jobs/${job.id}/complete`, {
+      token: d.token,
+      body: completion({ otp: '1111', bags: 1, pieces: 3, weightKg: 1 }),
+    });
+    assert.equal(done.status, 200);
+    assert.equal(done.data.job.status, 'done');
+  });
 });

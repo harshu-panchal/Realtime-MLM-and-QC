@@ -113,28 +113,46 @@ router.post('/:id/decline', async (req, res) => {
   res.json({ job: job.toClient() });
 });
 
-/** How many whole minutes until this job's OTP lock lifts, for the error message. */
-async function lockMinutesLeft(req) {
-  const job = await Job.findOne(ownJob(req)).select('otpLockedUntil');
-  const ms = job?.otpLockedUntil ? job.otpLockedUntil.getTime() - Date.now() : 0;
-  return Math.max(1, Math.ceil(ms / 60000));
+/** Whole minutes remaining on a future OTP lock, or 0 when not actively locked. */
+function lockMinutesLeft(lockedUntil, now = Date.now()) {
+  const ms = lockedUntil ? lockedUntil.getTime() - now : 0;
+  return ms > 0 ? Math.max(1, Math.ceil(ms / 60000)) : 0;
 }
 
 /** Counts the attempt first, so parallel guesses cannot get past the limit. */
 async function checkCustomerOtp(req, otp) {
+  const now = new Date();
   const job = await Job.findOneAndUpdate(
     {
       ...ownJob(req),
       status: 'assigned',
-      otpAttempts: { $lt: MAX_OTP_ATTEMPTS },
-      $or: [{ otpLockedUntil: null }, { otpLockedUntil: { $lte: new Date() } }],
+      $and: [
+        { $or: [{ otpAttempts: null }, { otpAttempts: { $lt: MAX_OTP_ATTEMPTS } }] },
+        { $or: [{ otpLockedUntil: null }, { otpLockedUntil: { $lte: now } }] },
+      ],
     },
     { $inc: { otpAttempts: 1 } },
     { returnDocument: 'after' },
   );
   if (!job) {
-    const minutes = await lockMinutesLeft(req);
-    throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    const current = await Job.findOne(ownJob(req)).select('status otpAttempts otpLockedUntil');
+    if (!current) throw new HttpError(404, 'Job not found');
+    if (current.status !== 'assigned') throw new HttpError(409, 'This job is not open any more');
+    const minutes = lockMinutesLeft(current.otpLockedUntil, now.getTime());
+    if (minutes > 0) {
+      throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    }
+    if ((current.otpAttempts ?? 0) >= MAX_OTP_ATTEMPTS && !current.otpLockedUntil) {
+      await Job.updateOne(
+        { _id: current._id, otpAttempts: { $gte: MAX_OTP_ATTEMPTS }, otpLockedUntil: null },
+        { otpAttempts: 0, otpLockedUntil: new Date(now.getTime() + OTP_LOCK_MS) },
+      );
+      throw new HttpError(429, 'Too many wrong OTPs. Try again in 15 minutes.');
+    }
+    if (current.otpLockedUntil && current.otpLockedUntil <= now && (current.otpAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+      await Job.updateOne({ _id: current._id }, { otpAttempts: 0, otpLockedUntil: null });
+    }
+    throw new HttpError(409, 'Could not verify the OTP right now. Please try again.');
   }
 
   // The job's otp is a copy taken when it was assigned. Check the order's
@@ -143,7 +161,12 @@ async function checkCustomerOtp(req, otp) {
   const order = await Order.findOne({ code: job.orderId }).select('pickupOtp deliveryOtp');
   const current = order && (job.type === 'pickup' ? order.pickupOtp : order.deliveryOtp);
   if (current && current !== job.otp) await Job.updateOne({ _id: job._id }, { otp: current });
-  if ((current ?? job.otp) === otp) return;
+  if ((current ?? job.otp) === otp) {
+    if (job.otpAttempts || job.otpLockedUntil) {
+      await Job.updateOne({ _id: job._id }, { otpAttempts: 0, otpLockedUntil: null });
+    }
+    return;
+  }
 
   if (job.otpAttempts >= MAX_OTP_ATTEMPTS) {
     await Job.updateOne(
@@ -236,5 +259,8 @@ router.post('/:id/missed', async (req, res) => {
   await syncFromJob(job);
   res.json({ job: job.toClient() });
 });
+
+router.lockMinutesLeft = lockMinutesLeft;
+router.checkCustomerOtp = checkCustomerOtp;
 
 module.exports = router;

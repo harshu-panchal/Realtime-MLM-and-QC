@@ -642,9 +642,13 @@ async function checkOtp(order, field, otp) {
     { returnDocument: 'after' },
   );
   if (!counted) {
-    const ms = order.shopOtpLockedUntil ? order.shopOtpLockedUntil.getTime() - now.getTime() : 0;
-    const minutes = Math.max(1, Math.ceil(ms / 60000));
-    throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    const latest = await Order.findById(order._id).select('shopOtpLockedUntil');
+    const ms = latest?.shopOtpLockedUntil ? latest.shopOtpLockedUntil.getTime() - now.getTime() : 0;
+    if (ms > 0) {
+      const minutes = Math.max(1, Math.ceil(ms / 60000));
+      throw new HttpError(429, `Too many wrong OTPs. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+    }
+    throw new HttpError(409, 'Could not verify the OTP right now. Please try again.');
   }
   if (order[field] === otp) {
     await Order.updateOne({ _id: order._id }, { shopOtpAttempts: 0 });
