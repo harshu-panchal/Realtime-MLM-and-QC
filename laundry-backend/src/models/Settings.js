@@ -249,6 +249,9 @@ const settingsSchema = new mongoose.Schema({
     // blocks it from accepting new bookings, until it pays down below it again.
     // 0 means no threshold is enforced.
     commissionSettlementThreshold: { type: Number, default: 0, min: 0, max: 10_000_000 },
+    // How many days a shop must wait after asking for a payout before it may
+    // ask again (any outcome counts). 0 means no limit.
+    payoutRequestCooldownDays: { type: Number, default: 0, min: 0, max: 365 },
   },
   // How customers may send clothes to a shop and get them back. Every option is
   // on by default, so bookings carry on as before until an admin changes this.

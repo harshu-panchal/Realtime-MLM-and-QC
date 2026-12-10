@@ -10,6 +10,7 @@ const { Order } = require('../models/Order');
 const { Job } = require('../models/Job');
 const { Shop } = require('../models/Shop');
 const { ShopPayout } = require('../models/ShopPayout');
+const { ShopPayoutRequest } = require('../models/ShopPayoutRequest');
 const { getSettings } = require('../models/Settings');
 const { round2 } = require('./billing');
 const { HttpError } = require('../utils/http');
@@ -125,6 +126,50 @@ async function payShop(shop, { expected, reference, paidBy }) {
   await recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
 }
 
+/** Shop asks to be paid everything owed so far; one pending request at a time,
+ * and no more often than the admin's configured cooldown. */
+async function requestShopPayout(shop) {
+  const existing = await ShopPayoutRequest.findOne({ shop: shop._id, status: 'pending' });
+  if (existing) throw new HttpError(409, 'A payout request is already pending');
+
+  const settings = await getSettings();
+  const cooldownDays = settings.assignment.payoutRequestCooldownDays;
+  if (cooldownDays > 0) {
+    const last = await ShopPayoutRequest.findOne({ shop: shop._id }).sort({ requestedAt: -1 });
+    if (last) {
+      const next = new Date(last.requestedAt.getTime() + cooldownDays * 24 * 60 * 60 * 1000);
+      if (next > new Date()) {
+        throw new HttpError(
+          429,
+          `You can request a payout again on ${next.toLocaleDateString('en-IN')}`,
+        );
+      }
+    }
+  }
+
+  const owed = totals(await owedOrders({ 'shop.id': shop._id }));
+  if (owed.amount <= 0) throw new HttpError(409, 'Nothing is owed to you yet');
+
+  return ShopPayoutRequest.create({ shop: shop._id, amount: owed.amount, orders: owed.orders });
+}
+
+/** Admin approves a pending request: pays the shop everything currently owed. */
+async function approveShopPayoutRequest(request, { paidBy }) {
+  const shop = await Shop.findById(request.shop);
+  if (!shop) throw new HttpError(404, 'Shop not found');
+  await payShop(shop, { expected: request.amount, reference: `Payout request ${request._id}`, paidBy });
+  const payout = await ShopPayout.findOne({ shop: shop._id }).sort({ at: -1 });
+  request.set({ status: 'approved', decidedAt: new Date(), decidedBy: paidBy, payout: payout?._id ?? null });
+  await request.save();
+  return payout;
+}
+
+/** Admin rejects a pending request; the shop can request again later. */
+async function rejectShopPayoutRequest(request, { decidedBy }) {
+  request.set({ status: 'rejected', decidedAt: new Date(), decidedBy });
+  await request.save();
+}
+
 module.exports = {
   orderEarning,
   sellerDriverPayout,
@@ -133,4 +178,7 @@ module.exports = {
   payShop,
   outstandingCommission,
   recomputeCommissionHold,
+  requestShopPayout,
+  approveShopPayoutRequest,
+  rejectShopPayoutRequest,
 };

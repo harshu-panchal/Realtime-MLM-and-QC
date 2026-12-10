@@ -7,6 +7,7 @@ const { Category } = require('../../models/Category');
 const { Subcategory } = require('../../models/Subcategory');
 const { SellerService, SERVICE_STATUSES } = require('../../models/SellerService');
 const { ShopPayout } = require('../../models/ShopPayout');
+const { ShopPayoutRequest } = require('../../models/ShopPayoutRequest');
 const { PRICING_MODELS, SERVICE_CATEGORIES } = require('../../models/Catalog');
 const { Order, STAGE, STAGES } = require('../../models/Order');
 const { setStage, cancelOrder, cancelJobs } = require('../../services/orders');
@@ -14,7 +15,14 @@ const logistics = require('../../services/logistics');
 const { cancelFor } = require('../../services/assignment');
 const trips = require('../../services/trips');
 const { Job } = require('../../models/Job');
-const { orderEarning, totals, owedOrders, outstandingCommission, payShop } = require('../../services/shopEarnings');
+const {
+  orderEarning,
+  totals,
+  owedOrders,
+  outstandingCommission,
+  payShop,
+  requestShopPayout,
+} = require('../../services/shopEarnings');
 const { getSettings } = require('../../models/Settings');
 const razorpay = require('../../services/razorpay');
 const { upload } = require('../../middleware/upload');
@@ -809,17 +817,20 @@ router.post('/orders/:code/reject', async (req, res) => {
 });
 
 router.get('/earnings', async (req, res) => {
-  const [orders, payouts, settings, outstanding] = await Promise.all([
+  const [orders, payouts, settings, outstanding, payoutRequest] = await Promise.all([
     owedOrders({ 'shop.id': req.shop._id }),
     ShopPayout.find({ shop: req.shop._id }).sort({ at: -1 }).limit(50),
     getSettings(),
     outstandingCommission(req.shop),
+    ShopPayoutRequest.findOne({ shop: req.shop._id, status: 'pending' }),
   ]);
   const threshold = settings.assignment.commissionSettlementThreshold;
   res.json({
     owed: totals(orders),
     orders: orders.slice(0, 100).map((order) => ({ code: order.code, ...orderEarning(order) })),
     payouts: payouts.map((p) => ({ id: p.id, orders: p.orders, amount: p.amount, reference: p.reference, at: p.at })),
+    // A seller's own ask to be paid what is owed, waiting on the admin.
+    payoutRequest: payoutRequest && { id: payoutRequest.id, amount: payoutRequest.amount, orders: payoutRequest.orders },
     // The "handover to admin" box: what is owed, against the threshold that
     // blocks new bookings once reached.
     wallet: {
@@ -868,6 +879,12 @@ router.post('/earnings/pay/verify', async (req, res) => {
   await payShop(req.shop, { expected: sum.amount, reference: gatewayPaymentId, paidBy: 'seller' });
   const outstanding = await outstandingCommission(req.shop);
   res.json({ ok: true, outstandingCommission: outstanding, commissionHold: req.shop.commissionHold });
+});
+
+/** The shop asks to be paid everything it is currently owed; the admin decides. */
+router.post('/earnings/payout', async (req, res) => {
+  const request = await requestShopPayout(req.shop);
+  res.status(201).json({ id: request.id, amount: request.amount, orders: request.orders });
 });
 
 /** Orders booked from this shop. The hand-over codes stay private. */

@@ -30,10 +30,12 @@ export default function Billing() {
             billing: data.billing,
             shopCommissionRate: data.shopCommissionRate,
             commissionSettlementThreshold: data.commissionSettlementThreshold,
+            payoutRequestCooldownDays: data.payoutRequestCooldownDays,
           })}
           billing={data.billing}
           shopCommissionRate={data.shopCommissionRate ?? 10}
           commissionSettlementThreshold={data.commissionSettlementThreshold ?? 0}
+          payoutRequestCooldownDays={data.payoutRequestCooldownDays ?? 0}
           roadDistance={data.roadDistance}
           busy={busy}
           onSave={save}
@@ -44,8 +46,21 @@ export default function Billing() {
   )
 }
 
-function BillingForm({ billing, shopCommissionRate, commissionSettlementThreshold, roadDistance, busy, onSave }) {
-  const [values, setValues] = useState({ ...billing, shopCommissionRate, commissionSettlementThreshold })
+function BillingForm({
+  billing,
+  shopCommissionRate,
+  commissionSettlementThreshold,
+  payoutRequestCooldownDays,
+  roadDistance,
+  busy,
+  onSave,
+}) {
+  const [values, setValues] = useState({
+    ...billing,
+    shopCommissionRate,
+    commissionSettlementThreshold,
+    payoutRequestCooldownDays,
+  })
 
   /** Props for an input bound to `values[group][name]`, or `values[name]`. */
   const bind = (name, group) => ({
@@ -90,6 +105,10 @@ function BillingForm({ billing, shopCommissionRate, commissionSettlementThreshol
           <label className="field billing__wide">
             Block new bookings once a shop owes this much (₹, 0 = never)
             <input {...rate} step="1" max={10000000} {...bind('commissionSettlementThreshold')} />
+          </label>
+          <label className="field billing__wide">
+            Days a shop must wait between payout requests (0 = no limit)
+            <input {...rate} step="1" max={365} {...bind('payoutRequestCooldownDays')} />
           </label>
         </div>
       </section>

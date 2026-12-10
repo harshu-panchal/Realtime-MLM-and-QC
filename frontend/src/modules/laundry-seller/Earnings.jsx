@@ -22,7 +22,7 @@ export default function Earnings({ request, shop }) {
   }, [load])
 
   if (!data) return <p className={error ? 'ls-alert' : 'ls-muted'}>{error || 'Loading…'}</p>
-  const { owed } = data
+  const { owed, payoutRequest } = data
 
   return (
     <>
@@ -33,6 +33,8 @@ export default function Earnings({ request, shop }) {
         {owed.cash > 0 && <span>After {rupees(owed.cash)} cash you collected</span>}
         <span>{owed.orders} delivered orders</span>
       </section>
+
+      <RequestPayout request={request} owed={owed} payoutRequest={payoutRequest} onRequested={load} />
       <div className="ls-stats">
         <div className="ls-card">
           <span className="ls-muted">Item total</span>
@@ -85,6 +87,43 @@ export default function Earnings({ request, shop }) {
           </div>
         ))}
       </section>
+    </>
+  )
+}
+
+/** The shop's self-service ask to be paid what the platform owes it; the admin
+ * reviews and pays it outside this app. */
+function RequestPayout({ request, owed, payoutRequest, onRequested }) {
+  const [requesting, setRequesting] = useState(false)
+  const [error, setError] = useState('')
+
+  const requestPayout = async () => {
+    setRequesting(true)
+    setError('')
+    try {
+      await request('/earnings/payout', { method: 'POST' })
+      await onRequested()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setRequesting(false)
+    }
+  }
+
+  if (payoutRequest) {
+    return (
+      <p className="ls-info">
+        Payout request of {rupees(payoutRequest.amount)} sent — waiting for the office to approve it.
+      </p>
+    )
+  }
+  if (owed.amount <= 0) return null
+  return (
+    <>
+      {error && <p className="ls-alert">{error}</p>}
+      <button type="button" className="ls-primary" disabled={requesting} onClick={requestPayout}>
+        Request payout of {rupees(owed.amount)}
+      </button>
     </>
   )
 }

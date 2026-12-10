@@ -3,7 +3,7 @@ import { useAction, useResource } from '../hooks/hooks.js'
 import { useRouter } from '../routes/router.jsx'
 import Modal, { FormModal } from '../components/Modal.jsx'
 import FileViewer from '../components/FileViewer.jsx'
-import { formatRupees, shortDate } from '../utils/utils.js'
+import { dateTime, formatRupees, shortDate } from '../utils/utils.js'
 import { Badge, Chips, LoadState, PageHeader, Stale, Table } from '../components/ui.jsx'
 
 const STATUSES = {
@@ -43,6 +43,9 @@ export default function Sellers() {
   const view = VIEWS[pathname]
   const isPayouts = pathname === '/sellers/payouts'
   const { data, error, reload, replace } = useResource('/shops', { interval: 15_000 })
+  const { data: payoutRequests, reload: reloadPayoutRequests } = useResource('/shops/payout-requests', {
+    interval: 15_000,
+  })
   const [run, busy] = useAction()
   const [filter, setFilter] = useState('all')
   const [viewing, setViewing] = useState(null)
@@ -51,6 +54,7 @@ export default function Sellers() {
   // { type: 'rate' | 'ownRate' | 'pay', shop }
   const [money, setMoney] = useState(null)
   const [file, setFile] = useState(null)
+  const [requestBusy, setRequestBusy] = useState(null)
 
   if (!data) return <LoadState error={error} onRetry={reload} />
   // A laundry service still running older code answers without these.
@@ -100,6 +104,16 @@ export default function Sellers() {
 
   const rateField = (value, label) => ({ name: 'rate', label, type: 'number', min: 0, max: 100, step: '0.01', value })
 
+  const decidePayoutRequest = async (req, decision) => {
+    setRequestBusy(req.id)
+    await run(`/shops/payout-requests/${req.id}/${decision}`, {
+      message: decision === 'approve' ? 'Payout request approved and paid' : 'Payout request rejected',
+    })
+    setRequestBusy(null)
+    reload()
+    reloadPayoutRequests()
+  }
+
   return (
     <>
       <PageHeader title={view.title} subtitle={view.subtitle}>
@@ -110,6 +124,39 @@ export default function Sellers() {
         )}
       </PageHeader>
       <Stale error={error} />
+      {isPayouts && (
+        <>
+          <h2>Payout requests</h2>
+          <Table columns={['Requested', 'Shop', 'Orders', 'Amount', '']} empty="No shop has requested a payout.">
+            {(payoutRequests ?? []).map((row) => (
+              <tr key={row.id}>
+                <td>{dateTime(row.requestedAt)}</td>
+                <td className="strong">{row.shopName}</td>
+                <td>{row.orders}</td>
+                <td className="strong">{formatRupees(row.amount)}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="button button--blue"
+                    disabled={requestBusy === row.id}
+                    onClick={() => decidePayoutRequest(row, 'approve')}
+                  >
+                    Approve &amp; pay
+                  </button>{' '}
+                  <button
+                    type="button"
+                    className="button button--soft"
+                    disabled={requestBusy === row.id}
+                    onClick={() => decidePayoutRequest(row, 'reject')}
+                  >
+                    Reject
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
       {!isPayouts && <Chips label="Shop status" options={filters} value={filter} onChange={setFilter} />}
       <Table columns={view.columns} empty={view.empty}>
         {shops.map((shop) => (

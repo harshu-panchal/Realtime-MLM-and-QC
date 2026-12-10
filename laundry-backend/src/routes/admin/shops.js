@@ -3,9 +3,16 @@ const express = require('express');
 const { Shop, SHOP_DOCUMENTS, REQUIRED_DOCUMENTS } = require('../../models/Shop');
 const { SellerService } = require('../../models/SellerService');
 const { ShopPayout } = require('../../models/ShopPayout');
+const { ShopPayoutRequest } = require('../../models/ShopPayoutRequest');
 const { getSettings } = require('../../models/Settings');
 const { activeZones, zoneAt } = require('../../services/zones');
-const { totals, owedOrders, payShop } = require('../../services/shopEarnings');
+const {
+  totals,
+  owedOrders,
+  payShop,
+  approveShopPayoutRequest,
+  rejectShopPayoutRequest,
+} = require('../../services/shopEarnings');
 const { sendUpload } = require('../../utils/sendUpload');
 const { requireId } = require('../../utils/query');
 const { HttpError, text } = require('../../utils/http');
@@ -132,6 +139,35 @@ router.post('/:id/payout', async (req, res) => {
   if (!Number.isFinite(expected)) throw new HttpError(400, 'Invalid request');
   await payShop(shop, { expected, reference, paidBy: req.admin.email });
   await respond(res, 201);
+});
+
+/** Shops asking to be paid everything they are currently owed. */
+router.get('/payout-requests', async (_req, res) => {
+  const requests = await ShopPayoutRequest.find({ status: 'pending' }).sort({ requestedAt: 1 }).populate('shop', 'name');
+  res.json(
+    requests.map((r) => ({
+      id: r.id,
+      shopId: r.shop?.id,
+      shopName: r.shop?.name ?? 'Removed shop',
+      amount: r.amount,
+      orders: r.orders,
+      requestedAt: r.requestedAt,
+    })),
+  );
+});
+
+router.post('/payout-requests/:id/approve', async (req, res) => {
+  const request = await ShopPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This request has already been decided');
+  await approveShopPayoutRequest(request, { paidBy: req.admin.email });
+  res.json({ ok: true });
+});
+
+router.post('/payout-requests/:id/reject', async (req, res) => {
+  const request = await ShopPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This request has already been decided');
+  await rejectShopPayoutRequest(request, { decidedBy: req.admin.email });
+  res.json({ ok: true });
 });
 
 // What each decision leaves the shop as, and which shops it applies to.
