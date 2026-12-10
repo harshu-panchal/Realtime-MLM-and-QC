@@ -98,17 +98,33 @@ async function recomputeCommissionHold(shop) {
 }
 
 /**
- * Records a settlement with a shop, if the balance still matches `expected`.
- * A negative amount is money received from the shop.
+ * Records a settlement with a shop. When `expected` is given, aborts if the
+ * balance changed since the caller last looked. A negative amount is money
+ * received from the shop unless `requirePositive` is set.
  */
-async function payShop(shop, { expected, reference, paidBy }) {
+async function payShop(
+  shop,
+  { expected = null, requirePositive = false, reference, paidBy, beforePay = null, afterPaid = null },
+) {
   const session = await mongoose.startSession();
+  let created;
   try {
     await session.withTransaction(async () => {
+      if (beforePay) await beforePay(session);
       const orders = await owedOrders({ 'shop.id': shop._id }, session);
       const sum = totals(orders);
+      if (requirePositive && sum.amount <= 0) {
+        throw new HttpError(
+          409,
+          sum.amount < 0
+            ? 'This shop now owes commission — reject this request instead'
+            : 'There is nothing owed to this shop',
+        );
+      }
       if (!sum.amount) throw new HttpError(409, 'There is nothing to settle with this shop');
-      if (sum.amount !== expected) throw new HttpError(409, 'The amount has changed. Check it and try again.');
+      if (expected !== null && expected !== undefined && Math.abs(sum.amount - expected) > 0.001) {
+        throw new HttpError(409, 'The amount has changed. Check it and try again.');
+      }
 
       const [payout] = await ShopPayout.create([{ shop: shop._id, ...sum, reference, paidBy, at: new Date() }], {
         session,
@@ -119,11 +135,14 @@ async function payShop(shop, { expected, reference, paidBy }) {
         { session },
       );
       if (modifiedCount !== orders.length) throw new HttpError(409, 'Another change was just made. Try again.');
+      if (afterPaid) await afterPaid(payout, session);
+      created = payout;
     });
   } finally {
     await session.endSession();
   }
   await recomputeCommissionHold(shop).catch((err) => console.warn('Commission hold recompute failed:', err.message));
+  return created;
 }
 
 /** Shop asks to be paid everything owed so far; one pending request at a time,
@@ -154,13 +173,30 @@ async function requestShopPayout(shop) {
 }
 
 /** Admin approves a pending request: pays the shop everything currently owed. */
-async function approveShopPayoutRequest(request, { paidBy }) {
+async function approveShopPayoutRequest(request, { paidBy, expected = null } = {}) {
   const shop = await Shop.findById(request.shop);
   if (!shop) throw new HttpError(404, 'Shop not found');
-  await payShop(shop, { expected: request.amount, reference: `Payout request ${request._id}`, paidBy });
-  const payout = await ShopPayout.findOne({ shop: shop._id }).sort({ at: -1 });
-  request.set({ status: 'approved', decidedAt: new Date(), decidedBy: paidBy, payout: payout?._id ?? null });
-  await request.save();
+  const decidedAt = new Date();
+  let updated;
+  const payout = await payShop(shop, {
+    expected,
+    requirePositive: true,
+    reference: `Payout request ${request._id}`,
+    paidBy,
+    beforePay: async (session) => {
+      const pending = await ShopPayoutRequest.exists({ _id: request._id, status: 'pending' }).session(session);
+      if (!pending) throw new HttpError(409, 'This request has already been decided');
+    },
+    afterPaid: async (created, session) => {
+      updated = await ShopPayoutRequest.findOneAndUpdate(
+        { _id: request._id, status: 'pending' },
+        { status: 'approved', decidedAt, decidedBy: paidBy, payout: created._id },
+        { returnDocument: 'after', session },
+      );
+      if (!updated) throw new HttpError(409, 'This request has already been decided');
+    },
+  });
+  if (updated && typeof request.set === 'function') request.set(updated.toObject());
   return payout;
 }
 

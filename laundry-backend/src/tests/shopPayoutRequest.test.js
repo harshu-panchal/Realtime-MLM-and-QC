@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
+const express = require('express');
+const { errorHandler } = require('../middleware/errors');
+const shopAdminRoutes = require('../routes/admin/shops');
 const { Shop } = require('../models/Shop');
 const { Order } = require('../models/Order');
 const { ShopPayout } = require('../models/ShopPayout');
@@ -12,6 +15,7 @@ const { ShopPayoutRequest } = require('../models/ShopPayoutRequest');
 const { Settings, getSettings } = require('../models/Settings');
 const {
   outstandingCommission,
+  payShop,
   requestShopPayout,
   approveShopPayoutRequest,
   rejectShopPayoutRequest,
@@ -139,5 +143,90 @@ describe('Shop-requested payout, approved or rejected by admin', () => {
     await order({});
     const again = await requestShopPayout(shop);
     assert.equal(again.amount, 900);
+  });
+
+  it('approves and settles the current owed total when more orders complete after requesting', async () => {
+    await order({});
+    const request = await requestShopPayout(shop);
+    assert.equal(request.amount, 450);
+
+    // Another order completes before admin approves (now ₹900 owed across 2 orders).
+    await order({});
+
+    const payout = await approveShopPayoutRequest(request, { paidBy: 'admin@test' });
+    assert.equal(payout.amount, 900);
+    assert.equal(payout.orders, 2);
+
+    const updated = await ShopPayoutRequest.findById(request._id);
+    assert.equal(updated.status, 'approved');
+    assert.equal(String(updated.payout), String(payout._id));
+
+    const settled = await Order.find({ 'shop.id': shop._id });
+    assert.equal(settled.every((o) => String(o.shopPayout) === String(payout._id)), true);
+
+    await assert.rejects(approveShopPayoutRequest(request, { paidBy: 'admin@test' }), /already been decided/);
+  });
+
+  it('refuses approval without creating a negative payout if COD cash turns the shop balance negative', async () => {
+    await order({});
+    const request = await requestShopPayout(shop);
+    assert.equal(request.amount, 450);
+
+    // Shop collects ₹1100 cash on another ₹500 order -> net -650 -> combined balance -200.
+    await order({ shopCash: 1100 });
+
+    await assert.rejects(approveShopPayoutRequest(request, { paidBy: 'admin@test' }), /owes commission/);
+    assert.equal(await ShopPayout.countDocuments({ shop: shop._id }), 0);
+    assert.equal((await ShopPayoutRequest.findById(request._id)).status, 'pending');
+  });
+
+  it('direct payout still blocks stale expected amounts, while admin route shows live owed and recovers', async () => {
+    await order({});
+    const request = await requestShopPayout(shop);
+    await order({});
+
+    await assert.rejects(payShop(shop, { expected: 450, reference: 'utr-1', paidBy: 'admin@test' }), /amount has changed/);
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.admin = { email: 'admin@test' };
+      next();
+    });
+    app.use('/admin/shops', shopAdminRoutes);
+    app.use(errorHandler);
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    const base = `http://127.0.0.1:${server.address().port}/admin/shops`;
+
+    try {
+      const stale = await fetch(`${base}/payout-requests/${request._id}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expected: 450 }),
+      });
+      assert.equal(stale.status, 409);
+
+      const listRes = await fetch(`${base}/payout-requests`);
+      const list = await listRes.json();
+      assert.equal(list.length, 1);
+      assert.equal(list[0].requestedAmount, 450);
+      assert.equal(list[0].requestedOrders, 1);
+      assert.equal(list[0].amount, 900);
+      assert.equal(list[0].orders, 2);
+
+      const ok = await fetch(`${base}/payout-requests/${request._id}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expected: list[0].amount }),
+      });
+      assert.equal(ok.status, 200);
+      const body = await ok.json();
+      assert.equal(body.payout.amount, 900);
+      assert.equal(body.payout.orders, 2);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

@@ -67,10 +67,10 @@ async function unpaidByDriver() {
 }
 
 /**
- * Records a payment of everything a driver is owed. `expected` is the amount the
- * admin saw; if more was earned meanwhile, nothing is recorded.
+ * Records a payment of everything a driver is owed. When `expected` is given,
+ * nothing is recorded if what is owed has changed since the caller last looked.
  */
-async function payDriver(driver, { expected, reference, paidBy }) {
+async function payDriver(driver, { expected = null, reference, paidBy }) {
   const payout = new DriverPayout({ driver: driver._id });
   const unpaid = { driver: driver._id, payoutId: null };
   const mine = { driver: driver._id, payoutId: payout._id };
@@ -88,7 +88,7 @@ async function payDriver(driver, { expected, reference, paidBy }) {
     ]);
     const sum = await earnings(mine, mine);
     if (sum.total <= 0) throw new HttpError(409, 'Nothing is owed to this driver');
-    if (Math.abs(sum.total - expected) > 0.001) {
+    if (expected !== null && expected !== undefined && Math.abs(sum.total - expected) > 0.001) {
       throw new HttpError(409, 'The amount has changed. Check it and try again.');
     }
     payout.set({ ...sum, amount: sum.total, reference, paidBy, at: new Date() });
@@ -116,13 +116,31 @@ async function requestPayout(driver) {
 }
 
 /** Admin approves a pending request: pays the driver everything currently owed. */
-async function approvePayoutRequest(request, { paidBy }) {
-  const payout = await payDriver(
-    { _id: request.driver },
-    { expected: request.amount, reference: `Payout request ${request._id}`, paidBy },
+async function approvePayoutRequest(request, { paidBy, expected = null } = {}) {
+  const claimed = await DriverPayoutRequest.findOneAndUpdate(
+    { _id: request._id, status: 'pending' },
+    { status: 'approved', decidedAt: new Date(), decidedBy: paidBy },
+    { returnDocument: 'after' },
   );
-  request.set({ status: 'approved', decidedAt: new Date(), decidedBy: paidBy, payout: payout._id });
-  await request.save();
+  if (!claimed) throw new HttpError(409, 'This request has already been decided');
+
+  let payout;
+  try {
+    payout = await payDriver(
+      { _id: claimed.driver },
+      { expected, reference: `Payout request ${claimed._id}`, paidBy },
+    );
+  } catch (err) {
+    await DriverPayoutRequest.updateOne(
+      { _id: claimed._id, status: 'approved', payout: null },
+      { status: 'pending', decidedAt: null, decidedBy: null },
+    ).catch(() => {});
+    throw err;
+  }
+
+  claimed.payout = payout._id;
+  await claimed.save();
+  if (typeof request.set === 'function') request.set(claimed.toObject());
   return payout;
 }
 

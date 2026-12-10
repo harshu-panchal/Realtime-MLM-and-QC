@@ -9,7 +9,7 @@ const { unpaidByDriver, payDriver, approvePayoutRequest, rejectPayoutRequest } =
 const { DriverPayoutRequest } = require('../../models/DriverPayoutRequest');
 const { financeSummary } = require('../../services/financeSummary');
 const { periodStarts, dateRange, requireId } = require('../../utils/query');
-const { HttpError, text } = require('../../utils/http');
+const { HttpError, text, parseOptionalExpected } = require('../../utils/http');
 
 const LIST_LIMIT = 100;
 
@@ -90,26 +90,33 @@ router.post('/drivers/:id/payout', async (req, res) => {
 });
 
 router.get('/driver-payout-requests', async (_req, res) => {
-  const requests = await DriverPayoutRequest.find({ status: 'pending' })
-    .sort({ requestedAt: 1 })
-    .populate('driver', 'name');
+  const [requests, owed] = await Promise.all([
+    DriverPayoutRequest.find({ status: 'pending' }).sort({ requestedAt: 1 }).populate('driver', 'name'),
+    unpaidByDriver(),
+  ]);
   res.json(
-    requests.map((r) => ({
-      id: r.id,
-      driverId: r.driver?.id,
-      driverName: r.driver?.name ?? 'Removed driver',
-      amount: r.amount,
-      jobs: r.jobs,
-      requestedAt: r.requestedAt,
-    })),
+    requests.map((r) => {
+      const current = r.driver ? owed.get(String(r.driver._id)) : null;
+      return {
+        id: r.id,
+        driverId: r.driver?.id,
+        driverName: r.driver?.name ?? 'Removed driver',
+        requestedAmount: r.amount,
+        requestedJobs: r.jobs,
+        amount: current?.amount ?? 0,
+        jobs: current?.jobs ?? 0,
+        requestedAt: r.requestedAt,
+      };
+    }),
   );
 });
 
 router.post('/driver-payout-requests/:id/approve', async (req, res) => {
   const request = await DriverPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
   if (!request) throw new HttpError(409, 'This request has already been decided');
-  await approvePayoutRequest(request, { paidBy: req.admin.email });
-  res.json({ ok: true });
+  const expected = parseOptionalExpected(req.body?.expected);
+  const payout = await approvePayoutRequest(request, { paidBy: req.admin.email, expected });
+  res.json({ ok: true, payout: { id: payout.id, amount: payout.amount, jobs: payout.jobs } });
 });
 
 router.post('/driver-payout-requests/:id/reject', async (req, res) => {

@@ -107,7 +107,11 @@ export default function Sellers() {
   const decidePayoutRequest = async (req, decision) => {
     setRequestBusy(req.id)
     await run(`/shops/payout-requests/${req.id}/${decision}`, {
-      message: decision === 'approve' ? 'Payout request approved and paid' : 'Payout request rejected',
+      body: decision === 'approve' ? { expected: req.amount } : undefined,
+      message:
+        decision === 'approve'
+          ? (res) => (res?.payout ? `Approved and paid ${formatRupees(res.payout.amount)}` : 'Payout request approved and paid')
+          : 'Payout request rejected',
     })
     setRequestBusy(null)
     reload()
@@ -132,13 +136,24 @@ export default function Sellers() {
               <tr key={row.id}>
                 <td>{dateTime(row.requestedAt)}</td>
                 <td className="strong">{row.shopName}</td>
-                <td>{row.orders}</td>
-                <td className="strong">{formatRupees(row.amount)}</td>
+                <td>
+                  {row.orders}
+                  {row.requestedOrders != null && row.requestedOrders !== row.orders && (
+                    <div className="hint">requested {row.requestedOrders}</div>
+                  )}
+                </td>
+                <td className="strong">
+                  {row.amount < 0 ? `Shop owes ${formatRupees(Math.abs(row.amount))}` : formatRupees(row.amount)}
+                  {row.requestedAmount != null && row.requestedAmount !== row.amount && (
+                    <div className="hint">requested {formatRupees(row.requestedAmount)}</div>
+                  )}
+                </td>
                 <td>
                   <button
                     type="button"
                     className="button button--blue"
-                    disabled={requestBusy === row.id}
+                    disabled={requestBusy === row.id || row.amount <= 0}
+                    title={row.amount <= 0 ? 'Nothing is owed to this shop — reject to clear this request' : undefined}
                     onClick={() => decidePayoutRequest(row, 'approve')}
                   >
                     Approve &amp; pay

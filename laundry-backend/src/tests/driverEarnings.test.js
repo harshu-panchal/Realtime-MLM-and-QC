@@ -6,6 +6,9 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
+const express = require('express');
+const { errorHandler } = require('../middleware/errors');
+const financeRoutes = require('../routes/admin/finance');
 const { Driver } = require('../models/Driver');
 const { Job } = require('../models/Job');
 const { DriverPayout } = require('../models/DriverPayout');
@@ -142,5 +145,85 @@ describe('Driver-requested bulk payout, approved or rejected by admin', () => {
 
     const again = await requestPayout(driver);
     assert.equal(again.amount, 60);
+  });
+
+  it('approves and settles the current owed total when more trips are completed after requesting', async () => {
+    await job({ assignmentType: 'broadcast', earning: 60, pay: { gross: 60, net: 60 } });
+    const request = await requestPayout(driver);
+    assert.equal(request.amount, 60);
+
+    // Another job finishes before the admin reviews the request (now ₹100 owed total).
+    await job({ assignmentType: 'broadcast', earning: 40, pay: { gross: 40, net: 40 } });
+
+    const payout = await approvePayoutRequest(request, { paidBy: 'admin@test' });
+    assert.equal(payout.amount, 100);
+    assert.equal(payout.jobs, 2);
+
+    const updated = await DriverPayoutRequest.findById(request._id);
+    assert.equal(updated.status, 'approved');
+    assert.equal(String(updated.payout), String(payout._id));
+
+    const paidJobs = await Job.find({ driver: driver._id, assignmentType: 'broadcast' });
+    assert.equal(paidJobs.every((j) => String(j.payoutId) === String(payout._id)), true);
+
+    const owed = await unpaidByDriver();
+    assert.equal(owed.get(String(driver._id))?.amount ?? 0, 0);
+
+    // Approving an already-decided request again is rejected cleanly.
+    await assert.rejects(approvePayoutRequest(request, { paidBy: 'admin@test' }), /already been decided/);
+  });
+
+  it('direct payout still blocks when expected does not match, while stale UI approve recovers via live refresh', async () => {
+    await job({ assignmentType: 'broadcast', earning: 60, pay: { gross: 60, net: 60 } });
+    const request = await requestPayout(driver);
+    await job({ assignmentType: 'broadcast', earning: 40, pay: { gross: 40, net: 40 } });
+
+    // Manual direct payout with a stale amount must still fail safely.
+    await assert.rejects(payDriver(driver, { expected: 60, reference: 'utr-1', paidBy: 'admin@test' }), /amount has changed/);
+
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.admin = { email: 'admin@test' };
+      next();
+    });
+    app.use('/admin/finance', financeRoutes);
+    app.use(errorHandler);
+    const server = await new Promise((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    const base = `http://127.0.0.1:${server.address().port}/admin/finance`;
+
+    try {
+      // Stale UI expected amount fails once without getting the request stuck...
+      const stale = await fetch(`${base}/driver-payout-requests/${request._id}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expected: 60 }),
+      });
+      assert.equal(stale.status, 409);
+
+      // ...the list returns the live ₹100 owed alongside requested ₹60...
+      const listRes = await fetch(`${base}/driver-payout-requests`);
+      const list = await listRes.json();
+      assert.equal(list.length, 1);
+      assert.equal(list[0].requestedAmount, 60);
+      assert.equal(list[0].requestedJobs, 1);
+      assert.equal(list[0].amount, 100);
+      assert.equal(list[0].jobs, 2);
+
+      // ...and approving with the refreshed amount settles everything.
+      const ok = await fetch(`${base}/driver-payout-requests/${request._id}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expected: list[0].amount }),
+      });
+      assert.equal(ok.status, 200);
+      const body = await ok.json();
+      assert.equal(body.payout.amount, 100);
+      assert.equal(body.payout.jobs, 2);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

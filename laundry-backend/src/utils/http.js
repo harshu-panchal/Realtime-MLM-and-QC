@@ -28,4 +28,13 @@ function parseWholeNumber(value, { label, min, max }) {
   return number;
 }
 
-module.exports = { HttpError, text, parsePhone, parseWholeNumber };
+/** Parses an optional expected settlement amount, returning null when omitted. */
+function parseOptionalExpected(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'number' && typeof value !== 'string') throw new HttpError(400, 'Invalid request');
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) throw new HttpError(400, 'Invalid request');
+  return amount;
+}
+
+module.exports = { HttpError, text, parsePhone, parseWholeNumber, parseOptionalExpected };

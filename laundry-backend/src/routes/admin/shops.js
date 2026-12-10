@@ -15,7 +15,7 @@ const {
 } = require('../../services/shopEarnings');
 const { sendUpload } = require('../../utils/sendUpload');
 const { requireId } = require('../../utils/query');
-const { HttpError, text } = require('../../utils/http');
+const { HttpError, text, parseOptionalExpected } = require('../../utils/http');
 
 const router = express.Router();
 
@@ -143,24 +143,40 @@ router.post('/:id/payout', async (req, res) => {
 
 /** Shops asking to be paid everything they are currently owed. */
 router.get('/payout-requests', async (_req, res) => {
-  const requests = await ShopPayoutRequest.find({ status: 'pending' }).sort({ requestedAt: 1 }).populate('shop', 'name');
+  const [requests, orders] = await Promise.all([
+    ShopPayoutRequest.find({ status: 'pending' }).sort({ requestedAt: 1 }).populate('shop', 'name'),
+    owedOrders({}),
+  ]);
+  const byShop = new Map();
+  for (const order of orders) {
+    const sid = String(order.shop.id);
+    const list = byShop.get(sid) ?? [];
+    list.push(order);
+    byShop.set(sid, list);
+  }
   res.json(
-    requests.map((r) => ({
-      id: r.id,
-      shopId: r.shop?.id,
-      shopName: r.shop?.name ?? 'Removed shop',
-      amount: r.amount,
-      orders: r.orders,
-      requestedAt: r.requestedAt,
-    })),
+    requests.map((r) => {
+      const current = r.shop ? totals(byShop.get(String(r.shop._id)) ?? []) : { amount: 0, orders: 0 };
+      return {
+        id: r.id,
+        shopId: r.shop?.id,
+        shopName: r.shop?.name ?? 'Removed shop',
+        requestedAmount: r.amount,
+        requestedOrders: r.orders,
+        amount: current.amount,
+        orders: current.orders,
+        requestedAt: r.requestedAt,
+      };
+    }),
   );
 });
 
 router.post('/payout-requests/:id/approve', async (req, res) => {
   const request = await ShopPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
   if (!request) throw new HttpError(409, 'This request has already been decided');
-  await approveShopPayoutRequest(request, { paidBy: req.admin.email });
-  res.json({ ok: true });
+  const expected = parseOptionalExpected(req.body?.expected);
+  const payout = await approveShopPayoutRequest(request, { paidBy: req.admin.email, expected });
+  res.json({ ok: true, payout: { id: payout.id, amount: payout.amount, orders: payout.orders } });
 });
 
 router.post('/payout-requests/:id/reject', async (req, res) => {

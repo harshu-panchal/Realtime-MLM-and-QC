@@ -29,7 +29,11 @@ export default function DriverEarnings() {
   const decide = async (request, decision) => {
     setRequestBusy(request.id)
     await run(`/finance/driver-payout-requests/${request.id}/${decision}`, {
-      message: decision === 'approve' ? 'Payout request approved and paid' : 'Payout request rejected',
+      body: decision === 'approve' ? { expected: request.amount } : undefined,
+      message:
+        decision === 'approve'
+          ? (res) => (res?.payout ? `Approved and paid ${formatRupees(res.payout.amount)}` : 'Payout request approved and paid')
+          : 'Payout request rejected',
     })
     setRequestBusy(null)
     reload()
@@ -45,13 +49,24 @@ export default function DriverEarnings() {
           <tr key={row.id}>
             <td>{dateTime(row.requestedAt)}</td>
             <td className="strong">{row.driverName}</td>
-            <td>{row.jobs}</td>
-            <td className="strong">{formatRupees(row.amount)}</td>
+            <td>
+              {row.jobs}
+              {row.requestedJobs != null && row.requestedJobs !== row.jobs && (
+                <div className="hint">requested {row.requestedJobs}</div>
+              )}
+            </td>
+            <td className="strong">
+              {formatRupees(row.amount)}
+              {row.requestedAmount != null && row.requestedAmount !== row.amount && (
+                <div className="hint">requested {formatRupees(row.requestedAmount)}</div>
+              )}
+            </td>
             <td>
               <button
                 type="button"
                 className="button button--green button--small"
-                disabled={requestBusy === row.id}
+                disabled={requestBusy === row.id || row.amount <= 0}
+                title={row.amount <= 0 ? 'Nothing is owed right now — reject to clear this request' : undefined}
                 onClick={() => decide(row, 'approve')}
               >
                 Approve &amp; pay

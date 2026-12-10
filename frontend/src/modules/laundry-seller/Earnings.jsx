@@ -113,7 +113,11 @@ function RequestPayout({ request, owed, payoutRequest, onRequested }) {
   if (payoutRequest) {
     return (
       <p className="ls-info">
-        Payout request of {rupees(payoutRequest.amount)} sent — waiting for the office to approve it.
+        Payout request of {rupees(payoutRequest.amount)} sent
+        {owed.amount > 0 && owed.amount !== payoutRequest.amount
+          ? ` (current unpaid balance ${rupees(owed.amount)} will be settled)`
+          : ''}{' '}
+        — waiting for the office to approve it.
       </p>
     )
   }

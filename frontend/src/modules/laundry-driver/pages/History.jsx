@@ -84,7 +84,8 @@ export default function History() {
           if (pending) {
             return (
               <p className="banner">
-                Payout request of {formatRupees(pending.amount)} sent — waiting for the office to approve it.
+                Payout request of {formatRupees(pending.amount)} sent
+                {owed > 0 && owed !== pending.amount ? ` (current unpaid balance ${formatRupees(owed)} will be settled)` : ''} — waiting for the office to approve it.
               </p>
             )
           }
