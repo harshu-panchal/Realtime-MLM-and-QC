@@ -65,6 +65,10 @@ export const sellerApi = {
     getCommissionSummary: (params) => axiosInstance.get('/seller/commission/summary', { params }),
     createWalletRechargeOrder: (data) => axiosInstance.post('/seller/wallet/recharge/create-order', data),
     verifyWalletRecharge: (data) => axiosInstance.post('/seller/wallet/recharge/verify', data),
+    // Add money by bank transfer (receipt + UTR, credited after admin verification)
+    getWalletDeposits: (params) => axiosInstance.get('/seller/wallet/deposits', { params }),
+    submitWalletDeposit: (formData) => axiosInstance.post('/seller/wallet/deposits', formData),
+    getWalletDepositReceipt: (id) => axiosInstance.get(`/seller/wallet/deposits/${id}/receipt`, { responseType: 'blob' }),
 
     // Returns
     getReturns: (params) => axiosInstance.get('/orders/seller-returns', { params }),

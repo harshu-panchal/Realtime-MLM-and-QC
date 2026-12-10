@@ -17,6 +17,12 @@ import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsCont
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import {
+    submitWalletDeposit,
+    getMyWalletDeposits,
+    getMyWalletDepositReceipt,
+    depositReceiptUpload,
+} from "../controller/walletDepositController.js";
+import {
     authRouteRateLimiter,
     createContentLengthGuard,
     otpRouteRateLimiter,
@@ -100,6 +106,10 @@ router.post("/request-withdrawal", verifyToken, allowRoles("seller"), requestWit
 router.get("/commission/summary", verifyToken, allowRoles("seller"), getSellerCommissionSummaryController);
 router.post("/wallet/recharge/create-order", verifyToken, allowRoles("seller"), createSellerWalletRechargeOrder);
 router.post("/wallet/recharge/verify", verifyToken, allowRoles("seller"), verifySellerWalletRecharge);
+// Add money to wallet by bank transfer (receipt + UTR, credited after admin verification)
+router.get("/wallet/deposits", verifyToken, allowRoles("seller"), getMyWalletDeposits);
+router.post("/wallet/deposits", verifyToken, allowRoles("seller"), depositReceiptUpload, submitWalletDeposit);
+router.get("/wallet/deposits/:id/receipt", verifyToken, allowRoles("seller"), getMyWalletDepositReceipt);
 router.post("/business-type-request", verifyToken, allowRoles("seller"), requestBusinessTypeChange);
 
 export default router;

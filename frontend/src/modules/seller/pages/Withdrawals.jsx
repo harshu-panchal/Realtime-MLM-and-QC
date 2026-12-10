@@ -26,6 +26,14 @@ import { useSellerEarnings } from "../context/SellerEarningsContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { useAuth } from "@core/context/AuthContext";
 import Pagination from "@shared/components/ui/Pagination";
+import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
+
+// Add money by bank transfer (receipt + UTR, credited after admin verification)
+const depositApi = {
+    list: sellerApi.getWalletDeposits,
+    submit: sellerApi.submitWalletDeposit,
+    receipt: sellerApi.getWalletDepositReceipt,
+};
 
 const inrC = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -360,14 +368,14 @@ const Withdrawals = () => {
                                     <tr key={t.id}>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                                         <td className="px-4 py-3 text-sm font-black text-slate-900">
-                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : `Commission • Order #${t.orderId || '-'}`}
+                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Wallet Deposit' ? 'Wallet Deposit (Bank Transfer)' : t.type === 'Order Payment' ? `Wallet Payment • Order #${t.orderId || '-'}${t.status === 'Pending' ? ' (on hold till delivery OTP)' : t.status === 'Failed' ? ' (order cancelled)' : ''}` : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : `Commission • Order #${t.orderId || '-'}`}
                                             {t.type === 'Seller Commission' && t.commissionValue !== null && t.commissionValue !== undefined && (
                                                 <span className="ml-2 text-[10px] font-bold text-slate-500">({t.commissionType === 'fixed' ? `₹${t.commissionValue} fixed` : `${t.commissionValue}%`})</span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription') ? 'Wallet' : (t.paymentMode || '-')}</td>
+                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Wallet Deposit' ? 'Bank Transfer' : t.type === 'Order Payment' ? 'Customer Wallet' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription') ? 'Wallet' : (t.paymentMode || '-')}</td>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.saleAmount !== null && t.saleAmount !== undefined ? inrC(t.saleAmount) : '-'}</td>
-                                        <td className={cn("px-4 py-3 text-sm font-black text-right", t.amount < 0 ? "text-rose-600" : "text-emerald-600")}>
+                                        <td className={cn("px-4 py-3 text-sm font-black text-right", t.status === "Pending" || t.status === "Failed" ? "text-slate-400" : t.amount < 0 ? "text-rose-600" : "text-emerald-600")}>
                                             {t.amount < 0 ? '- ' : '+ '}{inrC(Math.abs(t.amount))}
                                         </td>
                                     </tr>
@@ -384,6 +392,9 @@ const Withdrawals = () => {
                     )}
                 </Card>
             )}
+
+            {/* Add money by bank transfer */}
+            <WalletDepositSection api={depositApi} onCredited={() => loadCommission(1)} />
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">

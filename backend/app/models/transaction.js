@@ -64,6 +64,8 @@ const transactionSchema = new mongoose.Schema(
                 "Seller Daily Subscription",
                 // Customer → customer app wallet transfer (MLM income; −out / +in)
                 "Wallet Transfer",
+                // Bank-transfer deposit verified by admin (customer / seller / rider, positive)
+                "Wallet Deposit",
             ],
             required: true,
         },

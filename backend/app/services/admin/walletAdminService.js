@@ -207,6 +207,12 @@ export async function updateWithdrawalStatusById({ id, status, reason }) {
     return null;
   }
 
+  // Automatic seller settlements are closed only by the payout provider or from
+  // Admin → Settlements (bank UTR / failure), which also keeps the ledger in step.
+  if (transaction.meta?.settlement === true) {
+    throw Object.assign(new Error("This is an automatic settlement. Please update it from the Settlements page."), { statusCode: 409 });
+  }
+
   if (transaction.userModel === "User" && transaction.type === "Withdrawal") {
     return updateCustomerWithdrawalStatus(transaction, { status, reason });
   }
@@ -221,8 +227,10 @@ export async function updateWithdrawalStatusById({ id, status, reason }) {
 }
 
 export async function settleDeliveryTransactionById(id) {
-  const transaction = await Transaction.findByIdAndUpdate(
-    id,
+  // Order wallet holds are released only after delivery OTP, and settlements only by
+  // the payout flow, so neither can be settled from here.
+  const transaction = await Transaction.findOneAndUpdate(
+    { _id: id, "meta.walletHold": { $ne: true }, "meta.settlement": { $ne: true } },
     { status: "Settled" },
     { new: true },
   ).populate("user", "name");

@@ -5,6 +5,7 @@ import {
   handleRazorpayWebhook,
 } from "../controller/paymentController.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
+import { razorpayXPayoutWebhook } from "../controller/walletDepositController.js";
 import { paymentRouteRateLimiter } from "../middleware/securityMiddlewares.js";
 
 const paymentRoute = express.Router();
@@ -38,6 +39,15 @@ paymentRoute.post(
   "/webhook/razorpay",
   express.raw({ type: "application/json" }), 
   handleRazorpayWebhook,
+);
+
+/**
+ * RazorpayX payout webhook (seller bank settlement). Raw body + signature check.
+ */
+paymentRoute.post(
+  "/webhook/razorpayx",
+  express.raw({ type: "application/json" }),
+  razorpayXPayoutWebhook,
 );
 
 export default paymentRoute;

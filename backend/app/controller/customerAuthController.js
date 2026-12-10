@@ -194,7 +194,7 @@ export const updateCustomerProfile = async (req, res) => {
 /* ===============================
    GET WALLET TRANSACTIONS
 ================================ */
-const CREDIT_TX_TYPES = new Set(["Refund", "Wallet Refund", "Bonus", "Incentive", "Wallet Recharge"]);
+const CREDIT_TX_TYPES = new Set(["Refund", "Wallet Refund", "Bonus", "Incentive", "Wallet Recharge", "Wallet Deposit"]);
 
 function resolveOrderChannel(order, fallbackMeta) {
     const bt = order?.businessType || order?.seller?.businessType || fallbackMeta?.businessType;
@@ -1000,7 +1000,7 @@ export const transferWalletToWallet = async (req, res) => {
 };
 
 /* Credit a customer's wallet — same two paths as checkout (canonical wallet when the flag is on, legacy walletBalance otherwise). */
-async function creditCustomerWallet({ customerId, amount, reference, existing, session, description }) {
+export async function creditCustomerWallet({ customerId, amount, reference, existing, session, description }) {
     const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../constants/finance.js");
     if (isWalletRedemptionReducesPayableEnabled()) {
         const { getOrCreateWallet, creditWallet } = await import("../services/finance/walletService.js");

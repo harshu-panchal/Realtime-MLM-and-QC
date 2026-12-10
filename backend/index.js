@@ -51,6 +51,11 @@ import {
   getCustomerWeeklySubscriptionJobInterval,
   isCustomerWeeklySubscriptionJobEnabled,
 } from "./app/jobs/customerWeeklySubscriptionJob.js";
+import {
+  getSellerSettlementJobHandler,
+  getSellerSettlementJobInterval,
+  isSellerSettlementJobEnabled,
+} from "./app/jobs/sellerSettlementJob.js";
 import logger from "./app/services/logger.js";
 import { stopScheduledJobs } from "./app/services/distributedScheduler.js";
 
@@ -219,6 +224,15 @@ function createApp() {
   // Razorpay webhook needs raw body for signature verification
   app.use(
     "/api/payments/webhook/razorpay",
+    express.raw({
+      type: "application/json",
+      limit: process.env.PAYMENT_WEBHOOK_MAX_PAYLOAD || "1mb",
+    }),
+  );
+
+  // RazorpayX payout webhook also needs the raw body for its signature.
+  app.use(
+    "/api/payments/webhook/razorpayx",
     express.raw({
       type: "application/json",
       limit: process.env.PAYMENT_WEBHOOK_MAX_PAYLOAD || "1mb",
@@ -409,6 +423,15 @@ async function startScheduler() {
     );
   }
 
+  // Automatic daily seller bank settlement (time / minimum amount from admin settings, IST)
+  if (isSellerSettlementJobEnabled()) {
+    registerScheduledJob(
+      'sellerSettlementJob',
+      getSellerSettlementJobInterval(),
+      getSellerSettlementJobHandler()
+    );
+  }
+
   // Start all registered jobs
   await startScheduledJobs();
   registerSchedulerStopper(stopScheduledJobs);
@@ -422,6 +445,7 @@ async function startScheduler() {
   if (isPayoutBatchJobEnabled()) scheduledJobs.push('payoutBatchJob');
   if (isWalletLedgerVerifierEnabled()) scheduledJobs.push('walletLedgerVerifierJob');
   if (isFirebaseTrackingCleanupJobEnabled()) scheduledJobs.push('firebaseTrackingCleanupJob');
+  if (isSellerSettlementJobEnabled()) scheduledJobs.push('sellerSettlementJob');
   logger.info('Scheduler started', {
     jobs: scheduledJobs,
     role: getProcessRole()

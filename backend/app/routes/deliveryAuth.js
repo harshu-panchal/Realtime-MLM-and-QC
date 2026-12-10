@@ -25,6 +25,12 @@ import {
 import { getRiderWalletSummaryController } from "../controller/adminFinanceController.js";
 
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
+import {
+    submitWalletDeposit,
+    getMyWalletDeposits,
+    getMyWalletDepositReceipt,
+    depositReceiptUpload,
+} from "../controller/walletDepositController.js";
 import multer from "multer";
 
 const router = express.Router();
@@ -54,6 +60,10 @@ router.get("/earnings", verifyToken, getDeliveryEarnings);
 router.get("/cod/summary", verifyToken, allowRoles("delivery"), getDeliveryCodCashSummary);
 router.post("/cod/pay", verifyToken, allowRoles("delivery"), submitDeliveryCodCashToAdmin);
 router.get("/wallet/summary", verifyToken, allowRoles("delivery"), getRiderWalletSummaryController);
+// Add money to wallet by bank transfer (receipt + UTR, credited after admin verification)
+router.get("/wallet/deposits", verifyToken, allowRoles("delivery"), getMyWalletDeposits);
+router.post("/wallet/deposits", verifyToken, allowRoles("delivery"), depositReceiptUpload, submitWalletDeposit);
+router.get("/wallet/deposits/:id/receipt", verifyToken, allowRoles("delivery"), getMyWalletDepositReceipt);
 router.get(
   "/order-history",
   verifyToken,

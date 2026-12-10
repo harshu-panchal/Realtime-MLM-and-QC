@@ -17,6 +17,10 @@ export const deliveryApi = {
   getCodCashSummary: () => axiosInstance.get("/delivery/cod/summary"),
   payCodCashToAdmin: (data) => axiosInstance.post("/delivery/cod/pay", data),
   getWalletSummary: () => axiosInstance.get("/delivery/wallet/summary"),
+  // Add money by bank transfer (receipt + UTR, credited after admin verification)
+  getWalletDeposits: (params) => axiosInstance.get("/delivery/wallet/deposits", { params }),
+  submitWalletDeposit: (formData) => axiosInstance.post("/delivery/wallet/deposits", formData),
+  getWalletDepositReceipt: (id) => axiosInstance.get(`/delivery/wallet/deposits/${id}/receipt`, { responseType: "blob" }),
   getOrderHistory: (params, config = {}) =>
     axiosInstance.get("/delivery/order-history", { params, ...config }),
   getAvailableOrders: (params = {}, config = {}) =>
