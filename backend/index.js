@@ -9,7 +9,6 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Server } from "socket.io";
 import setupRoutes from "./app/routes/index.js";
-import { startLaundryService } from "./app/services/laundryServiceRunner.js";
 import { laundryAdminGateway, laundryCustomerGateway, laundryDriverGateway, laundrySellerGateway, laundryMediaGateway } from "./app/routes/laundryGatewayRoutes.js";
 import { initSocket, getIO } from "./app/socket/socketManager.js";
 import { registerOrderSocketGetter } from "./app/services/orderSocketEmitter.js";
@@ -178,12 +177,29 @@ function createApp() {
   app.use(cors(corsOptions));
   app.use(globalApiRateLimiter);
 
-  // Laundry requests are streamed to the laundry service, so they come before the body parsers.
+  // The laundry module (app/laundry) parses its own request bodies, so it comes before the body parsers.
   app.use("/api/laundry-admin", laundryAdminGateway);
   app.use("/api/laundry-app", laundryCustomerGateway);
   app.use("/api/laundry-driver", laundryDriverGateway);
   app.use("/api/laundry-seller", laundrySellerGateway);
   app.use("/api/laundry-media", laundryMediaGateway);
+
+  // Laundry keeps identity documents in public/uploads/laundry. They are served by
+  // the laundry routes after a login check, never by the static file server below.
+  // Compared decoded and normalized, as the static server resolves it, so an encoded
+  // or doubled path (/uploads/%6Caundry, /uploads//laundry) cannot get around it.
+  app.use("/uploads", (req, res, next) => {
+    let requested;
+    try {
+      requested = path.posix.normalize(decodeURIComponent(req.path).replace(/\\/g, "/")).toLowerCase();
+    } catch {
+      requested = null;
+    }
+    if (requested === null || requested === "/laundry" || requested.startsWith("/laundry/")) {
+      return res.status(404).json({ success: false, error: true, message: "Not found" });
+    }
+    return next();
+  });
 
   // Static uploads directory for server-side local media storage
   const uploadsDir = path.join(__dirname, "public", "uploads");
@@ -295,7 +311,6 @@ async function startHttpServer() {
         environment: NODE_ENV,
         role: getProcessRole()
       });
-      startLaundryService();
       resolve(server);
     });
   });
@@ -398,7 +413,12 @@ async function startScheduler() {
   await startScheduledJobs();
   registerSchedulerStopper(stopScheduledJobs);
 
-  const scheduledJobs = ['orderAutoCancelJob', 'returnWindowReleaseJob'];
+  // Laundry's own loops (dispatch, assignment windows, notifications, offer sweep).
+  // They assume a single instance, so only the scheduler role runs them.
+  const { startLaundryBackground } = await import("./app/laundry/index.js");
+  startLaundryBackground();
+
+  const scheduledJobs = ['orderAutoCancelJob', 'returnWindowReleaseJob', 'laundryBackground'];
   if (isPayoutBatchJobEnabled()) scheduledJobs.push('payoutBatchJob');
   if (isWalletLedgerVerifierEnabled()) scheduledJobs.push('walletLedgerVerifierJob');
   if (isFirebaseTrackingCleanupJobEnabled()) scheduledJobs.push('firebaseTrackingCleanupJob');

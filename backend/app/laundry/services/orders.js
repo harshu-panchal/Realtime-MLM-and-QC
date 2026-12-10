@@ -166,8 +166,11 @@ async function assignDriver(
     distanceKm === undefined
       ? await tripDistance(billing.shop, place).catch((err) => (personal ? null : Promise.reject(err)))
       : { km: distanceKm, source: 'admin' };
-  // Without a distance the trip would pay nothing.
-  if (!personal && !distance?.km) {
+  // Without a distance the trip would pay nothing. A trip that measured to exactly
+  // 0 km (pickup at the shop's own address) is still a real measurement, not a
+  // failure, so this checks for a number rather than for a truthy one.
+  const measured = Number.isFinite(distance?.km);
+  if (!personal && !measured) {
     throw new HttpError(
       409,
       hasPoint(billing.shop)
@@ -176,7 +179,7 @@ async function assignDriver(
     );
   }
   const { net, ...pay } = personal
-    ? distance?.km
+    ? measured
       ? sellerDriverPay(shopDoc?.driverPricing, leg, distance.km)
       : { net: 0 }
     : driverPay(billing, leg, distance.km);
