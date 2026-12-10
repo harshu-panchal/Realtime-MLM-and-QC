@@ -49,7 +49,9 @@ async function earnings(match, incentiveMatch) {
 
 // A personal (seller-owned) driver's trip pay is settled by the seller
 // directly, outside the app: the platform never owes it and never pays it out.
-const PLATFORM_PAYABLE = { assignmentType: { $ne: 'personal' } };
+// A broadcast driver's cash-settled job (settleCashCollection below) was
+// already kept by the driver out of COD cash, so it is excluded the same way.
+const PLATFORM_PAYABLE = { assignmentType: { $ne: 'personal' }, cashSettled: { $ne: true } };
 
 /** What each driver is still owed, keyed by driver id. */
 async function unpaidByDriver() {
@@ -103,6 +105,36 @@ async function payDriver(driver, { expected = null, reference, paidBy }) {
 /** What this driver is currently owed by the platform (bulk, all unpaid broadcast trips). */
 const owedToDriver = (driver) =>
   earnings({ driver: driver._id, ...PLATFORM_PAYABLE, payoutId: null }, { driver: driver._id, payoutId: null });
+
+/**
+ * A broadcast driver who collects COD cash keeps their own trip pay out of it
+ * before handing the rest to the admin, instead of the platform paying it out
+ * separately later. Called once, when the delivery leg that collected the
+ * cash is marked done: nets this driver's trip pay on every one of the
+ * order's done, not-yet-paid jobs against what was collected (covering both
+ * legs when the same driver did the pickup too), marks those jobs
+ * `cashSettled` so PLATFORM_PAYABLE never also pays them out, and records
+ * what is left owed to the admin on the job that collected the cash — see
+ * services/driverStats.UNDEPOSITED_CASH and services/driverRemittance.
+ */
+async function settleCashCollection(job, collected) {
+  const siblings = await Job.find({
+    orderId: job.orderId,
+    driver: job.driver,
+    status: 'done',
+    payoutId: null,
+    cashSettled: { $ne: true },
+    _id: { $ne: job._id },
+  }).select('_id earning');
+
+  const kept = round2((job.earning ?? 0) + siblings.reduce((sum, j) => sum + (j.earning ?? 0), 0));
+  const netOwed = round2(Math.max(collected - kept, 0));
+
+  const ids = [job._id, ...siblings.map((j) => j._id)];
+  await Job.updateMany({ _id: { $in: ids } }, { cashSettled: true });
+  await Job.updateOne({ _id: job._id }, { 'payment.netOwed': netOwed });
+  return { kept, netOwed };
+}
 
 /** Driver asks to be paid everything owed so far; one pending request at a time. */
 async function requestPayout(driver) {
@@ -159,4 +191,6 @@ module.exports = {
   requestPayout,
   approvePayoutRequest,
   rejectPayoutRequest,
+  settleCashCollection,
+  PLATFORM_PAYABLE,
 };

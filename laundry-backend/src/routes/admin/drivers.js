@@ -3,7 +3,7 @@ const { Driver, DOCUMENT_TYPES, VEHICLE_TYPES } = require('../../models/Driver')
 const { Job } = require('../../models/Job');
 const { Session } = require('../../models/Session');
 const { OPEN_JOB, syncFromJob } = require('../../services/orders');
-const { driverStats, activity, UNDEPOSITED_CASH } = require('../../services/driverStats');
+const { driverStats, activity } = require('../../services/driverStats');
 const verification = require('../../services/verification');
 const { sendUpload } = require('../../utils/sendUpload');
 const { requireId } = require('../../utils/query');
@@ -233,16 +233,6 @@ router.post('/:id/active', async (req, res) => {
     await releaseJobs(driver, req.admin);
   }
   res.json({ ok: true });
-});
-
-router.post('/:id/deposit', async (req, res) => {
-  const driver = await findDriver(req.params.id);
-  const result = await Job.updateMany(
-    { ...UNDEPOSITED_CASH, driver: driver._id },
-    { 'payment.depositedAt': new Date() },
-  );
-  if (!result.modifiedCount) throw new HttpError(409, 'This driver has no cash to deposit');
-  res.json({ orders: result.modifiedCount });
 });
 
 module.exports = router;

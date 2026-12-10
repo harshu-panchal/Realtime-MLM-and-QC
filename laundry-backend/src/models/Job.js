@@ -80,6 +80,12 @@ const jobSchema = new mongoose.Schema(
       amount: { type: Number, default: 0 },
       cashStatus: { type: String, enum: ['collected', 'partial', 'not_paid', null], default: null },
       collected: { type: Number, default: 0 },
+      // What a broadcast driver still owes the admin for this job's COD cash,
+      // after keeping their own trip pay: see services/driverEarnings
+      // settleCashCollection. 0 for every job that is not the one that
+      // collected the cash.
+      netOwed: { type: Number, default: 0 },
+      // Set once the admin has confirmed a DriverRemittance covering this job.
       depositedAt: { type: Date, default: null },
     },
 
@@ -103,6 +109,11 @@ const jobSchema = new mongoose.Schema(
       commissionGst: Number,
     },
     payoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'DriverPayout', default: null },
+    // True once this job's trip pay has been kept by the driver out of COD
+    // cash they collected (same order, same driver), rather than paid by the
+    // admin: see services/driverEarnings.settleCashCollection. Excluded from
+    // PLATFORM_PAYABLE so the admin never also pays it through DriverPayout.
+    cashSettled: { type: Boolean, default: false },
     acceptedAt: Date,
     closedAt: Date, // set when the job becomes done, missed or declined
     onTime: Boolean,

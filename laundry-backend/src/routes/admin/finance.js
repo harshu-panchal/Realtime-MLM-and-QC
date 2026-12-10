@@ -6,7 +6,9 @@ const { DriverPayout } = require('../../models/DriverPayout');
 const { driverStats } = require('../../services/driverStats');
 const { moveMoney } = require('../../services/wallet');
 const { unpaidByDriver, payDriver, approvePayoutRequest, rejectPayoutRequest } = require('../../services/driverEarnings');
+const { owedByDriver, confirmRemittance, rejectRemittance } = require('../../services/driverRemittance');
 const { DriverPayoutRequest } = require('../../models/DriverPayoutRequest');
+const { DriverRemittance } = require('../../models/DriverRemittance');
 const { financeSummary } = require('../../services/financeSummary');
 const { periodStarts, dateRange, requireId } = require('../../utils/query');
 const { HttpError, text, parseOptionalExpected } = require('../../utils/http');
@@ -123,6 +125,42 @@ router.post('/driver-payout-requests/:id/reject', async (req, res) => {
   const request = await DriverPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
   if (!request) throw new HttpError(409, 'This request has already been decided');
   await rejectPayoutRequest(request, { decidedBy: req.admin.email });
+  res.json({ ok: true });
+});
+
+/** COD cash a broadcast driver reports having paid the admin, awaiting review. */
+router.get('/driver-remittances', async (_req, res) => {
+  const requests = await DriverRemittance.find({ status: 'pending' })
+    .sort({ requestedAt: 1 })
+    .populate('driver', 'name');
+  const owed = await Promise.all(requests.map((r) => (r.driver ? owedByDriver(r.driver) : null)));
+  res.json(
+    requests.map((r, i) => ({
+      id: r.id,
+      driverId: r.driver?.id,
+      driverName: r.driver?.name ?? 'Removed driver',
+      requestedAmount: r.amount,
+      requestedJobs: r.jobs,
+      amount: owed[i]?.amount ?? 0,
+      jobs: owed[i]?.jobs ?? 0,
+      reference: r.reference,
+      requestedAt: r.requestedAt,
+    })),
+  );
+});
+
+router.post('/driver-remittances/:id/confirm', async (req, res) => {
+  const request = await DriverRemittance.findOne({ _id: requireId(req.params.id, 'Remittance'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This remittance has already been decided');
+  const expected = parseOptionalExpected(req.body?.expected);
+  const confirmed = await confirmRemittance(request, { decidedBy: req.admin.email, expected });
+  res.json({ ok: true, amount: confirmed.amount, jobs: confirmed.jobs });
+});
+
+router.post('/driver-remittances/:id/reject', async (req, res) => {
+  const request = await DriverRemittance.findOne({ _id: requireId(req.params.id, 'Remittance'), status: 'pending' });
+  if (!request) throw new HttpError(409, 'This remittance has already been decided');
+  await rejectRemittance(request, { decidedBy: req.admin.email });
   res.json({ ok: true });
 });
 

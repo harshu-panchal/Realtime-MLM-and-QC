@@ -374,11 +374,15 @@ async function syncFromJob(job, by) {
       order.deliveredAt = job.closedAt;
       // A personal (seller-owned) driver collects COD cash on behalf of their
       // seller, so it settles through `order.shopCash` (like shop hand-over)
-      // rather than Admin's driver cash deposits.
+      // rather than Admin's driver cash deposits. A broadcast/platform driver
+      // instead keeps their own trip pay out of the cash and owes the admin
+      // only what is left (services/driverEarnings.settleCashCollection).
       const cashCollected =
         job.payment?.method === 'cod' && (job.payment.collected ?? 0) > 0 ? job.payment.collected : 0;
       if (job.assignmentType === 'personal' && cashCollected > 0 && !order.shopCash) {
         order.shopCash = cashCollected;
+      } else if (cashCollected > 0 && job.assignmentType !== 'personal') {
+        await require('./driverEarnings').settleCashCollection(job, cashCollected);
       }
       order.payment.paid =
         order.payment.method !== 'cod' || job.payment.cashStatus === 'collected';

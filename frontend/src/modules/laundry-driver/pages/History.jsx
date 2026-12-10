@@ -13,8 +13,11 @@ export default function History() {
   const { driver, request } = useSession()
   const { data, error, reload } = useResource('/history')
   const { data: payoutData, reload: reloadPayout } = useResource('/payout', { interval: 15_000 })
+  const { data: remittanceData, reload: reloadRemittance } = useResource('/remittance', { interval: 15_000 })
   const showToast = useToast()
   const [requesting, setRequesting] = useState(false)
+  const [reference, setReference] = useState('')
+  const [remitting, setRemitting] = useState(false)
 
   const requestPayout = async () => {
     setRequesting(true)
@@ -26,6 +29,19 @@ export default function History() {
     }
     await reloadPayout()
     setRequesting(false)
+  }
+
+  const submitRemittance = async () => {
+    setRemitting(true)
+    try {
+      await request('/remittance', { method: 'POST', body: { reference } })
+      showToast('Payment reported. The office will confirm it.')
+      setReference('')
+    } catch (err) {
+      showToast(err.message)
+    }
+    await reloadRemittance()
+    setRemitting(false)
   }
 
   if (!data) {
@@ -115,11 +131,50 @@ export default function History() {
         <section className="deposit">
           <Icon name="wallet" size={24} />
           <div>
-            <h2>Cash to deposit</h2>
-            <p>{plural(cash.orders, 'COD order')}</p>
+            <h2>Cash to pay the admin</h2>
+            <p>{plural(cash.orders, 'COD order')}, after your own trip pay</p>
           </div>
           <strong>{formatRupees(cash.amount)}</strong>
         </section>
+
+        {(() => {
+          const pending = remittanceData?.requests?.find((r) => r.status === 'pending')
+          if (pending) {
+            return (
+              <p className="banner">
+                Payment of {formatRupees(pending.amount)} reported (ref {pending.reference}) — waiting for the
+                office to confirm it.
+              </p>
+            )
+          }
+          if (cash.amount > 0) {
+            return (
+              <div className="card earning">
+                <h2>Pay the admin outside the app, then report it</h2>
+                <p>Transfer {formatRupees(cash.amount)} by UPI or bank transfer, then enter the reference below.</p>
+                <label className="field">
+                  Payment reference
+                  <input
+                    type="text"
+                    placeholder="UPI or bank transaction ID"
+                    maxLength={60}
+                    value={reference}
+                    onChange={(e) => setReference(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={remitting || reference.trim().length < 3}
+                  onClick={submitRemittance}
+                >
+                  Report payment of {formatRupees(cash.amount)}
+                </button>
+              </div>
+            )
+          }
+          return null
+        })()}
 
         {payouts.length > 0 && (
           <>
@@ -140,6 +195,32 @@ export default function History() {
                   <span className="badge badge--green">Paid</span>
                 </li>
               ))}
+            </ul>
+          </>
+        )}
+
+        {remittanceData?.requests?.some((r) => r.status !== 'pending') && (
+          <>
+            <h2 className="section-title">Payments reported</h2>
+            <ul className="card history-list">
+              {remittanceData.requests
+                .filter((r) => r.status !== 'pending')
+                .map((r) => (
+                  <li key={r.id}>
+                    <span className="avatar">
+                      <Icon name="wallet" size={19} />
+                    </span>
+                    <div>
+                      <h3>{formatRupees(r.amount)}</h3>
+                      <p>
+                        {shortDate(dayKey(r.requestedAt))} · {plural(r.jobs, 'order')} · Ref {r.reference}
+                      </p>
+                    </div>
+                    <span className={r.status === 'confirmed' ? 'badge badge--green' : 'badge badge--red'}>
+                      {r.status === 'confirmed' ? 'Confirmed' : 'Rejected'}
+                    </span>
+                  </li>
+                ))}
             </ul>
           </>
         )}

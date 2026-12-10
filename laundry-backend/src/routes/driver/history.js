@@ -1,7 +1,7 @@
 const express = require('express');
 const { Job } = require('../../models/Job');
 const { DriverPayout } = require('../../models/DriverPayout');
-const { earnings } = require('../../services/driverEarnings');
+const { earnings, PLATFORM_PAYABLE } = require('../../services/driverEarnings');
 const { UNDEPOSITED_CASH } = require('../../services/driverStats');
 const { dayKey, atTime, addDays } = require('../../utils/time');
 
@@ -23,14 +23,14 @@ router.get('/', async (req, res) => {
     earnings({ driver, closedAt: { $gte: weekStart } }, { driver, awardedAt: { $gte: weekStart } }),
     // A personal (seller-owned) trip is settled by the seller directly, outside
     // this app, so it is never part of what the platform still owes the driver.
-    earnings({ driver, assignmentType: { $ne: 'personal' }, payoutId: null }, { driver, payoutId: null }),
+    earnings({ driver, ...PLATFORM_PAYABLE, payoutId: null }, { driver, payoutId: null }),
     DriverPayout.find({ driver }).sort({ at: -1 }).limit(PAYOUT_LIMIT),
     Job.countDocuments(recent),
     Job.countDocuments({ ...recent, onTime: true }),
     Job.countDocuments({ driver, status: 'declined', closedAt: { $gte: weekStart } }),
     Job.aggregate([
       { $match: { driver, ...UNDEPOSITED_CASH } },
-      { $group: { _id: null, sum: { $sum: '$payment.collected' }, count: { $sum: 1 } } },
+      { $group: { _id: null, sum: { $sum: '$payment.netOwed' }, count: { $sum: 1 } } },
     ]),
     Job.find({ driver, status: { $in: ['done', 'missed'] } })
       .sort({ closedAt: -1 })

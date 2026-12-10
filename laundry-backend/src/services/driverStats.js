@@ -10,11 +10,13 @@ const countIf = (condition) => ({ $sum: { $cond: [condition, 1, 0] } });
 
 // Personal drivers hand COD cash to their seller (tracked on Order.shopCash);
 // only platform/broadcast drivers hold undeposited COD cash owed to Admin.
+// `cashSettled` (set by driverEarnings.settleCashCollection) is only ever true
+// for such a job, so it already implies the old method/collected/assignment
+// checks; `netOwed` is what is left after the driver kept their own trip pay.
 const UNDEPOSITED_CASH = {
   status: 'done',
-  assignmentType: { $ne: 'personal' },
-  'payment.method': 'cod',
-  'payment.collected': { $gt: 0 },
+  cashSettled: true,
+  'payment.netOwed': { $gt: 0 },
   'payment.depositedAt': null,
 };
 
@@ -37,7 +39,7 @@ async function driverStats() {
       { status: 'done', closedAt: { $gte: onTimeStart } },
       { total: { $sum: 1 }, onTime: countIf({ $eq: ['$onTime', true] }) },
     ),
-    group(UNDEPOSITED_CASH, { total: { $sum: '$payment.collected' }, orders: { $sum: 1 } }),
+    group(UNDEPOSITED_CASH, { total: { $sum: '$payment.netOwed' }, orders: { $sum: 1 } }),
   ]);
 
   const maps = {

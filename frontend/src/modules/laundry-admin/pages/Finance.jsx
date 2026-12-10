@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
 import { useAction, useDownload, useResource } from '../hooks/hooks.js'
-import { formatRupees, METHODS, payTo, shortDate, todayKey } from '../utils/utils.js'
+import { dateTime, formatRupees, METHODS, payTo, shortDate, todayKey } from '../utils/utils.js'
 import { ConfirmModal } from '../components/Modal.jsx'
 import { Badge, Chips, LoadState, PageHeader, Stale, Stats, Table } from '../components/ui.jsx'
 import DriverEarnings from '../components/DriverEarnings.jsx'
@@ -145,33 +145,82 @@ function paymentBadge(payment) {
 
 function Payments({ data, onChange }) {
   const [run, busy] = useAction()
-  const [driver, setDriver] = useState(null)
+  const { data: remittances, reload: reloadRemittances } = useResource('/finance/driver-remittances', {
+    interval: 15_000,
+  })
+  const [decidingId, setDecidingId] = useState(null)
 
-  const deposit = async () => {
-    await run(`/drivers/${driver.id}/deposit`, { message: 'Cash deposit recorded' })
-    setDriver(null)
+  const decide = async (row, decision) => {
+    setDecidingId(row.id)
+    await run(`/finance/driver-remittances/${row.id}/${decision}`, {
+      body: decision === 'confirm' ? { expected: row.amount } : undefined,
+      message: decision === 'confirm' ? `Confirmed ${formatRupees(row.amount)} from ${row.driverName}` : 'Remittance rejected',
+    })
+    setDecidingId(null)
+    reloadRemittances()
     onChange()
   }
 
   return (
     <>
+      <h2 className="section-title">Driver cash remittances</h2>
+      <p className="hint">
+        A broadcast driver keeps their own trip pay from COD cash and pays the rest to the admin outside the
+        app, then reports the reference here. Confirm only after the transfer is in hand.
+      </p>
+      <Table
+        columns={['Reported', 'Driver', 'COD orders', 'Amount', 'Reference', '']}
+        empty="No driver has reported a cash payment."
+      >
+        {(remittances ?? []).map((row) => (
+          <tr key={row.id}>
+            <td>{dateTime(row.requestedAt)}</td>
+            <td className="strong">{row.driverName}</td>
+            <td>
+              {row.jobs}
+              {row.requestedJobs != null && row.requestedJobs !== row.jobs && (
+                <div className="hint">reported {row.requestedJobs}</div>
+              )}
+            </td>
+            <td className="strong">
+              {formatRupees(row.amount)}
+              {row.requestedAmount != null && row.requestedAmount !== row.amount && (
+                <div className="hint">reported {formatRupees(row.requestedAmount)}</div>
+              )}
+            </td>
+            <td>{row.reference}</td>
+            <td>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="button button--green button--small"
+                  disabled={decidingId === row.id || row.amount <= 0}
+                  title={row.amount <= 0 ? 'Nothing is owed right now — reject to clear this report' : undefined}
+                  onClick={() => decide(row, 'confirm')}
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  className="button button--danger-outline button--small"
+                  disabled={decidingId === row.id}
+                  onClick={() => decide(row, 'reject')}
+                >
+                  Reject
+                </button>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </Table>
+
       <h2 className="section-title">Cash held by drivers</h2>
-      <Table columns={['Driver', 'COD orders', 'Cash held', 'Deposit']} empty="No driver is holding cash.">
+      <Table columns={['Driver', 'COD orders', 'Still owed']} empty="No driver is holding cash.">
         {data.cashHolders.map((row) => (
           <tr key={row.id}>
             <td className="strong">{row.name}</td>
             <td>{row.orders}</td>
             <td className="strong">{formatRupees(row.amount)}</td>
-            <td>
-              <button
-                type="button"
-                className="button button--outline button--small"
-                disabled={busy}
-                onClick={() => setDriver(row)}
-              >
-                Mark deposited
-              </button>
-            </td>
           </tr>
         ))}
       </Table>
@@ -188,16 +237,6 @@ function Payments({ data, onChange }) {
           </tr>
         ))}
       </Table>
-      {driver && (
-        <ConfirmModal
-          title={`Received ${formatRupees(driver.amount)} from ${driver.name}?`}
-          message="Confirm only after the cash is in hand."
-          confirmLabel="Mark deposited"
-          busy={busy}
-          onConfirm={deposit}
-          onClose={() => setDriver(null)}
-        />
-      )}
     </>
   )
 }
