@@ -86,6 +86,8 @@ const DirectPaymentDetails = ({
   const [details, setDetails] = useState({});
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState({}); // { [sellerId]: message }
+  // Pay button with QR / Bank selected: that option is shown big in a popup ({ sid, type, amount })
+  const [payView, setPayView] = useState(null);
   const fileInputs = useRef({});
   const sellerKey = sellerBreakdowns.map((s) => String(s.sellerId)).join(",");
 
@@ -129,6 +131,30 @@ const DirectPaymentDetails = ({
         );
       }
     }, 2500);
+  };
+
+  // Pay button: does what the customer selected — QR shows the seller's QR, Bank shows the
+  // bank details, UPI ID opens the UPI app. Nothing selected: UPI app, else QR, else bank.
+  const payTypeFor = (d) => {
+    if (method === "qr" && d?.qrImage) return "qr";
+    if (method === "bank" && d?.accountNumber && d?.ifsc) return "bank";
+    if (method === "upi" && d?.upiId) return "upi";
+    if (d?.upiId) return "upi";
+    if (d?.qrImage) return "qr";
+    if (d?.accountNumber && d?.ifsc) return "bank";
+    return "";
+  };
+
+  const handlePayNow = (sid, d, amount) => {
+    const type = payTypeFor(d);
+    if (type === "upi") {
+      handlePayWithUpi(sid, d, amount);
+      return;
+    }
+    if (type === "qr" || type === "bank") {
+      onMethodChange(type);
+      setPayView({ sid, type, amount });
+    }
   };
 
   const handleScreenshot = async (sid, file) => {
@@ -192,13 +218,19 @@ const DirectPaymentDetails = ({
               <p className="text-xs font-bold text-rose-600">This shop has not added payment details yet. You cannot place this order right now.</p>
             )}
 
-            {d?.upiId && amount > 0 && (
+            {hasAny && amount > 0 && (
               <button
                 type="button"
-                onClick={() => handlePayWithUpi(sid, d, amount)}
+                onClick={() => handlePayNow(sid, d, amount)}
                 className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-black text-sm py-3.5 shadow-sm transition-all"
               >
-                <Smartphone size={16} /> Pay {inr(amount)} with UPI App
+                {payTypeFor(d) === "qr" ? (
+                  <><QrCode size={16} /> Pay {inr(amount)} by QR</>
+                ) : payTypeFor(d) === "bank" ? (
+                  <><Landmark size={16} /> Pay {inr(amount)} by Bank Transfer</>
+                ) : (
+                  <><Smartphone size={16} /> Pay {inr(amount)} with UPI App</>
+                )}
               </button>
             )}
 
@@ -314,6 +346,49 @@ const DirectPaymentDetails = ({
       <p className="text-[10px] text-slate-400">
         Required: after paying, enter the UTR / Transaction ID from your payment app and upload the payment screenshot. The seller checks the payment and then confirms your order.
       </p>
+
+      {/* Pay with the selected QR / Bank: shown big so the customer can pay with it */}
+      {payView && (() => {
+        const d = details[payView.sid] || {};
+        return (
+          <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/60 p-4" onClick={() => setPayView(null)}>
+            <div className="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-5 max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-slate-900 truncate">{d.shopName || "Seller"}</p>
+                  <p className="text-xs font-black text-emerald-700">Pay {inr(payView.amount)}</p>
+                </div>
+                <button type="button" onClick={() => setPayView(null)} className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 shrink-0" title="Close"><X size={16} /></button>
+              </div>
+
+              {payView.type === "qr" && d.qrImage && (
+                <div className="flex flex-col items-center gap-2">
+                  <img src={d.qrImage} alt="Seller payment QR" className="w-full max-w-[280px] aspect-square object-contain rounded-2xl bg-white border border-slate-200" />
+                  <p className="text-xs font-bold text-slate-600 text-center">Scan this QR with any UPI app (PhonePe, Google Pay, Paytm) and pay {inr(payView.amount)}.</p>
+                </div>
+              )}
+
+              {payView.type === "bank" && (
+                <div className="space-y-2">
+                  {d.accountHolderName && <p className="text-sm text-slate-600">Name: <b className="text-slate-900">{d.accountHolderName}</b></p>}
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                    <p className="text-sm text-slate-600">A/c No: <b className="text-slate-900 font-mono">{d.accountNumber}</b></p>
+                    <button type="button" onClick={() => copy(d.accountNumber)} className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500" title="Copy account number"><Copy size={14} /></button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                    <p className="text-sm text-slate-600">IFSC: <b className="text-slate-900 font-mono">{d.ifsc}</b></p>
+                    <button type="button" onClick={() => copy(d.ifsc)} className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500" title="Copy IFSC"><Copy size={14} /></button>
+                  </div>
+                  <p className="text-xs font-bold text-slate-600">Transfer {inr(payView.amount)} to this bank account from your bank app.</p>
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] font-semibold text-amber-700 bg-amber-50 rounded-lg px-3 py-2">After paying, close this, enter the UTR / Transaction ID and upload the payment screenshot.</p>
+              <button type="button" onClick={() => setPayView(null)} className="mt-3 w-full rounded-2xl bg-slate-900 hover:bg-black text-white font-black text-sm py-3 transition-all">Done</button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
