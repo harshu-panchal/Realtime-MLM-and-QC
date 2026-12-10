@@ -31,6 +31,7 @@ import { startDispatcher } from './services/dispatch.js';
 import { startAssignmentScheduler } from './services/assignment.js';
 import { startNotifier } from './services/notifier.js';
 import { expireStaleReservations } from './services/offerService.js';
+import { startSubscriptionJob } from './services/subscriptionJob.js';
 
 const OFFER_SWEEP_MS = 60_000;
 
@@ -71,6 +72,7 @@ export function startLaundryBackground() {
   startDispatcher();
   startAssignmentScheduler();
   startNotifier().catch((err) => console.error('Laundry notifications did not start:', err.message));
+  startSubscriptionJob();
   const timer = setInterval(() => {
     expireStaleReservations().catch((err) => console.error('Laundry offer sweep error:', err.message));
   }, OFFER_SWEEP_MS);

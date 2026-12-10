@@ -127,7 +127,7 @@ const formatDate = (d) => {
     return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ', ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
-const WalletPage = ({ embedded = false, onBack } = {}) => {
+const WalletPage = ({ embedded = false, onBack, laundryMode = false } = {}) => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const [balance, setBalance] = useState(0);
@@ -153,6 +153,100 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const subFee = Number(settings?.userWeeklySubscriptionFee ?? 50);
     const weeklySub = profileInfo?.weeklySubscription || {};
     const isSubActive = weeklySub.status === 'active' && weeklySub.expiresAt && new Date(weeklySub.expiresAt) > new Date();
+
+    // ---- Laundry's own weekly subscription (separate record, same fee, laundry's own APIs) ----
+    const [laundrySub, setLaundrySub] = useState(null);
+    const reloadLaundrySub = () => {
+        const token = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
+        if (!token) return;
+        laundryApi('/subscription/status', { token }).then(setLaundrySub).catch(() => setLaundrySub(null));
+    };
+    useEffect(() => {
+        if (laundryMode) reloadLaundrySub();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [laundryMode, reloadKey]);
+
+    const effectiveSubFee = laundryMode ? Number(laundrySub?.currentFee ?? subFee) : subFee;
+    const effectiveWeeklySub = laundryMode ? (laundrySub || {}) : weeklySub;
+    const effectiveIsSubActive = laundryMode
+        ? laundrySub?.status === 'active' && laundrySub?.expiresAt && new Date(laundrySub.expiresAt) > new Date()
+        : isSubActive;
+
+    const payLaundrySubscriptionFromWallet = async () => {
+        const fee = Number(laundrySub?.currentFee ?? subFee);
+        if (Number(balanceBreakdown.laundry || 0) < fee) {
+            showToast(`Not enough laundry wallet balance (₹${Number(balanceBreakdown.laundry || 0).toFixed(2)}). Please pay online.`, 'error');
+            return;
+        }
+        const token = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
+        setIsPayingSub(true);
+        try {
+            await laundryApi('/subscription/wallet-pay', { method: 'POST', token });
+            showToast('Laundry weekly subscription activated!', 'success');
+            setReloadKey((k) => k + 1);
+        } catch (err) {
+            showToast(err.message || 'Failed to pay from wallet', 'error');
+        } finally {
+            setIsPayingSub(false);
+        }
+    };
+
+    const payLaundrySubscriptionOnline = async () => {
+        const token = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
+        setIsPayingSub(true);
+        try {
+            if (!(await loadRazorpay())) {
+                showToast('Payment gateway failed to load. Please check your internet connection.', 'error');
+                setIsPayingSub(false);
+                return;
+            }
+            const order = await laundryApi('/subscription/order', { method: 'POST', token });
+            if (order.exempt) {
+                showToast('No subscription fee is required right now.', 'info');
+                setIsPayingSub(false);
+                return;
+            }
+            if (!order.razorpayOrderId) throw new Error('Unable to create subscription order');
+            const rzp = new window.Razorpay({
+                key: order.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
+                amount: Math.round(Number(order.amount || 0) * 100),
+                currency: order.currency || 'INR',
+                name: settings?.appName || 'Laundry Weekly Subscription',
+                description: 'Laundry Weekly Subscription (Saturday-to-Saturday)',
+                order_id: order.razorpayOrderId,
+                prefill: { name: profileInfo?.name || 'Customer', contact: profileInfo?.phone || '' },
+                theme: { color: '#f97316' },
+                handler: async (pr) => {
+                    try {
+                        await laundryApi('/subscription/verify', {
+                            method: 'POST',
+                            token,
+                            body: {
+                                razorpay_order_id: pr.razorpay_order_id,
+                                razorpay_payment_id: pr.razorpay_payment_id,
+                                razorpay_signature: pr.razorpay_signature,
+                            },
+                        });
+                        showToast('Laundry weekly subscription activated!', 'success');
+                        setReloadKey((k) => k + 1);
+                    } catch (err) {
+                        showToast(err.message || 'Payment verification failed', 'error');
+                    } finally {
+                        setIsPayingSub(false);
+                    }
+                },
+                modal: { ondismiss: () => setIsPayingSub(false) },
+            });
+            rzp.on('payment.failed', (resp) => {
+                showToast(resp?.error?.description || 'Payment failed', 'error');
+                setIsPayingSub(false);
+            });
+            rzp.open();
+        } catch (err) {
+            showToast(err.message || 'Failed to start payment', 'error');
+            setIsPayingSub(false);
+        }
+    };
 
     const paySubscriptionFromWallet = async () => {
         if (Number(balanceBreakdown.main || 0) < subFee) {
@@ -235,6 +329,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
             setIsPayingSub(false);
         }
     };
+
+    const handlePaySubFromWallet = laundryMode ? payLaundrySubscriptionFromWallet : paySubscriptionFromWallet;
+    const handlePaySubOnline = laundryMode ? payLaundrySubscriptionOnline : paySubscriptionOnline;
 
     // ---- Wallet to Wallet transfer (MLM income, no charges) ----
     const [transferInfo, setTransferInfo] = useState(null);
@@ -460,40 +557,40 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                 </div>
 
                 {/* Weekly Subscription */}
-                {subFee > 0 && (
+                {effectiveSubFee > 0 && (
                     <div className="bg-gradient-to-r from-orange-50/80 via-white to-amber-50/80 rounded-3xl p-4 border border-orange-200/70 shadow-xs space-y-2.5">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <ShieldCheck className="h-5 w-5 text-orange-500" />
-                                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Weekly Subscription</span>
+                                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">{laundryMode ? 'Laundry Weekly Subscription' : 'Weekly Subscription'}</span>
                             </div>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${isSubActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                                {isSubActive ? 'Active' : weeklySub.expiresAt ? 'Expired' : 'Not Active'}
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${effectiveIsSubActive ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+                                {effectiveIsSubActive ? 'Active' : effectiveWeeklySub.expiresAt ? 'Expired' : 'Not Active'}
                             </span>
                         </div>
                         <div className="flex items-center justify-between text-xs text-slate-600">
-                            <span>Amount: <b>₹{subFee} / week</b></span>
-                            {weeklySub.expiresAt && (
-                                <span>Valid until: <b>{new Date(weeklySub.expiresAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>
+                            <span>Amount: <b>₹{effectiveSubFee} / week</b></span>
+                            {effectiveWeeklySub.expiresAt && (
+                                <span>Valid until: <b>{new Date(effectiveWeeklySub.expiresAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></span>
                             )}
                         </div>
-                        {!isSubActive && (
+                        {!effectiveIsSubActive && (
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <button
                                     type="button"
-                                    onClick={paySubscriptionFromWallet}
+                                    onClick={handlePaySubFromWallet}
                                     disabled={isPayingSub || loading}
                                     className="py-2.5 rounded-xl border-2 border-orange-500 bg-white text-orange-600 text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
                                 >
-                                    {isPayingSub ? 'Please wait...' : `Pay from Wallet • ₹${subFee}`}
+                                    {isPayingSub ? 'Please wait...' : `Pay from Wallet • ₹${effectiveSubFee}`}
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={paySubscriptionOnline}
+                                    onClick={handlePaySubOnline}
                                     disabled={isPayingSub || loading}
                                     className="py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
                                 >
-                                    {isPayingSub ? 'Please wait...' : `Pay Online • ₹${subFee}`}
+                                    {isPayingSub ? 'Please wait...' : `Pay Online • ₹${effectiveSubFee}`}
                                 </button>
                             </div>
                         )}

@@ -174,6 +174,17 @@ const TYPES = {
     link: 'customerRefer',
     build: ({ name }) => ({ title: 'Referral joined', body: `${name} joined with your code`, link: LINKS.customerRefer() }),
   },
+  'subscription.due': {
+    audience: 'customer',
+    setting: null,
+    label: 'Weekly subscription payment is due',
+    link: 'customerWallet',
+    build: ({ amount }) => ({
+      title: 'Weekly Subscription Due Reminder',
+      body: `Your weekly subscription payment of ₹${amount} is due before Saturday 12:00 PM. Pay to keep enjoying uninterrupted service.`,
+      link: LINKS.customerWallet(),
+    }),
+  },
   'commission.credited': {
     audience: 'customer',
     setting: 'commissionCredited',

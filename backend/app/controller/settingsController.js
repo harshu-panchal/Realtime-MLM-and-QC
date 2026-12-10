@@ -59,6 +59,7 @@ const ALLOWED_KEYS = [
   "riderDailySubscriptionFee",
   "riderBaseEarning",
   "userWeeklySubscriptionFee",
+  "laundrySubscriptionEnforced",
   "withdrawalTdsPercent",
   "withdrawalServiceChargePercent",
   "withdrawalAdminChargePercent",
@@ -164,6 +165,7 @@ const updateSettingsSchema = Joi.object({
   riderDailySubscriptionFee: Joi.number().min(0),
   riderBaseEarning: Joi.number().min(0),
   userWeeklySubscriptionFee: Joi.number().min(0),
+  laundrySubscriptionEnforced: Joi.boolean(),
   withdrawalTdsPercent: Joi.number().min(0).max(100),
   withdrawalServiceChargePercent: Joi.number().min(0).max(100),
   withdrawalAdminChargePercent: Joi.number().min(0).max(100),
@@ -193,7 +195,7 @@ export const getPublicSettings = async (req, res) => {
       async () => {
         const existing = await Setting.findOne(filter)
           .select(
-            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent sellerMinWalletBalance sellerMinWalletRecharge createdAt",
+            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee laundrySubscriptionEnforced withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent sellerMinWalletBalance sellerMinWalletRecharge createdAt",
           )
           .lean();
         return existing || null;

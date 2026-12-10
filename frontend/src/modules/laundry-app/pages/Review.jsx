@@ -31,6 +31,7 @@ export default function Review() {
   const [placed, setPlaced] = useState(false)
   const [error, setError] = useState('')
   const [gatewaySession, setGatewaySession] = useState(null)
+  const [subscriptionNeeded, setSubscriptionNeeded] = useState(false)
 
   // Kept as it was on arrival: placing the order empties the basket.
   const [cart] = useState(() => priceCart(booking.cart, catalog.services))
@@ -242,6 +243,11 @@ export default function Review() {
       const { order } = await request('/orders', { method: 'POST', body: payload })
       openOrder(order)
     } catch (err) {
+      if (err.status === 402) {
+        setSubscriptionNeeded(true)
+        setPlacing(false)
+        return
+      }
       setError(err.message)
       setPlacing(false)
       loadQuote()
@@ -600,6 +606,23 @@ export default function Review() {
             offersState.nonApplicable.length === 0 && (
               <p className="muted">No active offers are available right now.</p>
             )}
+        </div>
+      </Sheet>
+
+      {/* Subscription Required Popup */}
+      <Sheet open={subscriptionNeeded} title="Subscription required" onClose={() => setSubscriptionNeeded(false)}>
+        <div className="form" style={{ gap: 12 }}>
+          <p>You need to take a weekly subscription plan before booking a laundry order.</p>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              setSubscriptionNeeded(false)
+              navigate('/wallet')
+            }}
+          >
+            OK
+          </button>
         </div>
       </Sheet>
 

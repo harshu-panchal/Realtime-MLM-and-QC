@@ -14,6 +14,7 @@ import { activeZones } from './zones.js';
 import { assertRoom } from './capacity.js';
 import { shopServices, openShop } from './shops.js';
 import { resolveForCheckout, resolveForQuote } from './checkoutLogistics.js';
+import { assertActive as assertSubscriptionActive } from './subscription.js';
 import * as razorpay from './razorpay.js';
 import { HttpError, text } from '../utils/http.js';
 
@@ -214,6 +215,8 @@ function verifyPaymentSignature(gatewayOrderId, gatewayPaymentId, signature) {
 
 /** Shared transactional computation for checkout (COD, Wallet, or Online Initiation). */
 async function prepareTransactionalCheckout({ customer, body, method, session }) {
+  await assertSubscriptionActive(customer._id);
+
   const address = findAddress(customer, body?.addressId);
   if (!address) throw new HttpError(400, 'Choose an address');
 

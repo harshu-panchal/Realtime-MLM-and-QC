@@ -62,6 +62,12 @@ const settingSchema = new mongoose.Schema(
             default: 50,
             min: 0,
         },
+        // Testing toggle: when off, laundry bookings skip the weekly subscription
+        // gate even if the fee above is > 0. Quick/e-com are unaffected.
+        laundrySubscriptionEnforced: {
+            type: Boolean,
+            default: true,
+        },
         // Withdrawal deductions (% of the requested amount). User receives the rest.
         withdrawalTdsPercent: {
             type: Number,

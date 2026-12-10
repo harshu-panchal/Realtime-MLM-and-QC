@@ -28,6 +28,17 @@ const customerSchema = new mongoose.Schema({
   checkoutLockAt: { type: Date, default: null },
   pushed: Boolean, // the sponsor was told of this signup
   demo: Boolean,
+  // Same weekly subscription plan as the quick/e-com customer app. The fee
+  // comes from the shared admin Setting (userWeeklySubscriptionFee).
+  weeklySubscription: {
+    status: { type: String, enum: ['none', 'active', 'due', 'expired'], default: 'none' },
+    amount: { type: Number, default: 0 },
+    paidAt: Date,
+    expiresAt: Date, // next Saturday 12:00 PM
+    razorpayOrderId: String,
+    razorpayPaymentId: String,
+    lastNotificationSentAt: Date,
+  },
 });
 
 export const Customer = mongoose.model('LaundryCustomer', customerSchema, 'laundry_customers');

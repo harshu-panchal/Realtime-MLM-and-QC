@@ -7,6 +7,7 @@ import __profile from './profile.js';
 import __orders from './orders.js';
 import __payments from './payments.js';
 import __wallet from './wallet.js';
+import __subscription from './subscription.js';
 
 const router = express.Router();
 
@@ -19,5 +20,6 @@ router.use('/me', __profile);
 router.use(__orders);
 router.use('/payments', __payments);
 router.use(__wallet);
+router.use('/subscription', __subscription);
 
 export default router;
