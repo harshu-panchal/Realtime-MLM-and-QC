@@ -4,6 +4,7 @@ import { Order } from '../../models/Order.js';
 import { Commission, WalletTransaction } from '../../models/Finance.js';
 import { getSettings } from '../../models/Settings.js';
 import { downline } from '../../services/network.js';
+import { getBalance, getBalances } from '../../services/wallet.js';
 import { contains, pageLimit, requireId } from '../../utils/query.js';
 import { HttpError, text } from '../../utils/http.js';
 
@@ -18,14 +19,14 @@ async function orderCounts(ids) {
   return (id) => map.get(String(id)) ?? 0;
 }
 
-const summary = (customer, ordersFor) => ({
+const summary = (customer, ordersFor, walletBalance) => ({
   id: customer.id,
   name: customer.name,
   phone: customer.phone,
   referralCode: customer.referralCode,
   sponsorName: customer.sponsor?.name ?? 'Company',
   orders: ordersFor(customer._id),
-  walletBalance: customer.walletBalance,
+  walletBalance,
   status: customer.status,
 });
 
@@ -43,8 +44,14 @@ router.get('/', async (req, res) => {
     Customer.find(filter).sort({ joinedAt: 1 }).limit(pageLimit(req.query.limit)).populate('sponsor', 'name'),
     Customer.countDocuments(filter),
   ]);
-  const ordersFor = await orderCounts(customers.map((c) => c._id));
-  res.json({ customers: customers.map((c) => summary(c, ordersFor)), total });
+  const [ordersFor, balances] = await Promise.all([
+    orderCounts(customers.map((c) => c._id)),
+    getBalances(customers.map((c) => c._id)),
+  ]);
+  res.json({
+    customers: customers.map((c) => summary(c, ordersFor, balances.get(String(c._id)) ?? 0)),
+    total,
+  });
 });
 
 async function findCustomer(id) {
@@ -55,16 +62,17 @@ async function findCustomer(id) {
 
 async function detail(customer) {
   const { referral } = await getSettings();
-  const [ordersFor, team, earned] = await Promise.all([
+  const [ordersFor, team, earned, walletBalance] = await Promise.all([
     orderCounts([customer._id]),
     downline(customer._id, referral.levels.length),
     Commission.aggregate([
       { $match: { earner: customer._id, status: 'approved' } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
+    getBalance(customer._id),
   ]);
   return {
-    ...summary(customer, ordersFor),
+    ...summary(customer, ordersFor, walletBalance),
     direct: team.filter((member) => member.level === 1).length,
     team: team.length,
     earned: earned[0]?.total ?? 0,
