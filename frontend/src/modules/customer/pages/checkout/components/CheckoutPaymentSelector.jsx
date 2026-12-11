@@ -39,7 +39,7 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
                   Use Wallet Balance
                 </h3>
                 <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
-                  Available: ₹{walletBalance}
+                  Available: ₹{Number(walletBalance || 0).toFixed(4)}
                 </p>
               </div>
             </div>
@@ -64,7 +64,7 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
                   Amount to be used
                 </span>
                 <span className="text-[13px] font-black text-primary">
-                  ₹{walletAmountToUse}
+                  ₹{Number(walletAmountToUse || 0).toFixed(4)}
                 </span>
               </div>
             </motion.div>

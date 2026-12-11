@@ -1073,7 +1073,7 @@ const CheckoutPage = () => {
 
   // ─── Main checkout return ────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-white pb-32 font-sans">
+    <div className="min-h-screen bg-white pb-32 font-sans" style={{ paddingBottom: "calc(8rem + var(--app-safe-bottom, 0px))" }}>
       {/* Order Success Overlay */}
       <CheckoutOrderSuccess orderId={orderId} show={showSuccess} />
 
@@ -1257,7 +1257,9 @@ const CheckoutPage = () => {
       </div>
 
       {/* Sticky Footer — Mobile Only */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-4 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] z-50 rounded-t-3xl">
+      <div
+        className="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 pt-4 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] z-50 rounded-t-3xl"
+        style={{ paddingBottom: "calc(1rem + var(--app-safe-bottom, 0px))" }}>
         <div className="max-w-4xl mx-auto">
           <SlideToPay
             amount={finalAmountToPay}
