@@ -145,12 +145,22 @@ export async function getOrCreateWallet(ownerType, ownerId, { session } = {}) {
 
   let wallet = await Wallet.findOne(query, null, options);
   if (!wallet) {
+    // A brand-new canonical wallet for a CUSTOMER must inherit whatever
+    // `User.walletBalance` (the pre-canonical legacy field) already holds, or
+    // that money becomes invisible the moment this wallet exists: every future
+    // read/write (see getCustomerBalance) prefers the canonical Wallet once one
+    // is present, ignoring the legacy field from then on.
+    let seedAvailable = 0;
+    if (ownerType === OWNER_TYPE.CUSTOMER && normalizedOwnerId) {
+      const legacyUser = await User.findById(normalizedOwnerId, { walletBalance: 1 }, options).lean();
+      seedAvailable = roundCurrency(legacyUser?.walletBalance || 0);
+    }
     wallet = await Wallet.create(
       [
         {
           ownerType,
           ownerId: normalizedOwnerId,
-          availableBalance: 0,
+          availableBalance: seedAvailable,
           pendingBalance: 0,
           cashInHand: 0,
           totalCredited: 0,

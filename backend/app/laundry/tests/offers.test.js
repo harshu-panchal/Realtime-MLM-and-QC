@@ -15,6 +15,10 @@ import { customerOfferRouter } from '../routes/offerRoutes.js';
 import { Admin, AdminSession } from '../models/Admin.js';
 import { Customer } from '../models/Customer.js';
 import { CustomerSession } from '../models/CustomerSession.js';
+import MainUser from '../../models/customer.js';
+import MainWallet from '../../models/wallet.js';
+import { getBalance } from '../services/wallet.js';
+import { normalizePhoneNumber } from '../../utils/phone.js';
 import { Service } from '../models/Catalog.js';
 import { Offer } from '../models/Offer.js';
 import { OfferRedemption } from '../models/OfferRedemption.js';
@@ -41,6 +45,7 @@ let originalSettings;
 const createdIds = {
   admins: [],
   customers: [],
+  mainUsers: [],
   services: [],
   offers: [],
   orderCodes: [],
@@ -65,13 +70,18 @@ async function api(path, { method = 'GET', token, body } = {}) {
   return { status: res.status, data: json };
 }
 
+/**
+ * Laundry's wallet is just the main app's wallet (see services/wallet.js):
+ * money moves on the main `User`, matched to this laundry customer by phone.
+ * So every test customer needs a matching main User, with the initial
+ * `walletBalance` seeded there instead of on the laundry Customer.
+ */
 async function makeCustomer(name, phoneSuffix, { walletBalance = 0, joinedAt = new Date() } = {}) {
   const phone = `900${phoneSuffix}`.slice(0, 10);
   const customer = await Customer.create({
     name,
     phone,
     referralCode: `REF${RUN.slice(-4)}${phoneSuffix}`,
-    walletBalance,
     joinedAt,
     addresses: [
       {
@@ -86,6 +96,15 @@ async function makeCustomer(name, phoneSuffix, { walletBalance = 0, joinedAt = n
   await customer.save();
   createdIds.customers.push(customer._id);
 
+  const mainPhone = normalizePhoneNumber(phone);
+  const mainUser = await MainUser.create({
+    name,
+    phone: mainPhone,
+    verifiedPhone: mainPhone,
+    walletBalance,
+  });
+  createdIds.mainUsers.push(mainUser._id);
+
   const token = crypto.randomBytes(24).toString('base64url');
   await CustomerSession.create({
     tokenHash: sha256(token),
@@ -94,6 +113,9 @@ async function makeCustomer(name, phoneSuffix, { walletBalance = 0, joinedAt = n
   });
   return { customer, token, addressId: customer.addresses[0].id };
 }
+
+/** The customer's shared wallet balance (same helper production code uses). */
+const walletBalanceOf = (customer) => getBalance(customer._id);
 
 function nextPickupSlot() {
   const day = addDays(dayKey(), 1);
@@ -222,6 +244,8 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
       Service.deleteMany({ _id: { $in: createdIds.services } }),
       Customer.deleteMany({ _id: { $in: createdIds.customers } }),
       Admin.deleteMany({ _id: { $in: createdIds.admins } }),
+      MainUser.deleteMany({ _id: { $in: createdIds.mainUsers } }),
+      MainWallet.deleteMany({ ownerId: { $in: createdIds.mainUsers } }),
     ]);
     await mongoose.disconnect();
     await memoryDb?.stop();
@@ -672,8 +696,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     let offerDoc = await Offer.findById(offer.id);
     assert.equal(offerDoc.usageStats.reservedCount, 1);
     assert.equal(offerDoc.usageStats.redeemedCount, 0);
-    let custCDoc = await Customer.findById(custC.customer._id);
-    assert.equal(custCDoc.walletBalance, 0);
+    assert.equal(await walletBalanceOf(custC.customer), 0);
 
     // Fail payment
     const failRes = await api('/api/customer/payments/fail', {
@@ -696,8 +719,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     offerDoc = await Offer.findById(offer.id);
     assert.equal(offerDoc.usageStats.reservedCount, 0);
     assert.equal(offerDoc.usageStats.redeemedCount, 0);
-    custCDoc = await Customer.findById(custC.customer._id);
-    assert.equal(custCDoc.walletBalance, 100); // Wallet refunded exactly once!
+    assert.equal(await walletBalanceOf(custC.customer), 100); // Wallet refunded exactly once!
 
     // 13 & 17 & 18. Now initiate a successful online payment with partial wallet (100) + online (278)
     const initOk = await api('/api/customer/payments/initiate', {
@@ -878,7 +900,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     });
 
     const sched = nextPickupSlot();
-    const beforeBal = (await Customer.findById(custB.customer._id)).walletBalance;
+    const beforeBal = await walletBalanceOf(custB.customer);
     const q = await api('/api/customer/quote', {
       method: 'POST',
       token: custB.token,
@@ -907,7 +929,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     const orderCode = placed.data.order.code;
     createdIds.orderCodes.push(orderCode);
 
-    const midBal = (await Customer.findById(custB.customer._id)).walletBalance;
+    const midBal = await walletBalanceOf(custB.customer);
     assert.equal(midBal, beforeBal - q.data.bill.total);
 
     // Cancel before pickup -> refunds wallet AND restores coupon usage!
@@ -917,7 +939,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     });
     assert.equal(cancelRes.status, 200);
 
-    const afterBal = (await Customer.findById(custB.customer._id)).walletBalance;
+    const afterBal = await walletBalanceOf(custB.customer);
     assert.equal(afterBal, beforeBal);
 
     const redemption = await OfferRedemption.findOne({ orderCode });

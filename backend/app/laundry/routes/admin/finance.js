@@ -4,7 +4,7 @@ import { Driver } from '../../models/Driver.js';
 import { Withdrawal, Commission, Refund } from '../../models/Finance.js';
 import { DriverPayout } from '../../models/DriverPayout.js';
 import { driverStats } from '../../services/driverStats.js';
-import { moveMoney } from '../../services/wallet.js';
+import { moveMoney, getBalances } from '../../services/wallet.js';
 import { unpaidByDriver, payDriver, approvePayoutRequest, rejectPayoutRequest } from '../../services/driverEarnings.js';
 import { owedByDriver, confirmRemittance, rejectRemittance } from '../../services/driverRemittance.js';
 import { DriverPayoutRequest } from '../../models/DriverPayoutRequest.js';
@@ -25,11 +25,11 @@ async function sum(Model, match, field) {
   return row?.total ?? 0;
 }
 
-const withdrawalRow = (w) => ({
+const withdrawalRow = (w, balances) => ({
   id: w.id,
   memberName: w.customer?.name ?? 'Removed member',
   amount: w.amount,
-  walletBalance: w.customer?.walletBalance ?? 0,
+  walletBalance: w.customer ? balances.get(String(w.customer._id)) ?? 0 : 0,
   payTo: { method: w.payTo.method, account: w.payTo.account },
   status: w.status,
   requestedAt: w.requestedAt,
@@ -197,6 +197,10 @@ router.get('/', async (_req, res) => {
     .filter((driver) => driver.amount > 0)
     .sort((a, b) => b.amount - a.amount);
 
+  const balances = await getBalances(
+    [...pending, ...payouts].filter((w) => w.customer).map((w) => w.customer._id),
+  );
+
   res.json({
     stats: {
       online,
@@ -204,8 +208,8 @@ router.get('/', async (_req, res) => {
       refunds,
       pendingWithdrawals: pendingTotal,
     },
-    withdrawals: pending.map(withdrawalRow),
-    payouts: payouts.map(withdrawalRow),
+    withdrawals: pending.map((w) => withdrawalRow(w, balances)),
+    payouts: payouts.map((w) => withdrawalRow(w, balances)),
     cashHolders,
     payments: payments.map((o) => ({
       code: o.code,

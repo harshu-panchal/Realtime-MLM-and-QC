@@ -8,7 +8,7 @@ import { Counter, nextNumber } from '../models/Counter.js';
 import { PaymentSession } from '../models/PaymentSession.js';
 import { getSettings } from '../models/Settings.js';
 import { computeBill } from './billing.js';
-import { moveMoney } from './wallet.js';
+import { moveMoney, getBalance } from './wallet.js';
 import { validateAndResolveOffer, reserveOfferRedemptions, confirmOfferRedemptions, releaseOfferRedemptions, buildOrderOfferSnapshot, expireStaleReservations } from './offerService.js';
 import { activeZones } from './zones.js';
 import { assertRoom } from './capacity.js';
@@ -101,10 +101,11 @@ async function quote(
   const shop = shopId ? await openShop(shopId) : null;
   const items = await readItems(input, { shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-  const [freshCustomer, settings, zones] = await Promise.all([
-    Customer.findById(customer._id).select('walletBalance joinedAt'),
+  const [freshCustomer, settings, zones, walletBalance] = await Promise.all([
+    Customer.findById(customer._id).select('joinedAt'),
     getSettings(),
     activeZones(),
+    getBalance(customer._id),
   ]);
   // Methods, zones and leg fees come from the server, never from the app.
   const legs = resolveForQuote({
@@ -155,7 +156,7 @@ async function quote(
     subtotal,
     billing: rules.billing,
     offer: resolvedOffer,
-    walletBalance: freshCustomer?.walletBalance ?? customer.walletBalance ?? 0,
+    walletBalance,
     useWallet: Boolean(useWallet),
     paymentMethod,
     offerSettings: settings.offerSettings ?? {},
@@ -282,7 +283,7 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     subtotal,
     billing: rules.billing,
     offer: resolvedOffer,
-    walletBalance: freshCustomer.walletBalance,
+    walletBalance: await getBalance(freshCustomer._id, { session }),
     useWallet,
     paymentMethod: method,
     offerSettings: settings.offerSettings ?? {},
