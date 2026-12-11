@@ -31,11 +31,13 @@ export default function Billing() {
             shopCommissionRate: data.shopCommissionRate,
             commissionSettlementThreshold: data.commissionSettlementThreshold,
             payoutRequestCooldownDays: data.payoutRequestCooldownDays,
+            driverOnboardingFee: data.driverOnboardingFee,
           })}
           billing={data.billing}
           shopCommissionRate={data.shopCommissionRate ?? 10}
           commissionSettlementThreshold={data.commissionSettlementThreshold ?? 0}
           payoutRequestCooldownDays={data.payoutRequestCooldownDays ?? 0}
+          driverOnboardingFee={data.driverOnboardingFee ?? 0}
           roadDistance={data.roadDistance}
           busy={busy}
           onSave={save}
@@ -51,6 +53,7 @@ function BillingForm({
   shopCommissionRate,
   commissionSettlementThreshold,
   payoutRequestCooldownDays,
+  driverOnboardingFee,
   roadDistance,
   busy,
   onSave,
@@ -60,6 +63,7 @@ function BillingForm({
     shopCommissionRate,
     commissionSettlementThreshold,
     payoutRequestCooldownDays,
+    driverOnboardingFee,
   })
 
   /** Props for an input bound to `values[group][name]`, or `values[name]`. */
@@ -136,6 +140,10 @@ function BillingForm({
           <label className="field billing__wide">
             Platform commission (%, up to 50)
             <input {...rate} max={50} {...bind('commissionRate', 'driver')} />
+          </label>
+          <label className="field billing__wide">
+            One-time onboarding fee charged to a new driver (₹, 0 = none)
+            <input {...rate} step="1" max={100000} {...bind('driverOnboardingFee')} />
           </label>
         </div>
       </TieredFeeSection>

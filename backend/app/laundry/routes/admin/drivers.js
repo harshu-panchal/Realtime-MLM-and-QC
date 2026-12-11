@@ -2,6 +2,7 @@ import express from 'express';
 import { Driver, DOCUMENT_TYPES, VEHICLE_TYPES } from '../../models/Driver.js';
 import { Job } from '../../models/Job.js';
 import { Session } from '../../models/Session.js';
+import { getSettings } from '../../models/Settings.js';
 import { OPEN_JOB, syncFromJob } from '../../services/orders.js';
 import { driverStats, activity } from '../../services/driverStats.js';
 import * as verification from '../../services/verification.js';
@@ -177,6 +178,13 @@ router.post('/:id/documents/:type/review', async (req, res) => {
 router.post('/:id/approve', async (req, res) => {
   const driver = await findDriver(req.params.id);
   verification.approve(driver, req.admin.email);
+  // A driver already charged (or exempted on a prior approval, e.g. after a
+  // suspension and reinstatement) is never charged again.
+  if (driver.onboardingPayment?.status !== 'paid' && driver.onboardingPayment?.status !== 'due') {
+    const settings = await getSettings();
+    const fee = settings.assignment.driverOnboardingFee;
+    driver.onboardingPayment = fee > 0 ? { status: 'due', amount: fee } : { status: 'exempt', amount: 0 };
+  }
   await driver.save();
   await respond(res, driver);
 });

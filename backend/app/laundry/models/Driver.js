@@ -69,6 +69,22 @@ const driverSchema = new mongoose.Schema(
     serviceZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'LaundryZone' }],
     // The driver's own switch for laundry trips.
     laundryEnabled: { type: Boolean, default: true },
+    // A one-time onboarding fee, set when an admin first approves the driver
+    // (see routes/admin/drivers.js). 'due' blocks going online until paid
+    // through Razorpay; 'exempt' covers drivers approved before the fee
+    // existed, or while it is set to 0.
+    onboardingPayment: {
+      type: new mongoose.Schema(
+        {
+          status: { type: String, enum: ['exempt', 'due', 'paid'], default: 'exempt' },
+          amount: { type: Number, default: 0 },
+          paidAt: Date,
+          reference: String,
+        },
+        { _id: false },
+      ),
+      default: () => ({ status: 'exempt', amount: 0 }),
+    },
     // The live position, sent by the app while the driver is online.
     location: {
       type: new mongoose.Schema(
@@ -109,6 +125,7 @@ driverSchema.methods.toClient = function toClient() {
     online: this.online,
     serviceZones: this.serviceZones.map(String),
     laundryEnabled: this.laundryEnabled,
+    onboardingPayment: { status: this.onboardingPayment?.status ?? 'exempt', amount: this.onboardingPayment?.amount ?? 0 },
     vehicle: { type: this.vehicle.type, plate: this.vehicle.plate },
     currentLocation:
       this.currentLocation?.lat === undefined

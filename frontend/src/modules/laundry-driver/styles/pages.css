@@ -1100,6 +1100,14 @@
   color: var(--success-ink);
 }
 
+:where(.driver-app) .onboarding-fee {
+  margin-bottom: 10px;
+}
+
+:where(.driver-app) .onboarding-fee .button {
+  margin-top: 10px;
+}
+
 :where(.driver-app) .steps-head {
   display: flex;
   align-items: baseline;

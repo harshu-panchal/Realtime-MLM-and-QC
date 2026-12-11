@@ -257,6 +257,10 @@ const settingsSchema = new mongoose.Schema({
     // How many days a shop must wait after asking for a payout before it may
     // ask again (any outcome counts). 0 means no limit.
     payoutRequestCooldownDays: { type: Number, default: 0, min: 0, max: 365 },
+    // A one-time fee charged to a driver the moment an admin first approves
+    // them, paid online before they may go online. 0 means no fee is charged.
+    // Already-approved drivers are never charged retroactively.
+    driverOnboardingFee: { type: Number, default: 0, min: 0, max: 100_000 },
   },
   // How customers may send clothes to a shop and get them back. Every option is
   // on by default, so bookings carry on as before until an admin changes this.

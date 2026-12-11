@@ -4,6 +4,7 @@ import { useDriverLocation } from '../context/location.jsx'
 import { useZoneRequests } from '../context/requests.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
+import { payWithRazorpay } from '../../laundry-app/api/razorpay.js'
 import { buildOrderMapData, destinationOf, formatRupees, jobWindow, longDate, plural, toCoord } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
@@ -206,6 +207,8 @@ function Dashboard() {
 
           <LiveStatus />
 
+          <OnboardingFeeCard driver={driver} request={request} onPaid={reload} />
+
           {invitations.map((invite) => (
             <SellerInviteCard
               key={invite.id}
@@ -295,6 +298,60 @@ function Dashboard() {
         )
       )}
     </main>
+  )
+}
+
+/** A one-time fee an admin may charge on approval, paid online before the
+ * driver can go online. Nothing renders once it is paid or the driver was
+ * exempted (no fee was configured when they were approved). */
+function OnboardingFeeCard({ driver, request, onPaid }) {
+  const [paying, setPaying] = useState(false)
+  const [error, setError] = useState('')
+  if (driver.onboardingPayment?.status !== 'due') return null
+  const amount = driver.onboardingPayment.amount
+
+  const pay = async () => {
+    setPaying(true)
+    setError('')
+    try {
+      const init = await request('/me/onboarding-fee/pay/init', { method: 'POST' })
+      let gatewayPaymentId = init.demoPaymentId
+      let signature
+      if (!gatewayPaymentId) {
+        const result = await payWithRazorpay(
+          { keyId: init.keyId, gatewayOrderId: init.gatewayOrderId },
+          { name: driver.name, phone: driver.phone },
+        )
+        if (!result) {
+          setPaying(false)
+          return
+        }
+        gatewayPaymentId = result.gatewayPaymentId
+        signature = result.signature
+      }
+      await request('/me/onboarding-fee/pay/verify', {
+        method: 'POST',
+        body: { gatewayOrderId: init.gatewayOrderId, gatewayPaymentId, signature },
+      })
+      await onPaid()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  return (
+    <div className="status status--red onboarding-fee">
+      <div>
+        <strong>Onboarding fee of {formatRupees(amount)} is due</strong>
+        <p>Pay it once to go online and start taking jobs.</p>
+      </div>
+      {error && <p className="form-error">{error}</p>}
+      <button type="button" className="button button--primary" disabled={paying} onClick={pay}>
+        {paying ? 'Processing…' : `Pay ${formatRupees(amount)}`}
+      </button>
+    </div>
   )
 }
 

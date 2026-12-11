@@ -13,6 +13,7 @@ const MAX_BASE_FEE = 10000;
 const MAX_INCLUDED_KM = 100;
 const MAX_THRESHOLD = 10_000_000;
 const MAX_PAYOUT_COOLDOWN_DAYS = 365;
+const MAX_DRIVER_ONBOARDING_FEE = 100_000;
 const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 // The item total and trip length used in the examples.
 const SAMPLE_SUBTOTAL = 200;
@@ -71,6 +72,7 @@ async function respond(res) {
     shopCommissionRate: shopCommissionRate ?? 10,
     commissionSettlementThreshold: assignment?.commissionSettlementThreshold ?? 0,
     payoutRequestCooldownDays: assignment?.payoutRequestCooldownDays ?? 0,
+    driverOnboardingFee: assignment?.driverOnboardingFee ?? 0,
     // False means distances are straight-line estimates.
     roadDistance: hasRoadKey(),
     example: {
@@ -134,6 +136,14 @@ router.put('/', async (req, res) => {
       'Payout request cooldown',
       MAX_PAYOUT_COOLDOWN_DAYS,
       0,
+    );
+  }
+  if (body.driverOnboardingFee !== undefined) {
+    settings.assignment.driverOnboardingFee = decimal(
+      body.driverOnboardingFee,
+      'Driver onboarding fee',
+      MAX_DRIVER_ONBOARDING_FEE,
+      2,
     );
   }
   settings.billing = {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import { VEHICLE_TYPES } from '../../models/Driver.js';
 import { requireApproved } from '../../middleware/auth.js';
@@ -7,6 +8,7 @@ import { DOCUMENT_TYPES, ID_TYPES } from '../../services/verification.js';
 import { activeZones, placeIn } from '../../services/zones.js';
 import { readPoint } from '../../services/location.js';
 import { checkFile, saveFile, removeFile } from '../../utils/files.js';
+import * as razorpay from '../../services/razorpay.js';
 
 const ONLINE_SEED_LOCATION_MS = 15 * 60 * 1000;
 import { sendUpload } from '../../utils/sendUpload.js';
@@ -130,6 +132,12 @@ router.patch('/online', requireApproved, async (req, res) => {
   if (req.body.online && verification.licenceExpiry(req.driver).expired) {
     throw new HttpError(409, 'Your driving licence has expired. Upload the renewed licence.');
   }
+  if (req.body.online && req.driver.onboardingPayment?.status === 'due') {
+    throw new HttpError(
+      409,
+      `Pay the onboarding fee of ₹${req.driver.onboardingPayment.amount} to go online`,
+    );
+  }
   req.driver.online = req.body.online;
   // Offline drivers are not followed.
   if (!req.body.online) {
@@ -147,6 +155,43 @@ router.patch('/online', requireApproved, async (req, res) => {
       at: req.driver.currentLocation.at,
     };
   }
+  await req.driver.save();
+  respond(req, res);
+});
+
+/** Starts the driver's online payment of their one-time onboarding fee. */
+router.post('/onboarding-fee/pay/init', requireApproved, async (req, res) => {
+  const amount = req.driver.onboardingPayment?.amount ?? 0;
+  if (req.driver.onboardingPayment?.status !== 'due' || amount <= 0) {
+    throw new HttpError(409, 'There is no onboarding fee due');
+  }
+  const live = razorpay.isConfigured();
+  if (!live && process.env.NODE_ENV === 'production') {
+    throw new HttpError(503, 'Online payment is not available. Contact support to settle another way.');
+  }
+  const receipt = `DRVONB_${req.driver.id}_${crypto.randomBytes(6).toString('hex')}`;
+  const gatewayOrderId = live ? await razorpay.createGatewayOrder(amount, receipt) : receipt;
+  const demoPaymentId = live ? null : `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  res.json({
+    amount,
+    gatewayOrderId,
+    keyId: live ? razorpay.keyId() : null,
+    ...(demoPaymentId && { demoPaymentId }),
+  });
+});
+
+/** Verifies the payment and clears the onboarding fee, letting the driver go online. */
+router.post('/onboarding-fee/pay/verify', requireApproved, async (req, res) => {
+  const live = razorpay.isConfigured();
+  const { gatewayOrderId, gatewayPaymentId, signature } = req.body ?? {};
+  if (!text(gatewayOrderId) || !text(gatewayPaymentId)) throw new HttpError(400, 'Payment reference is required');
+  if (live && !razorpay.isSigned(gatewayOrderId, gatewayPaymentId, signature)) {
+    throw new HttpError(400, 'The payment could not be verified');
+  }
+  if (req.driver.onboardingPayment?.status !== 'due') throw new HttpError(409, 'There is no onboarding fee due');
+  req.driver.set('onboardingPayment.status', 'paid');
+  req.driver.set('onboardingPayment.paidAt', new Date());
+  req.driver.set('onboardingPayment.reference', gatewayPaymentId);
   await req.driver.save();
   respond(req, res);
 });
