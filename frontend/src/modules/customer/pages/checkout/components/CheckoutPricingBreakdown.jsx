@@ -150,7 +150,7 @@ const CheckoutPricingBreakdown = React.memo(function CheckoutPricingBreakdown({
                 <Wallet size={14} />
                 Wallet Applied
               </span>
-              <span className="font-black text-primary">-₹{walletAmountToUse}</span>
+              <span className="font-black text-primary">-₹{Number(walletAmountToUse || 0).toFixed(4)}</span>
             </motion.div>
           )}
 

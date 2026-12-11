@@ -367,7 +367,13 @@ export async function placeOrderAtomic({
       ? new Date(Date.now() + IDEMPOTENCY_RECORD_TTL_MS)
       : null;
     const source = placementSource(normalizedPayload);
-    const walletAmount = Math.max(0, Number(normalizedPayload.walletAmount || 0));
+    // Main wallet (deposits) + reward wallet (MLM income). Everything below uses the
+    // combined walletAmount; only the debit / balance check is done per wallet.
+    // 4 decimals (not paise): MLM income comes in tiny amounts such as ₹0.0002.
+    const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+    const mainWalletAmount = r4(Math.max(0, Number(normalizedPayload.walletAmount || 0)));
+    const rewardWalletAmount = r4(Math.max(0, Number(normalizedPayload.rewardWalletAmount || 0)));
+    const walletAmount = r4(mainWalletAmount + rewardWalletAmount);
     const orderType = normalizedPayload.orderType === "takeaway" ? "takeaway" : "delivery";
     // Takeaway: no rider, so no tip. Online payment only (seller never collects cash).
     const tipAmount = orderType === "takeaway" ? 0 : Math.max(0, Number(normalizedPayload.tipAmount || 0));
@@ -387,14 +393,21 @@ export async function placeOrderAtomic({
     const user = await User.findById(customerId).session(session);
     if (walletAmount > 0) {
       if (!user) throw new Error("User not found");
+    }
+    if (mainWalletAmount > 0) {
       // Check the same balance that is debited below: the canonical wallet when the
       // flag is on, otherwise User.walletBalance (deposits / refunds credit both).
       const canonicalBalance = isWalletRedemptionReducesPayableEnabled()
         ? await getCustomerBalance(customerId, { session })
-        : roundCurrency(Number(user.walletBalance || 0));
-      if (canonicalBalance < walletAmount) {
+        : r4(Number(user.walletBalance || 0));
+      if (canonicalBalance < mainWalletAmount) {
         throw new Error("Insufficient wallet balance");
       }
+    }
+    if (rewardWalletAmount > 0 && Number(user.rewardWalletBalance || 0) + 0.00001 < rewardWalletAmount) {
+      const error = new Error("Insufficient reward wallet balance");
+      error.statusCode = 400;
+      throw error;
     }
 
     if (user && normalizedAddress?.address) {
@@ -709,6 +722,7 @@ export async function placeOrderAtomic({
           tip: entry.breakdown.tipTotal,
           total: entry.breakdown.grandTotal,
           walletAmount: proportionateWallet,
+          rewardWalletAmount: walletAmount > 0 ? r4((proportionateWallet * rewardWalletAmount) / walletAmount) : 0,
         },
         coupon: persistedCouponId,
         ...(persistedCouponSnapshot ? { couponSnapshot: persistedCouponSnapshot } : {}),
@@ -778,13 +792,13 @@ export async function placeOrderAtomic({
     //     correct) and is a no-op for fresh customers.
     //   - When the flag is OFF the legacy code path is preserved bit-for-bit
     //     so rollback is an env flip.
-    if (walletAmount > 0) {
+    if (mainWalletAmount > 0) {
       if (isWalletRedemptionReducesPayableEnabled()) {
         await seedCanonicalCustomerWalletFromUser({ customerId, user, session });
         await debitWallet({
           ownerType: OWNER_TYPE.CUSTOMER,
           ownerId: customerId,
-          amount: walletAmount,
+          amount: mainWalletAmount,
           bucket: "available",
           session,
           ledgerType: LEDGER_TRANSACTION_TYPE.WALLET_PAYMENT,
@@ -794,22 +808,46 @@ export async function placeOrderAtomic({
           metadata: { checkoutGroupId },
         });
       } else {
-        user.walletBalance -= walletAmount;
+        user.walletBalance -= mainWalletAmount;
         await user.save({ session });
       }
 
       // Legacy `Transaction` row: kept under both code paths so existing
       // admin dashboards and the `walletLedgerVerifierJob` baseline view
       // are unaffected. The collection deprecation is a later phase.
-      await Transaction.create({
+      // Array form: Mongoose needs an array when a session is passed.
+      await Transaction.create([{
         user: customerId,
         userModel: "User",
         type: "Wallet Payment",
-        amount: -walletAmount,
+        amount: -mainWalletAmount,
         status: "Settled",
         reference: `WLT-CHOUT-${checkoutGroupId}`,
         meta: { checkoutGroupId }
-      }, { session });
+      }], { session });
+    }
+
+    // Reward wallet (MLM income) part: atomic, never below 0.
+    if (rewardWalletAmount > 0) {
+      const debited = await User.updateOne(
+        { _id: customerId, rewardWalletBalance: { $gte: rewardWalletAmount - 0.00001 } },
+        { $inc: { rewardWalletBalance: -rewardWalletAmount } },
+        { session },
+      );
+      if (!debited.modifiedCount) {
+        const error = new Error("Insufficient reward wallet balance");
+        error.statusCode = 400;
+        throw error;
+      }
+      await Transaction.create([{
+        user: customerId,
+        userModel: "User",
+        type: "Wallet Payment",
+        amount: -rewardWalletAmount,
+        status: "Settled",
+        reference: `RWD-CHOUT-${checkoutGroupId}`,
+        meta: { checkoutGroupId, wallet: "reward" }
+      }], { session });
     }
 
     // Direct payment: the seller already received the money, so it is NOT credited to the seller wallet again.

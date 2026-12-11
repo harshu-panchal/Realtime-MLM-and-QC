@@ -88,6 +88,8 @@ function syncLegacyPricing(order) {
     discount: breakdown.discountTotal || order.pricing?.discount || 0,
     total: breakdown.grandTotal || order.pricing?.total || 0,
     walletAmount: breakdown.walletAmount || order.pricing?.walletAmount || 0,
+    // Keep the reward wallet part (needed to refund it to the reward wallet on cancellation).
+    rewardWalletAmount: order.pricing?.rewardWalletAmount || 0,
   };
 }
 
@@ -467,21 +469,27 @@ export async function handleCodOrderFinance(
       throw new Error("Delivery partner is required for COD collection");
     }
 
+    // Cash collected = order total − part paid from the customer's wallet(s).
     const codAmountGross = roundCurrency(
-      amount == null ? order.paymentBreakdown?.grandTotal || order.pricing?.total || 0 : amount,
+      amount == null
+        ? Math.max(0, Number(order.paymentBreakdown?.grandTotal || order.pricing?.total || 0) - Number(order.pricing?.walletAmount || 0))
+        : amount,
     );
+    if (codAmountGross <= 0 && amount == null) {
+      // Order fully paid from the wallet: no cash to collect.
+      order.financeFlags = { ...(order.financeFlags || {}), codMarkedCollected: true };
+      await order.save({ session });
+      await session.commitTransaction();
+      return order;
+    }
     if (codAmountGross <= 0) {
       throw new Error("COD collection amount must be greater than 0");
     }
 
-    // Requirement: system float (COD) should track remittable cash with delivery partners,
-    // i.e. gross order amount minus delivery partner commission.
-    const deliveryPartnerCommission = roundCurrency(
-      order.paymentBreakdown?.riderPayoutTotal || 0,
-    );
-    const codAmountNet = roundCurrency(
-      Math.max(codAmountGross - deliveryPartnerCommission, 0),
-    );
+    // Client rule: the rider hands ALL collected cash to admin. The rider's own earning
+    // is credited to the rider wallet separately (Delivery Earning), so nothing is kept back.
+    const deliveryPartnerCommission = 0;
+    const codAmountNet = roundCurrency(codAmountGross);
 
     await updateCashInHand({
       ownerType: OWNER_TYPE.DELIVERY_PARTNER,
@@ -829,7 +837,15 @@ export async function reverseOrderFinanceOnCancellation(
     }
 
     // NEW: Refund Wallet Amount Used
-    const walletUsed = roundCurrency(order.pricing?.walletAmount || order.paymentBreakdown?.walletAmount || 0);
+    // Reward wallet part goes back to the reward wallet; the rest to the main wallet.
+    const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+    const walletUsedTotal = r4(order.pricing?.walletAmount || order.paymentBreakdown?.walletAmount || 0);
+    const rewardUsed = Math.min(walletUsedTotal, r4(order.pricing?.rewardWalletAmount || 0));
+    const walletUsed = r4(walletUsedTotal - rewardUsed);
+    if (rewardUsed > 0 && order.customer) {
+      const Customer = (await import("../../models/customer.js")).default;
+      await Customer.updateOne({ _id: order.customer }, { $inc: { rewardWalletBalance: rewardUsed } }, { session });
+    }
     if (walletUsed > 0) {
       await creditWallet({
         ownerType: OWNER_TYPE.CUSTOMER,

@@ -56,6 +56,8 @@ export const createFinanceOrderSchema = checkoutPreviewSchema.keys({
   items: Joi.array().items(orderItemSchema).min(1).optional(),
   paymentMode: Joi.string().valid("ONLINE", "COD", "DIRECT").required(),
   walletAmount: Joi.number().min(0).default(0),
+  // Amount paid from the reward wallet (MLM income); walletAmount is the main wallet part.
+  rewardWalletAmount: Joi.number().min(0).default(0),
   // Direct payment to the seller: UTR / transaction ID entered by the customer (optional)
   directPaymentUtr: Joi.string().trim().allow("").max(60).optional(),
   // Which seller detail the customer paid with: QR / UPI / bank transfer

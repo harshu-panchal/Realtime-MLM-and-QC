@@ -177,7 +177,11 @@ async function updateCustomerWithdrawalStatus(transaction, { status, reason }) {
   if (status === "Failed") {
     const amount = Math.abs(Number(updated.amount) || 0);
     const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../../constants/finance.js");
-    if (isWalletRedemptionReducesPayableEnabled()) {
+    if (updated.meta?.walletType === "reward") {
+      // Reward wallet withdrawal → back to the reward wallet.
+      const Customer = (await import("../../models/customer.js")).default;
+      await Customer.updateOne({ _id: updated.user }, { $inc: { rewardWalletBalance: amount } });
+    } else if (isWalletRedemptionReducesPayableEnabled()) {
       const { creditWallet } = await import("../finance/walletService.js");
       await creditWallet({
         ownerType: OWNER_TYPE.CUSTOMER,

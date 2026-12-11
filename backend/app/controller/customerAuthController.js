@@ -761,14 +761,17 @@ export const requestCustomerWithdrawal = async (req, res) => {
             return handleResponse(res, 400, "Please enter valid bank details (name, account number, IFSC) or a UPI ID");
         }
 
-        const existing = await Customer.findById(customerId).select("walletBalance").lean();
+        // Main wallet (deposits): no deduction. Reward wallet (MLM income): TDS / service / admin charges.
+        const walletType = req.body?.walletType === "reward" ? "reward" : "main";
+        const existing = await Customer.findById(customerId).select("walletBalance rewardWalletBalance").lean();
         if (!existing) return handleResponse(res, 404, "Customer not found");
-        if (amount > Number(existing.walletBalance || 0)) {
-            return handleResponse(res, 400, `Insufficient balance. Available: ₹${Number(existing.walletBalance || 0)}`);
+        const available = Number((walletType === "reward" ? existing.rewardWalletBalance : existing.walletBalance) || 0);
+        if (amount > available) {
+            return handleResponse(res, 400, `Insufficient balance. Available: ₹${Math.floor(available * 100) / 100}`);
         }
 
         const { computeWithdrawalCharges } = await import("../services/admin/walletAdminService.js");
-        const charges = await computeWithdrawalCharges(amount, transferType);
+        const charges = await computeWithdrawalCharges(amount, transferType, { standardCharges: walletType === "reward" });
         const reference = `CWDR-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
         let withdrawal;
@@ -780,9 +783,13 @@ export const requestCustomerWithdrawal = async (req, res) => {
                 amount: -Math.abs(amount),
                 status: "Pending",
                 reference,
-                meta: { transferType, withdrawalCharges: charges, payoutDetails },
+                meta: { transferType, walletType, withdrawalCharges: charges, payoutDetails },
             }], { session });
-            await debitCustomerWalletForWithdrawal({ customerId, amount, reference, existing, session });
+            if (walletType === "reward") {
+                await debitCustomerRewardWallet({ customerId, amount, session });
+            } else {
+                await debitCustomerWalletForWithdrawal({ customerId, amount, reference, existing, session });
+            }
         });
 
         return handleResponse(res, 201, "Withdrawal request submitted successfully", withdrawal);
@@ -861,6 +868,20 @@ async function debitCustomerWalletForWithdrawal({ customerId, amount, reference,
     }
 }
 
+/* Reward wallet (MLM income) debit: atomic, never below 0. */
+async function debitCustomerRewardWallet({ customerId, amount, session }) {
+    const debited = await Customer.findOneAndUpdate(
+        { _id: customerId, rewardWalletBalance: { $gte: amount } },
+        { $inc: { rewardWalletBalance: -amount } },
+        { new: true, session },
+    );
+    if (!debited) {
+        const err = new Error("Insufficient balance");
+        err.statusCode = 400;
+        throw err;
+    }
+}
+
 /* ===============================
    WALLET TO WALLET TRANSFER (client: option 2)
    The MLM income that came into the wallet can be sent to another user's app
@@ -893,12 +914,13 @@ async function getTransferableMlmIncome(customerId) {
             { $match: { user: oid, userModel: "User", type: "Wallet Transfer", "meta.direction": "out", status: "Settled" } },
             { $group: { _id: null, total: { $sum: { $abs: "$amount" } } } },
         ]),
-        Customer.findById(customerId).select("walletBalance").lean(),
+        Customer.findById(customerId).select("rewardWalletBalance").lean(),
     ]);
     const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
     const mlmIncome = r4(earned[0]?.total);
     const transferredOut = r4(sent[0]?.total);
-    const walletBalance = r4(me?.walletBalance);
+    // MLM income is in the reward wallet, so transfers go out of (and into) the reward wallet.
+    const walletBalance = r4(me?.rewardWalletBalance);
     const transferable = r4(Math.max(0, Math.min(walletBalance, mlmIncome - transferredOut)));
     return { mlmIncome, transferredOut, walletBalance, transferable };
 }
@@ -982,8 +1004,9 @@ export const transferWalletToWallet = async (req, res) => {
                 },
             ], { session, ordered: true });
 
-            await debitCustomerWalletForWithdrawal({ customerId: senderId, amount, reference: refOut, existing: sender, session, description: "Wallet to wallet transfer (sent)" });
-            await creditCustomerWallet({ customerId: target._id, amount, reference: refIn, existing: target, session, description: "Wallet to wallet transfer (received)" });
+            // Reward wallet → reward wallet (MLM income keeps its withdrawal charges).
+            await debitCustomerRewardWallet({ customerId: senderId, amount, session });
+            await Customer.updateOne({ _id: target._id }, { $inc: { rewardWalletBalance: amount } }, { session });
         });
 
         const after = await getTransferableMlmIncome(senderId);

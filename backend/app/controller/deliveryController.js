@@ -24,6 +24,9 @@ import {
     getDeliveryCodCashSummary as getDeliveryCodCashSummaryFromService,
 } from "../services/delivery/deliveryEarningsService.js";
 
+// COD cash held for admin — tracked separately, never part of the rider's withdrawable wallet.
+const COD_CASH_TYPES = ["Cash Collection", "Cash Settlement"];
+
 /* ===============================
    GET DELIVERY DASHBOARD STATS
 ================================ */
@@ -302,8 +305,9 @@ export const requestWithdrawal = async (req, res) => {
         // 1. Calculate current available balance
         const transactions = await Transaction.find({ user: deliveryBoyId, userModel: 'Delivery' });
 
+        // COD cash the rider holds for admin (Cash Collection / Cash Settlement) is not wallet money.
         const settledBalance = transactions
-            .filter(t => t.status === 'Settled')
+            .filter(t => t.status === 'Settled' && !COD_CASH_TYPES.includes(t.type))
             .reduce((acc, t) => acc + t.amount, 0);
 
         const pendingPayouts = transactions
@@ -336,7 +340,7 @@ export const requestWithdrawal = async (req, res) => {
         // Two requests at the same moment could both pass the check above.
         // Re-check after saving: if the balance went negative, undo this one.
         const after = await Transaction.find({ user: deliveryBoyId, userModel: 'Delivery' }).select("status amount type").lean();
-        const afterBalance = after.filter(t => t.status === 'Settled').reduce((acc, t) => acc + t.amount, 0)
+        const afterBalance = after.filter(t => t.status === 'Settled' && !COD_CASH_TYPES.includes(t.type)).reduce((acc, t) => acc + t.amount, 0)
             - after.filter(t => (t.status === 'Pending' || t.status === 'Processing') && t.type === 'Withdrawal').reduce((acc, t) => acc + Math.abs(t.amount), 0);
         if (afterBalance < -0.001) {
             await Transaction.deleteOne({ _id: withdrawal._id, status: "Pending" });
