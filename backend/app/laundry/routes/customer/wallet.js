@@ -4,6 +4,7 @@ import { Order } from '../../models/Order.js';
 import { Commission, Withdrawal, WalletTransaction } from '../../models/Finance.js';
 import { getSettings } from '../../models/Settings.js';
 import { downline } from '../../services/network.js';
+import { getBalance } from '../../services/wallet.js';
 import { HttpError, text, parseWholeNumber } from '../../utils/http.js';
 
 const DEFAULT_MIN_WITHDRAWAL = 100;
@@ -21,17 +22,17 @@ async function sum(Model, match) {
 
 async function wallet(customer) {
   const mine = { customer: customer._id };
-  const [fresh, transactions, pendingCommission, requested, settings] = await Promise.all([
-    Customer.findById(customer._id),
+  const [balance, transactions, pendingCommission, requested, settings] = await Promise.all([
+    getBalance(customer._id),
     WalletTransaction.find(mine).sort({ at: -1 }).limit(LIST_LIMIT),
     sum(Commission, { earner: customer._id, status: 'pending' }),
     sum(Withdrawal, { ...mine, status: 'pending' }),
     getSettings(),
   ]);
   return {
-    balance: fresh.walletBalance,
+    balance,
     // Money already asked for cannot be asked for again.
-    withdrawable: Math.max(fresh.walletBalance - requested, 0),
+    withdrawable: Math.max(balance - requested, 0),
     requested,
     pendingCommission,
     minWithdrawal: settings.referral.minWithdrawal ?? DEFAULT_MIN_WITHDRAWAL,
