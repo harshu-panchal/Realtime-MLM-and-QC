@@ -206,34 +206,10 @@ export const signupSeller = async (req, res) => {
         const feeAmount = Number(setting?.vendorRegistrationFee ?? 1000);
         let paymentInfo = { status: "exempt", amount: 0 };
 
+        // Onboarding fee is paid from the seller wallet (no Razorpay): the shop is created
+        // with the fee due and it is deducted automatically once the wallet has the money.
         if (feeAmount > 0) {
-            const { paymentToken } = req.body;
-            if (!paymentToken) {
-                return handleResponse(
-                    res,
-                    400,
-                    "Onboarding fee payment is mandatory. Please complete payment through Razorpay."
-                );
-            }
-            try {
-                const decoded = jwt.verify(paymentToken, process.env.JWT_SECRET);
-                if (!decoded.paid || decoded.type !== "onboarding_fee") {
-                    throw new Error("Invalid payment token payload");
-                }
-                paymentInfo = {
-                    status: "completed",
-                    amount: feeAmount,
-                    razorpayOrderId: decoded.razorpayOrderId,
-                    razorpayPaymentId: decoded.razorpayPaymentId,
-                    paidAt: new Date(),
-                };
-            } catch (err) {
-                return handleResponse(
-                    res,
-                    400,
-                    "Payment verification failed or expired. Please complete payment again."
-                );
-            }
+            paymentInfo = { status: "due", amount: feeAmount };
         }
 
         const parsedDocuments = parseDocumentsPayload(documents);
@@ -509,7 +485,7 @@ export const loginSeller = async (req, res) => {
         try {
             const { enforceSellerWalletStatus } = await import("../services/sellerCommissionService.js");
             await enforceSellerWalletStatus(seller._id);
-            const fresh = await Seller.findById(seller._id).select("applicationStatus isActive isVerified walletSuspended rejectionReason statusBeforeSuspension subscription").lean();
+            const fresh = await Seller.findById(seller._id).select("applicationStatus isActive isVerified walletSuspended rejectionReason statusBeforeSuspension subscription onboardingPayment").lean();
             if (fresh) {
                 seller.applicationStatus = fresh.applicationStatus;
                 seller.isActive = fresh.isActive;
@@ -518,6 +494,7 @@ export const loginSeller = async (req, res) => {
                 seller.rejectionReason = fresh.rejectionReason;
                 seller.statusBeforeSuspension = fresh.statusBeforeSuspension;
                 seller.subscription = fresh.subscription;
+                seller.onboardingPayment = fresh.onboardingPayment;
             }
         } catch (walletErr) {
             console.error("wallet rules on login failed:", walletErr.message);
@@ -532,8 +509,10 @@ export const loginSeller = async (req, res) => {
 
         // Wallet-suspended sellers (balance ran out) may still log in to recharge.
         const walletLocked = applicationStatus === "suspended" && seller.walletSuspended === true;
+        // New shop whose onboarding fee is still due: may log in only to add money to the wallet.
+        const onboardingFeeDue = applicationStatus === "pending" && seller.onboardingPayment?.status === "due";
 
-        if (!isApproved && !walletLocked) {
+        if (!isApproved && !walletLocked && !onboardingFeeDue) {
             let approvalMessage = "Your seller account is pending admin approval.";
             if (applicationStatus === "suspended") {
                 approvalMessage = `Your seller account has been suspended by Admin. Reason: ${seller.rejectionReason || "Policy violation"}`;
@@ -766,97 +745,5 @@ export const checkSellerExists = async (req, res) => {
         });
     } catch (error) {
         return handleResponse(res, 500, error.message);
-    }
-};
-
-/* ===============================
-   SELLER ONBOARDING PAYMENT (Razorpay)
-================================ */
-export const createSellerOnboardingOrder = async (req, res) => {
-    try {
-        const { email, phone } = req.body;
-        if (!email && !phone) {
-            return handleResponse(res, 400, "Email or phone is required");
-        }
-
-        // Same email and same mobile number may register more than one shop.
-
-        const setting = await Setting.findOne().lean();
-        const feeAmount = Number(setting?.vendorRegistrationFee ?? 1000);
-
-        if (feeAmount <= 0) {
-            return handleResponse(res, 200, "Onboarding fee is 0, payment not required", {
-                exempt: true,
-                amount: 0,
-            });
-        }
-
-        const { RazorpayAdapter } = await import("../services/payment/providers/razorpay.adapter.js");
-        const adapter = new RazorpayAdapter();
-        const merchantOrderId = `ONB_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
-        const result = await adapter.initiatePayment({
-            merchantOrderId,
-            amountPaise: Math.round(feeAmount * 100),
-            redirectUrl: "",
-        });
-
-        return handleResponse(res, 200, "Onboarding order created", {
-            razorpayOrderId: result.gatewayResponse?.razorpayOrderId,
-            amount: feeAmount,
-            currency: "INR",
-            keyId: process.env.RAZORPAY_KEY_ID,
-            merchantOrderId,
-        });
-    } catch (error) {
-        console.error("Failed to create seller onboarding order:", error);
-        return handleResponse(res, 500, error.message || "Failed to initialize payment");
-    }
-};
-
-export const verifySellerOnboardingPayment = async (req, res) => {
-    try {
-        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-
-        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-            return handleResponse(res, 400, "Payment verification parameters missing");
-        }
-
-        const crypto = (await import("crypto")).default;
-        const keySecret = process.env.RAZORPAY_KEY_SECRET;
-
-        if (!keySecret) {
-            return handleResponse(res, 500, "Payment gateway secret not configured");
-        }
-
-        const expectedSignature = crypto
-            .createHmac("sha256", keySecret)
-            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-            .digest("hex");
-
-        if (expectedSignature !== razorpay_signature) {
-            return handleResponse(res, 400, "Invalid payment signature");
-        }
-
-        const token = jwt.sign(
-            {
-                paid: true,
-                razorpayOrderId: razorpay_order_id,
-                razorpayPaymentId: razorpay_payment_id,
-                type: "onboarding_fee",
-            },
-            process.env.JWT_SECRET,
-            { expiresIn: "2h" }
-        );
-
-        return handleResponse(res, 200, "Payment verified successfully", {
-            verified: true,
-            paymentToken: token,
-            razorpayOrderId: razorpay_order_id,
-            razorpayPaymentId: razorpay_payment_id,
-        });
-    } catch (error) {
-        console.error("Payment verification failed:", error);
-        return handleResponse(res, 500, error.message || "Payment verification failed");
     }
 };

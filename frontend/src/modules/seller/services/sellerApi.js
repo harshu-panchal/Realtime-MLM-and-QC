@@ -9,8 +9,6 @@ export const sellerApi = {
     sendResetOtp: (data) => axiosInstance.post('/seller/forgot-password/send-otp', data),
     verifyResetOtp: (data) => axiosInstance.post('/seller/forgot-password/verify-otp', data),
     resetPassword: (data) => axiosInstance.post('/seller/reset-password', data),
-    createOnboardingOrder: (data) => axiosInstance.post('/seller/onboarding/create-order', data),
-    verifyOnboardingPayment: (data) => axiosInstance.post('/seller/onboarding/verify-payment', data),
     // Products
     getProducts: (params) => axiosInstance.get('/products/seller/me', { params }),
     getProductById: (id) => axiosInstance.get(`/products/${id}`),
@@ -35,8 +33,6 @@ export const sellerApi = {
     getProfile: () => axiosInstance.get('/seller/profile'),
     updateProfile: (data) => axiosInstance.put('/seller/profile', data),
     getSubscriptionStatus: () => axiosInstance.get('/seller/subscription/status'),
-    createSubscriptionOrder: () => axiosInstance.post('/seller/subscription/create-order'),
-    verifySubscriptionPayment: (data) => axiosInstance.post('/seller/subscription/verify-payment', data),
     paySubscriptionFromWallet: () => axiosInstance.post('/seller/subscription/pay-from-wallet'),
     getDeliveryBoys: () => axiosInstance.get('/seller/delivery-boys'),
     // Payment details customers use to pay this shop directly (QR / UPI / bank)
@@ -63,8 +59,6 @@ export const sellerApi = {
 
     // Commission wallet
     getCommissionSummary: (params) => axiosInstance.get('/seller/commission/summary', { params }),
-    createWalletRechargeOrder: (data) => axiosInstance.post('/seller/wallet/recharge/create-order', data),
-    verifyWalletRecharge: (data) => axiosInstance.post('/seller/wallet/recharge/verify', data),
     // Add money by bank transfer (receipt + UTR, credited after admin verification)
     getWalletDeposits: (params) => axiosInstance.get('/seller/wallet/deposits', { params }),
     submitWalletDeposit: (formData) => axiosInstance.post('/seller/wallet/deposits', formData),

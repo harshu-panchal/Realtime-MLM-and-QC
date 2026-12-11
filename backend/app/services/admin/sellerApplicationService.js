@@ -101,9 +101,16 @@ export async function approveSellerApplicationById({
   commissionValue,
   dailySubscriptionFee,
 }) {
-  const existing = await Seller.findById(sellerId).select("commissionValue dailySubscriptionFee");
+  const existing = await Seller.findById(sellerId).select("commissionValue dailySubscriptionFee onboardingPayment");
   if (!existing) {
     return null;
+  }
+
+  // Onboarding fee is paid from the seller wallet; approve only after it is deducted.
+  if (existing.onboardingPayment?.status === "due") {
+    const error = new Error(`Onboarding fee ₹${existing.onboardingPayment.amount || 0} is not paid yet. It is deducted from the seller wallet automatically after the seller adds money.`);
+    error.statusCode = 409;
+    throw error;
   }
 
   const hasIncomingCommission =

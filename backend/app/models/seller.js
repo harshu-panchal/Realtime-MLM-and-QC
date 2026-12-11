@@ -330,7 +330,8 @@ const sellerSchema = new mongoose.Schema(
     onboardingPayment: {
       status: {
         type: String,
-        enum: ["pending", "completed", "exempt"],
+        // "due" = new shop, fee is deducted from the seller wallet once it has the money.
+        enum: ["pending", "due", "completed", "exempt"],
         default: "pending",
       },
       amount: {

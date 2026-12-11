@@ -66,6 +66,11 @@ const transactionSchema = new mongoose.Schema(
                 "Wallet Transfer",
                 // Bank-transfer deposit verified by admin (customer / seller / rider, positive)
                 "Wallet Deposit",
+                // Onboarding fees paid from the seller / rider wallet (negative)
+                "Seller Onboarding Fee",
+                "Rider Onboarding Fee",
+                // Rider platform fee (Daily Plan), once per day with a delivery (negative)
+                "Rider Platform Fee",
             ],
             required: true,
         },

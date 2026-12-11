@@ -31,21 +31,6 @@ import { toast } from "sonner";
 import DynamicLegalPage from "@/shared/components/DynamicLegalPage";
 import DefaultLogo from "@/assets/DefaultLogo.svg";
 
-const loadRazorpayScript = () => {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-};
-
-
 // Live Standard Input Validation Helpers
 const isValidName = (val) => /^[a-zA-Z\s]{2,50}$/.test((val || "").trim());
 const isValidPhone = (val) => /^[6-9]\d{9}$/.test((val || "").trim()) || /^\d{10}$/.test((val || "").trim());
@@ -131,7 +116,6 @@ const DeliveryAuth = () => {
   const [signupAgreed, setSignupAgreed] = useState(() => getSaved("signupAgreed", false));
   const [agreed, setAgreed] = useState(() => getSaved("agreed", false));
   const [paymentToken, setPaymentToken] = useState(() => getSaved("paymentToken", ""));
-  const [isPaying, setIsPaying] = useState(false);
 
   useEffect(() => {
     sessionStorage.setItem("delivery_mode", JSON.stringify(mode));
@@ -174,105 +158,6 @@ const DeliveryAuth = () => {
   const [loading, setLoading] = useState(false);
   const [timer, setTimer] = useState(30);
 
-  // Handle Razorpay Payment for Delivery Partner Onboarding Fee
-  const handlePayOnboardingFee = async () => {
-    const fee = Number(settings?.riderRegistrationFee ?? 500);
-    if (fee <= 0) {
-      toast.success("Onboarding fee is free!");
-      setPaymentToken("exempt");
-      sessionStorage.setItem("delivery_paymentToken", JSON.stringify("exempt"));
-      return;
-    }
-
-    try {
-      setIsPaying(true);
-      const isLoaded = await loadRazorpayScript();
-      if (!isLoaded) {
-        toast.error("Razorpay SDK failed to load. Please check your internet connection.");
-        setIsPaying(false);
-        return;
-      }
-
-      const res = await deliveryApi.createOnboardingOrder({
-        phone: signupPhone,
-        name: signupName,
-        email: signupEmail,
-      });
-
-      if (res.data?.result?.exempt) {
-        setPaymentToken("exempt");
-        sessionStorage.setItem("delivery_paymentToken", JSON.stringify("exempt"));
-        toast.success("Onboarding fee is waived!");
-        setIsPaying(false);
-        return;
-      }
-
-      const { razorpayOrderId, amount, currency, keyId } = res.data?.result || {};
-
-      if (!razorpayOrderId) {
-        throw new Error("Order ID not received from payment gateway");
-      }
-
-      const options = {
-        key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_b0PSRa7kNhbHj3",
-        amount: Math.round(amount * 100),
-        currency: currency || "INR",
-        name: appName || "Realtime",
-        description: "Delivery Partner Onboarding Registration Fee",
-        image: logoUrl || "",
-        order_id: razorpayOrderId,
-        prefill: {
-          name: signupName || "",
-          email: signupEmail || "",
-          contact: signupPhone || "",
-        },
-        theme: {
-          color: "#f97316",
-        },
-        handler: async (response) => {
-          try {
-            const verifyRes = await deliveryApi.verifyOnboardingPayment({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-
-            if (verifyRes.data?.result?.paymentToken) {
-              const token = verifyRes.data.result.paymentToken;
-              setPaymentToken(token);
-              sessionStorage.setItem("delivery_paymentToken", JSON.stringify(token));
-              toast.success("Payment successful! You can now proceed to register.");
-            } else {
-              toast.error("Payment verification failed. Please contact support.");
-            }
-          } catch (err) {
-            console.error("Verification error:", err);
-            toast.error(err.response?.data?.message || "Payment verification failed.");
-          } finally {
-            setIsPaying(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setIsPaying(false);
-            toast.info("Payment was cancelled. Onboarding fee payment is required to proceed.");
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", (response) => {
-        setIsPaying(false);
-        toast.error(`Payment failed: ${response.error?.description || "Transaction declined"}`);
-      });
-      rzp.open();
-    } catch (err) {
-      console.error("Payment initialization error:", err);
-      toast.error(err.response?.data?.message || err.message || "Failed to start payment.");
-      setIsPaying(false);
-    }
-  };
-
   useEffect(() => {
     let interval;
     if (step === "otp" && timer > 0) {
@@ -292,12 +177,6 @@ const DeliveryAuth = () => {
         const res = await deliveryApi.sendLoginOtp({ phone: loginPhone });
         toast.success(res.data?.message || "OTP sent!");
       } else {
-        const fee = Number(settings?.riderRegistrationFee ?? 500);
-        if (fee > 0 && !paymentToken) {
-          toast.error("Please complete the Onboarding Fee payment through Razorpay to proceed.");
-          return;
-        }
-
         if (!signupName.trim()) { toast.error("Please enter your name"); return; }
         if (!signupPhone || signupPhone.length < 10) { toast.error("Please enter a valid 10-digit phone number"); return; }
         if (!profileImageFile) { toast.error("Please upload your profile photo"); return; }
@@ -313,7 +192,6 @@ const DeliveryAuth = () => {
         formData.append("accountHolder", signupAccountHolder);
         formData.append("accountNumber", signupAccountNumber);
         formData.append("ifsc", signupIfsc);
-        if (paymentToken) formData.append("paymentToken", paymentToken);
 
         if (profileImageFile) formData.append("profileImage", profileImageFile);
         if (aadharFile) formData.append("aadhar", aadharFile);
@@ -345,8 +223,14 @@ const DeliveryAuth = () => {
 
       login({ ...delivery, token, role: "delivery" });
 
-      toast.success("Welcome! Redirecting to dashboard...");
-      navigate("/delivery/dashboard", { replace: true });
+      if (delivery?.onboardingPayment?.status === "due") {
+        // Onboarding fee is paid from the rider wallet → go straight to Add Money.
+        toast.warning(`Please add ₹${delivery.onboardingPayment.amount || 0} to your wallet for the onboarding fee. It is deducted automatically, then you can go online.`);
+        navigate("/delivery/profile/withdrawals", { replace: true });
+      } else {
+        toast.success("Welcome! Redirecting to dashboard...");
+        navigate("/delivery/dashboard", { replace: true });
+      }
     } catch (error) {
       console.error(error);
       toast.error(error.response?.data?.message || "Invalid OTP");
@@ -1126,7 +1010,7 @@ const DeliveryAuth = () => {
                             </p>
                           </div>
 
-                          {/* Dynamic Onboarding Fee Notice & Razorpay Pay Button */}
+                          {/* Onboarding fee notice: paid from the rider wallet after signup */}
                           <div className="p-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50/80 to-orange-50/60 space-y-3">
                             <div className="flex items-center justify-between">
                               <div className="space-y-0.5">
@@ -1134,7 +1018,7 @@ const DeliveryAuth = () => {
                                   Partner Onboarding Fee
                                 </span>
                                 <p className="text-xs text-gray-600 font-semibold pt-1">
-                                  {paymentToken ? "Payment verified successfully" : "Mandatory registration fee to proceed"}
+                                  Paid from your wallet. After signup, add money (bank transfer); the fee is deducted automatically and then you can go online.
                                 </p>
                               </div>
                               <div className="text-right">
@@ -1145,44 +1029,6 @@ const DeliveryAuth = () => {
                               </div>
                             </div>
 
-                            {/* Payment Action / Status */}
-                            <div className="pt-2 border-t border-amber-200/60">
-                              {paymentToken ? (
-                                <div className="w-full flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5">
-                                  <span className="text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-                                    <CheckCircle size={16} className="text-emerald-600 shrink-0" />
-                                    Payment Completed (Razorpay)
-                                  </span>
-                                  <span className="text-[10px] uppercase font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
-                                    PAID
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-                                  <p className="text-[11px] text-amber-800 font-bold">
-                                    Complete payment to enable registration
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={handlePayOnboardingFee}
-                                    disabled={isPaying}
-                                    className="px-4 py-2.5 bg-slate-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 disabled:opacity-60"
-                                  >
-                                    {isPaying ? (
-                                      <>
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                        <span>Opening Razorpay...</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <CreditCard className="w-4 h-4 text-emerald-400" />
-                                        <span>Pay ₹{settings?.riderRegistrationFee ?? 500}</span>
-                                      </>
-                                    )}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
                           </div>
 
                           <div className="flex gap-3">
@@ -1198,8 +1044,7 @@ const DeliveryAuth = () => {
                                 loading ||
                                 (signupVehicle !== "cycle" && !dlFile) ||
                                 !panFile ||
-                                !aadharFile ||
-                                (Number(settings?.riderRegistrationFee ?? 500) > 0 && !paymentToken)
+                                !aadharFile
                               }
                               className="flex-[2] mt-2 text-white bg-[#f97316] hover:bg-orange-600 py-3.5 rounded-xl text-sm font-bold tracking-wide flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                             >

@@ -204,7 +204,8 @@ const Dashboard = () => {
         toast.info("You are now OFFLINE. No new orders.");
       }
     } catch (error) {
-      toast.error("Failed to update status");
+      // e.g. onboarding fee due (paid from the wallet) → server explains what to do.
+      toast.error(error.response?.data?.message || "Failed to update status");
     }
   };
 

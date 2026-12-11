@@ -11,7 +11,8 @@ import Transaction from "../models/transaction.js";
  *    deducted from the seller wallet as a "Seller Commission" transaction.
  *  - Seller stays active while the wallet balance covers commission. When the
  *    balance drops to/below Setting.sellerMinWalletBalance → auto-suspended.
- *  - Seller recharges the wallet (Razorpay) → re-activated automatically.
+ *  - Seller adds money (bank transfer deposit, verified by admin) → re-activated automatically.
+ *  - Onboarding fee of a new shop is deducted from the wallet once it has the money.
  *  - Balance above the minimum can be withdrawn.
  *
  * Wallet balance = settled seller transactions − pending/processing withdrawals
@@ -107,6 +108,40 @@ async function chargeSubscriptionFromWallet(seller, { subscriptionFee, subscript
 }
 
 /**
+ * Onboarding fee of a new shop (status "due") is deducted from the seller wallet once
+ * the balance covers it. One charge per shop (unique reference). Old shops are never charged.
+ */
+export async function chargeSellerOnboardingFeeFromWallet(sellerId) {
+  const seller = await Seller.findById(sellerId).select("onboardingPayment").lean();
+  const amount = round2(seller?.onboardingPayment?.amount || 0);
+  if (!seller || seller.onboardingPayment?.status !== "due") return { due: false, amount };
+  if (amount <= 0) {
+    await Seller.updateOne({ _id: seller._id, "onboardingPayment.status": "due" }, { $set: { "onboardingPayment.status": "exempt" } });
+    return { due: false, amount: 0 };
+  }
+  const balance = await getSellerWalletBalance(sellerId);
+  if (balance < amount) return { due: true, amount, balance };
+  try {
+    await Transaction.create({
+      user: seller._id,
+      userModel: "Seller",
+      type: "Seller Onboarding Fee",
+      amount: -amount,
+      status: "Settled",
+      reference: `SLR-ONB-${seller._id}`,
+      meta: { source: "wallet", fee: amount },
+    });
+  } catch (error) {
+    if (error?.code !== 11000) throw error; // already deducted
+  }
+  await Seller.updateOne(
+    { _id: seller._id, "onboardingPayment.status": "due" },
+    { $set: { "onboardingPayment.status": "completed", "onboardingPayment.paidAt": new Date() } },
+  );
+  return { due: false, amount, charged: true };
+}
+
+/**
  * Wallet rules (client flow):
  *  1. Subscription due (fee > 0 and not active) -> paid from the wallet when the
  *     balance covers it; otherwise the seller is suspended.
@@ -115,6 +150,12 @@ async function chargeSubscriptionFromWallet(seller, { subscriptionFee, subscript
  * Admin (manual) suspensions and pending/rejected sellers are never touched.
  */
 export async function enforceSellerWalletStatus(sellerId) {
+  // New shop: onboarding fee from the wallet first (when the money is there).
+  try {
+    await chargeSellerOnboardingFeeFromWallet(sellerId);
+  } catch (e) {
+    console.error("Seller onboarding fee from wallet failed:", e.message);
+  }
   const [settings, seller] = await Promise.all([
     getWalletSettings(),
     Seller.findById(sellerId).select("applicationStatus isActive isVerified walletSuspended rejectionReason subscription").lean(),
@@ -272,7 +313,7 @@ export async function recordOrderSellerCommission(order) {
 // Rows shown in the seller wallet table: commission / recharge / subscriptions, bank deposits,
 // and the wallet part of 'Pay to Seller' orders (held until delivery OTP, then credited).
 const WALLET_TABLE_FILTER = [
-  { type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription", "Wallet Deposit"] } },
+  { type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription", "Wallet Deposit", "Seller Onboarding Fee"] } },
   { type: "Order Payment", "meta.walletHold": true },
 ];
 
@@ -337,85 +378,6 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
     limit: safeLimit,
     total: count,
   };
-}
-
-/* ---------------- Seller: wallet recharge (Razorpay) ---------------- */
-export async function createWalletRechargeOrder(sellerId, amount) {
-  const { minRecharge } = await getWalletSettings();
-  const value = round2(amount);
-  if (!Number.isFinite(value) || value < minRecharge) {
-    throw httpError(400, `Minimum recharge amount is ₹${minRecharge}`);
-  }
-  if (value > 500000) throw httpError(400, "Maximum recharge amount is ₹5,00,000");
-
-  const { RazorpayAdapter } = await import("./payment/providers/razorpay.adapter.js");
-  const adapter = new RazorpayAdapter();
-  // Seller id inside the receipt binds the Razorpay order to this seller (max 40 chars).
-  const merchantOrderId = `SRCH_${String(sellerId)}_${Date.now().toString(36)}`;
-  const result = await adapter.initiatePayment({
-    merchantOrderId,
-    amountPaise: Math.round(value * 100),
-    redirectUrl: "",
-  });
-
-  return {
-    razorpayOrderId: result.gatewayResponse?.razorpayOrderId,
-    amount: value,
-    currency: "INR",
-    keyId: process.env.RAZORPAY_KEY_ID,
-    merchantOrderId,
-  };
-}
-
-export async function verifyWalletRecharge(sellerId, { razorpay_order_id, razorpay_payment_id, razorpay_signature } = {}) {
-  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-    throw httpError(400, "Payment verification parameters missing");
-  }
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
-  if (!keySecret) throw httpError(500, "Payment gateway secret not configured");
-
-  const expected = crypto
-    .createHmac("sha256", keySecret)
-    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-    .digest("hex");
-  if (expected !== razorpay_signature) throw httpError(400, "Invalid payment signature");
-
-  const reference = `SLR-RCH-${razorpay_payment_id}`;
-  const existing = await Transaction.findOne({ reference }).select("user").lean();
-  if (existing) {
-    if (String(existing.user) !== String(sellerId)) throw httpError(400, "This payment has already been used");
-    const status = await enforceSellerWalletStatus(sellerId);
-    return { alreadyCredited: true, ...status };
-  }
-
-  // Amount is taken from Razorpay (never from the client) and the order must
-  // belong to this seller.
-  const { RazorpayAdapter } = await import("./payment/providers/razorpay.adapter.js");
-  const adapter = new RazorpayAdapter();
-  const { gatewayResponse: rzpOrder } = await adapter.getPaymentStatus({
-    payment: { rawGatewayResponse: { razorpayOrderId: razorpay_order_id } },
-  });
-  const receipt = String(rzpOrder?.notes?.merchantOrderId || rzpOrder?.receipt || "");
-  if (!receipt.startsWith(`SRCH_${String(sellerId)}_`)) throw httpError(400, "This payment does not belong to your wallet recharge");
-  const amount = round2(Number(rzpOrder?.amount || 0) / 100);
-  if (amount <= 0) throw httpError(400, "Unable to verify the recharge amount");
-
-  try {
-    await Transaction.create({
-      user: sellerId,
-      userModel: "Seller",
-      type: "Wallet Recharge",
-      amount,
-      status: "Settled",
-      reference,
-      meta: { razorpayOrderId: razorpay_order_id, razorpayPaymentId: razorpay_payment_id },
-    });
-  } catch (error) {
-    if (error?.code !== 11000) throw error; // parallel verify of the same payment
-  }
-
-  const status = await enforceSellerWalletStatus(sellerId);
-  return { amount, ...status };
 }
 
 /* ---------------- Admin: report ---------------- */

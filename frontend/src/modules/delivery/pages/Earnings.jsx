@@ -240,7 +240,7 @@ const Earnings = () => {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-gray-900">{txn.type.includes('Withdrawal') ? '-' : '+'}{"\u20B9"}{txn.amount}</p>
+                    <p className="font-bold text-gray-900">{(txn.type.includes('Withdrawal') || Number(txn.amount) < 0) ? '-' : '+'}{"\u20B9"}{Math.abs(Number(txn.amount) || 0)}</p>
                     <p
                       className={`text-xs font-bold ${txn.status === "Settled" || txn.status === "Completed" ? "text-brand-500" : "text-yellow-500"}`}>
                       {txn.status}

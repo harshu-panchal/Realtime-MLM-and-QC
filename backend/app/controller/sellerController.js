@@ -12,8 +12,6 @@ import { invalidateSellerName } from "../services/entityNameCache.js";
 import { getApprovedOrLegacyFilter } from "../services/productModerationService.js";
 import {
   getSellerCommissionSummary,
-  createWalletRechargeOrder,
-  verifyWalletRecharge,
   enforceSellerWalletStatus,
   paySellerSubscriptionFromWallet,
   getSellerWalletBalance,
@@ -542,91 +540,6 @@ export const getSellerSubscriptionStatus = async (req, res) => {
   }
 };
 
-export const createSellerSubscriptionOrder = async (req, res) => {
-  try {
-    const state = await getSellerSubscriptionState(req.user.id);
-    if (!state.required) {
-      return handleResponse(res, 200, "Seller subscription is not required right now", { exempt: true, amount: 0 });
-    }
-
-    const { RazorpayAdapter } = await import("../services/payment/providers/razorpay.adapter.js");
-    const adapter = new RazorpayAdapter();
-    const merchantOrderId = `SSUB_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-    const result = await adapter.initiatePayment({
-      merchantOrderId,
-      amountPaise: Math.round(state.fee * 100),
-      redirectUrl: "",
-    });
-
-    return handleResponse(res, 200, "Seller subscription order created", {
-      razorpayOrderId: result.gatewayResponse?.razorpayOrderId,
-      amount: state.fee,
-      currency: "INR",
-      keyId: process.env.RAZORPAY_KEY_ID,
-      validityDays: state.validityDays,
-      merchantOrderId,
-    });
-  } catch (error) {
-    return handleResponse(res, 500, error.message || "Failed to initialize payment");
-  }
-};
-
-export const verifySellerSubscriptionPayment = async (req, res) => {
-  try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      return handleResponse(res, 400, "Payment verification parameters missing");
-    }
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (!keySecret) return handleResponse(res, 500, "Payment gateway secret not configured");
-
-    const expected = crypto
-      .createHmac("sha256", keySecret)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest("hex");
-    if (expected !== razorpay_signature) {
-      return handleResponse(res, 400, "Invalid payment signature");
-    }
-
-    // Same payment must not activate twice.
-    const used = await Seller.findOne({ "subscription.razorpayPaymentId": razorpay_payment_id }).select("_id").lean();
-    if (used) {
-      if (String(used._id) === String(req.user.id)) {
-        const state = await getSellerSubscriptionState(req.user.id);
-        return handleResponse(res, 200, "Subscription already activated for this payment", state);
-      }
-      return handleResponse(res, 400, "This payment has already been used");
-    }
-
-    const seller = await Seller.findById(req.user.id);
-    if (!seller) return handleResponse(res, 404, "Seller not found");
-
-    const state = await getSellerSubscriptionState(req.user.id);
-    // Renewing early extends from the current expiry; otherwise from now.
-    const now = new Date();
-    const base = seller.subscription?.expiresAt && new Date(seller.subscription.expiresAt) > now
-      ? new Date(seller.subscription.expiresAt)
-      : now;
-    const expiresAt = new Date(base.getTime() + state.validityDays * 24 * 60 * 60 * 1000);
-
-    seller.subscription = {
-      status: "active",
-      amount: state.fee,
-      paidAt: now,
-      expiresAt,
-      razorpayOrderId: razorpay_order_id,
-      razorpayPaymentId: razorpay_payment_id,
-    };
-    await seller.save();
-
-    const updated = await getSellerSubscriptionState(req.user.id);
-    return handleResponse(res, 200, "Seller subscription activated successfully", updated);
-  } catch (error) {
-    return handleResponse(res, 500, error.message);
-  }
-};
-
-
 /* ===============================
    SELLER COMMISSION WALLET
 ================================ */
@@ -634,24 +547,6 @@ export const getSellerCommissionSummaryController = async (req, res) => {
   try {
     const data = await getSellerCommissionSummary(req.user.id, { page: req.query.page, limit: req.query.limit });
     return handleResponse(res, 200, "Seller commission summary fetched", data);
-  } catch (error) {
-    return handleResponse(res, error.statusCode || 500, error.message);
-  }
-};
-
-export const createSellerWalletRechargeOrder = async (req, res) => {
-  try {
-    const data = await createWalletRechargeOrder(req.user.id, Number(req.body?.amount));
-    return handleResponse(res, 200, "Wallet recharge order created", data);
-  } catch (error) {
-    return handleResponse(res, error.statusCode || 500, error.message || "Failed to initialize payment");
-  }
-};
-
-export const verifySellerWalletRecharge = async (req, res) => {
-  try {
-    const data = await verifyWalletRecharge(req.user.id, req.body || {});
-    return handleResponse(res, 200, data.alreadyCredited ? "Recharge already added" : "Wallet recharged successfully", data);
   } catch (error) {
     return handleResponse(res, error.statusCode || 500, error.message);
   }

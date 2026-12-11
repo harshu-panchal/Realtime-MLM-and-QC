@@ -147,7 +147,8 @@ const deliverySchema = new mongoose.Schema(
         onboardingPayment: {
             status: {
                 type: String,
-                enum: ["pending", "completed", "exempt"],
+                // "due" = new rider, fee is deducted from the rider wallet once it has the money.
+                enum: ["pending", "due", "completed", "exempt"],
                 default: "pending",
             },
             amount: { type: Number, default: 0 },

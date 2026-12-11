@@ -7,6 +7,7 @@ import { uploadToCloudinary } from "../services/mediaService.js";
 import { clearRiderPresence } from "../services/firebaseService.js";
 import { placeInTree, processBinaryCommission } from "../services/mlmService.js";
 import Setting from "../models/setting.js";
+import { chargeRiderOnboardingFeeFromWallet } from "../services/delivery/deliveryEarningsService.js";
 
 const generateToken = (delivery) =>
     jwt.sign(
@@ -79,34 +80,10 @@ export const signupDelivery = async (req, res) => {
         const feeAmount = Number(setting?.riderRegistrationFee ?? 500);
         let onboardingPaymentInfo = { status: "exempt", amount: 0 };
 
+        // Onboarding fee is paid from the rider wallet (no Razorpay): the rider is created
+        // with the fee due and it is deducted automatically once the wallet has the money.
         if (feeAmount > 0) {
-            const { paymentToken } = req.body;
-            if (!paymentToken) {
-                return handleResponse(
-                    res,
-                    400,
-                    "Rider onboarding fee payment is mandatory. Please complete payment through Razorpay."
-                );
-            }
-            try {
-                const decoded = jwt.verify(paymentToken, process.env.JWT_SECRET);
-                if (!decoded.paid || decoded.type !== "delivery_onboarding_fee") {
-                    throw new Error("Invalid payment token payload");
-                }
-                onboardingPaymentInfo = {
-                    status: "completed",
-                    amount: feeAmount,
-                    razorpayOrderId: decoded.razorpayOrderId,
-                    razorpayPaymentId: decoded.razorpayPaymentId,
-                    paidAt: new Date(),
-                };
-            } catch (err) {
-                return handleResponse(
-                    res,
-                    400,
-                    "Payment verification failed or expired. Please complete payment again."
-                );
-            }
+            onboardingPaymentInfo = { status: "due", amount: feeAmount };
         }
 
         const deliveryData = {
@@ -261,7 +238,17 @@ export const verifyDeliveryOTP = async (req, res) => {
         }
 
         delivery.isVerified = true;
-        delivery.isOnline = true; // Auto-activate delivery boy on login
+        // Auto-activate on login, unless the onboarding fee (paid from the wallet) is still due.
+        let onboardingFeeDue = delivery.onboardingPayment?.status === "due";
+        if (onboardingFeeDue) {
+            try {
+                onboardingFeeDue = (await chargeRiderOnboardingFeeFromWallet(delivery._id)).due === true;
+                if (!onboardingFeeDue) delivery.set("onboardingPayment.status", "completed");
+            } catch (e) {
+                console.error("Rider onboarding fee from wallet failed:", e.message);
+            }
+        }
+        delivery.isOnline = !onboardingFeeDue;
         delivery.otp = undefined;
         delivery.otpExpiry = undefined;
         delivery.lastLogin = new Date();
@@ -363,6 +350,19 @@ export const updateDeliveryProfile = async (req, res) => {
         const wasOnline = delivery.isOnline === true;
         const willGoOffline =
             typeof isOnline !== 'undefined' && isOnline === false && wasOnline;
+        // Onboarding fee is paid from the rider wallet: cannot go online while it is due.
+        if (isOnline === true && delivery.onboardingPayment?.status === "due") {
+            const fee = await chargeRiderOnboardingFeeFromWallet(delivery._id).catch(() => ({ due: true }));
+            if (fee.due) {
+                return handleResponse(
+                    res,
+                    400,
+                    `Onboarding fee ₹${fee.amount ?? delivery.onboardingPayment.amount ?? 0} is due. Please add money to your wallet (Profile → Money Request → Add Money). It is deducted automatically, then you can go online.`,
+                    { onboardingFeeDue: true },
+                );
+            }
+            delivery.set("onboardingPayment.status", "completed");
+        }
         if (typeof isOnline !== 'undefined') delivery.isOnline = isOnline;
 
         await delivery.save();
@@ -406,99 +406,3 @@ export const deleteDeliveryAccount = async (req, res) => {
         return handleResponse(res, 500, error.message);
     }
 };
-
-/* ===============================
-   DELIVERY ONBOARDING PAYMENT (Razorpay)
-================================ */
-export const createDeliveryOnboardingOrder = async (req, res) => {
-    try {
-        const { phone } = req.body;
-        if (!phone) {
-            return handleResponse(res, 400, "Phone number is required");
-        }
-
-        const existingRider = await Delivery.findOne({ phone, isVerified: true });
-        if (existingRider) {
-            return handleResponse(res, 400, "Delivery partner with this phone is already registered. Please login instead.");
-        }
-
-        const setting = await Setting.findOne().lean();
-        const feeAmount = Number(setting?.riderRegistrationFee ?? 500);
-
-        if (feeAmount <= 0) {
-            return handleResponse(res, 200, "Onboarding fee is 0, payment not required", {
-                exempt: true,
-                amount: 0,
-            });
-        }
-
-        const { RazorpayAdapter } = await import("../services/payment/providers/razorpay.adapter.js");
-        const adapter = new RazorpayAdapter();
-        const merchantOrderId = `RDR_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
-
-        const result = await adapter.initiatePayment({
-            merchantOrderId,
-            amountPaise: Math.round(feeAmount * 100),
-            redirectUrl: "",
-        });
-
-        return handleResponse(res, 200, "Onboarding order created", {
-            razorpayOrderId: result.gatewayResponse?.razorpayOrderId,
-            amount: feeAmount,
-            currency: "INR",
-            keyId: process.env.RAZORPAY_KEY_ID,
-            merchantOrderId,
-        });
-    } catch (error) {
-        console.error("Failed to create delivery onboarding order:", error);
-        return handleResponse(res, 500, error.message || "Failed to initialize payment");
-    }
-};
-
-export const verifyDeliveryOnboardingPayment = async (req, res) => {
-    try {
-        const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-
-        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-            return handleResponse(res, 400, "Payment verification parameters missing");
-        }
-
-        const crypto = (await import("crypto")).default;
-        const keySecret = process.env.RAZORPAY_KEY_SECRET;
-
-        if (!keySecret) {
-            return handleResponse(res, 500, "Payment gateway secret not configured");
-        }
-
-        const expectedSignature = crypto
-            .createHmac("sha256", keySecret)
-            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-            .digest("hex");
-
-        if (expectedSignature !== razorpay_signature) {
-            return handleResponse(res, 400, "Invalid payment signature");
-        }
-
-        const token = jwt.sign(
-            {
-                paid: true,
-                razorpayOrderId: razorpay_order_id,
-                razorpayPaymentId: razorpay_payment_id,
-                type: "delivery_onboarding_fee",
-            },
-            process.env.JWT_SECRET,
-            { expiresIn: "2h" }
-        );
-
-        return handleResponse(res, 200, "Payment verified successfully", {
-            verified: true,
-            paymentToken: token,
-            razorpayOrderId: razorpay_order_id,
-            razorpayPaymentId: razorpay_payment_id,
-        });
-    } catch (error) {
-        console.error("Payment verification failed:", error);
-        return handleResponse(res, 500, error.message || "Payment verification failed");
-    }
-};
-

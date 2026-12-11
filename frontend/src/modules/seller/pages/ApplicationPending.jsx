@@ -38,6 +38,8 @@ const ApplicationPending = () => {
       user?.walletSuspended === true ||
       /recharge your wallet/i.test(rejectionReason));
   const rechargeLink = !isLoading && isAuthenticated && role === "seller" ? "/seller/withdrawals" : "/seller/auth";
+  // New shop: onboarding fee is paid from the seller wallet before admin approval.
+  const isOnboardingFeeDue = applicationStatus === "pending" && user?.onboardingPayment?.status === "due";
 
   return (
     <div className="min-h-screen bg-slate-950 relative overflow-hidden font-['Outfit']">
@@ -101,6 +103,21 @@ const ApplicationPending = () => {
                   {rechargeLink === "/seller/withdrawals" ? "Recharge Wallet" : "Login to Recharge Wallet"}
                 </Link>
               )}
+            </div>
+          ) : null}
+
+          {isOnboardingFeeDue ? (
+            <div className="mt-6 rounded-2xl border border-amber-300/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+              <span className="font-black uppercase tracking-widest text-[11px]">Onboarding fee due</span>
+              <p className="mt-1 font-medium">
+                Add ₹{user?.onboardingPayment?.amount || 0} to your wallet (bank transfer). The onboarding fee is deducted automatically, then admin approves your shop.
+              </p>
+              <Link
+                to={rechargeLink}
+                className="mt-3 inline-flex items-center justify-center rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-2.5 text-sm font-black tracking-wide transition-colors"
+              >
+                Add Money to Wallet
+              </Link>
             </div>
           ) : null}
 

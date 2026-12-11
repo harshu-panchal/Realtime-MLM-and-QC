@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import Button from "@/shared/components/ui/Button";
 import { deliveryApi } from "../../services/deliveryApi";
 import { useSettings } from "@core/context/SettingsContext";
+import { useAuth } from "@core/context/AuthContext";
 import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
 
 // Add money by bank transfer (receipt + UTR, credited after admin verification)
@@ -32,6 +33,9 @@ const Withdrawals = () => {
     const navigate = useNavigate();
     const [amount, setAmount] = useState("");
     const { settings } = useSettings();
+    const { user, refreshUser } = useAuth();
+    // New rider: onboarding fee is deducted from this wallet, then the rider can go online.
+    const onboardingFeeDue = user?.onboardingPayment?.status === "due";
     const [transferType, setTransferType] = useState('bank_transfer');
     const [loading, setLoading] = useState(false);
     const [fetching, setFetching] = useState(true);
@@ -149,8 +153,15 @@ const Withdrawals = () => {
                     </div>
                 </div>
 
+                {onboardingFeeDue && (
+                    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                        <p className="text-sm font-black text-amber-800">Onboarding fee due: ₹{user?.onboardingPayment?.amount || 0}</p>
+                        <p className="text-xs font-medium text-amber-700 mt-0.5">Add money to your wallet below (bank transfer). After admin verifies it, the onboarding fee is deducted automatically and you can go online.</p>
+                    </div>
+                )}
+
                 {/* Add money by bank transfer */}
-                <WalletDepositSection api={depositApi} onCredited={fetchData} />
+                <WalletDepositSection api={depositApi} onCredited={() => { fetchData(); refreshUser?.(); }} />
 
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

@@ -141,6 +141,14 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
         { upsert: true, new: true },
       );
     }
+
+    // Rider platform fee (Daily Plan) from the rider wallet, once per day. Never blocks settlement.
+    try {
+      const { chargeRiderPlatformFee } = await import("./delivery/deliveryEarningsService.js");
+      await chargeRiderPlatformFee(settled.deliveryBoy, { orderMongoId: settled._id, orderId: orderIdString });
+    } catch (e) {
+      console.error("Rider platform fee from wallet failed:", e.message);
+    }
   }
 
   // Trigger MLM Commission calculation for order entities

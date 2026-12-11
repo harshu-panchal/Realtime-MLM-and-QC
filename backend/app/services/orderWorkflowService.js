@@ -448,6 +448,15 @@ export async function deliveryAcceptAtomic(deliveryId, orderId, idempotencyKey) 
     throw err;
   }
 
+  // Onboarding fee (paid from the rider wallet) must be cleared before taking orders.
+  const riderFee = await Delivery.findById(deliveryOid).select("onboardingPayment.status").lean();
+  if (riderFee?.onboardingPayment?.status === "due") {
+    const err = new Error("Your onboarding fee is due. Please add money to your wallet (Profile → Money Request → Add Money); it is deducted automatically.");
+    err.statusCode = 403;
+    err.code = "ONBOARDING_FEE_DUE";
+    throw err;
+  }
+
   if (idempotencyKey) {
     try {
       const redis = getRedisClient();

@@ -42,7 +42,13 @@ const Withdrawals = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [amount, setAmount] = useState('');
     const { settings } = useSettings();
-    const { refreshUser } = useAuth();
+    const { refreshUser, user } = useAuth();
+    // New shop: onboarding fee is deducted from this wallet, then admin approves the shop.
+    const onboardingFeeDue = user?.applicationStatus === 'pending' && user?.onboardingPayment?.status === 'due';
+    // Money is added by bank transfer (Add Money section on this page).
+    const openAddMoney = () => {
+        document.getElementById('wallet-add-money')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
     const [transferType, setTransferType] = useState('bank_transfer');
 
     // ---- Seller paid subscription (required to withdraw when a fee is set) ----
@@ -60,22 +66,12 @@ const Withdrawals = () => {
     };
     useEffect(() => { loadSubscription(); }, []);
 
-    const loadRazorpay = () => new Promise((resolve) => {
-        if (window.Razorpay) return resolve(true);
-        const script = document.createElement("script");
-        script.src = "https://checkout.razorpay.com/v1/checkout.js";
-        script.async = true;
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-    });
-
     // Subscription is paid from the seller wallet (client requirement).
     const handlePaySubscription = async () => {
         const fee = Number(subState?.fee || 0);
         if (commission && Number(commission.walletBalance || 0) < fee) {
-            toast.error(`Not enough wallet balance. Please recharge your wallet to pay the ₹${fee} subscription.`);
-            setIsRechargeOpen(true);
+            toast.error(`Not enough wallet balance. Please add money to your wallet to pay the ₹${fee} subscription.`);
+            openAddMoney();
             return;
         }
         setIsPayingSub(true);
@@ -98,9 +94,6 @@ const Withdrawals = () => {
     // ---- Commission wallet (seller pays admin commission per sale; auto-suspend when empty) ----
     const [commission, setCommission] = useState(null);
     const [commissionPage, setCommissionPage] = useState(1);
-    const [isRechargeOpen, setIsRechargeOpen] = useState(false);
-    const [rechargeAmount, setRechargeAmount] = useState('');
-    const [isRecharging, setIsRecharging] = useState(false);
 
     const loadCommission = async (p = commissionPage) => {
         try {
@@ -111,73 +104,6 @@ const Withdrawals = () => {
         }
     };
     useEffect(() => { loadCommission(commissionPage); }, [commissionPage]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const handleRecharge = async (e) => {
-        e.preventDefault();
-        const value = Number(rechargeAmount);
-        const minRecharge = Number(commission?.minRecharge ?? 100);
-        if (!value || value < minRecharge) {
-            toast.error(`Minimum recharge amount is ₹${minRecharge}`);
-            return;
-        }
-        setIsRecharging(true);
-        try {
-            if (!(await loadRazorpay())) {
-                toast.error("Payment gateway failed to load. Please check your internet connection.");
-                setIsRecharging(false);
-                return;
-            }
-            const res = await sellerApi.createWalletRechargeOrder({ amount: value });
-            const r = res.data?.result || {};
-            if (!r.razorpayOrderId) throw new Error("Unable to create recharge order");
-            const rzp = new window.Razorpay({
-                key: r.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-                amount: Math.round(Number(r.amount || 0) * 100),
-                currency: r.currency || "INR",
-                name: settings?.appName || "Wallet Recharge",
-                description: "Seller Wallet Recharge",
-                order_id: r.razorpayOrderId,
-                theme: { color: "#0f172a" },
-                handler: async (pr) => {
-                    try {
-                        const v = await sellerApi.verifyWalletRecharge({
-                            razorpay_order_id: pr.razorpay_order_id,
-                            razorpay_payment_id: pr.razorpay_payment_id,
-                            razorpay_signature: pr.razorpay_signature,
-                        });
-                        const result = v.data?.result || {};
-                        toast.success(result.changed === "activated" ? "Wallet recharged! Your shop is active again." : "Wallet recharged successfully!");
-                        setIsRechargeOpen(false);
-                        setRechargeAmount('');
-                        setCommissionPage(1);
-                        await loadCommission(1);
-                        loadSubscription();
-                        refreshEarnings();
-                        refreshUser?.(); // shop may be active again → unlock the dashboard
-                    } catch (error) {
-                        toast.error(error.response?.data?.message || "Payment verification failed");
-                    } finally {
-                        setIsRecharging(false);
-                    }
-                },
-                modal: { ondismiss: () => setIsRecharging(false) },
-            });
-            rzp.on("payment.failed", (resp) => {
-                toast.error(resp?.error?.description || "Payment failed");
-                setIsRecharging(false);
-            });
-            // The recharge popup (Radix Dialog) blocks clicks on the page while open,
-            // which also blocks the Razorpay window. Close it first, then open Razorpay.
-            setIsRechargeOpen(false);
-            setTimeout(() => {
-                document.body.style.pointerEvents = "";
-                rzp.open();
-            }, 350);
-        } catch (error) {
-            toast.error(error.response?.data?.message || error.message || "Failed to start payment");
-            setIsRecharging(false);
-        }
-    };
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -330,10 +256,10 @@ const Withdrawals = () => {
                         </div>
                         <button
                             type="button"
-                            onClick={() => setIsRechargeOpen(true)}
+                            onClick={openAddMoney}
                             className="px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-700 transition-all shrink-0"
                         >
-                            + Recharge Wallet
+                            + Add Money
                         </button>
                     </div>
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -368,12 +294,12 @@ const Withdrawals = () => {
                                     <tr key={t.id}>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{new Date(t.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                                         <td className="px-4 py-3 text-sm font-black text-slate-900">
-                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Wallet Deposit' ? 'Wallet Deposit (Bank Transfer)' : t.type === 'Order Payment' ? `Wallet Payment • Order #${t.orderId || '-'}${t.status === 'Pending' ? ' (on hold till delivery OTP)' : t.status === 'Failed' ? ' (order cancelled)' : ''}` : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : `Commission • Order #${t.orderId || '-'}`}
+                                            {t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Wallet Deposit' ? 'Wallet Deposit (Bank Transfer)' : t.type === 'Order Payment' ? `Wallet Payment • Order #${t.orderId || '-'}${t.status === 'Pending' ? ' (on hold till delivery OTP)' : t.status === 'Failed' ? ' (order cancelled)' : ''}` : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : t.type === 'Seller Onboarding Fee' ? 'Onboarding Fee' : `Commission • Order #${t.orderId || '-'}`}
                                             {t.type === 'Seller Commission' && t.commissionValue !== null && t.commissionValue !== undefined && (
                                                 <span className="ml-2 text-[10px] font-bold text-slate-500">({t.commissionType === 'fixed' ? `₹${t.commissionValue} fixed` : `${t.commissionValue}%`})</span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Wallet Deposit' ? 'Bank Transfer' : t.type === 'Order Payment' ? 'Customer Wallet' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription') ? 'Wallet' : (t.paymentMode || '-')}</td>
+                                        <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Wallet Deposit' ? 'Bank Transfer' : t.type === 'Order Payment' ? 'Customer Wallet' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription' || t.type === 'Seller Onboarding Fee') ? 'Wallet' : (t.paymentMode || '-')}</td>
                                         <td className="px-4 py-3 text-xs font-bold text-slate-600">{t.saleAmount !== null && t.saleAmount !== undefined ? inrC(t.saleAmount) : '-'}</td>
                                         <td className={cn("px-4 py-3 text-sm font-black text-right", t.status === "Pending" || t.status === "Failed" ? "text-slate-400" : t.amount < 0 ? "text-rose-600" : "text-emerald-600")}>
                                             {t.amount < 0 ? '- ' : '+ '}{inrC(Math.abs(t.amount))}
@@ -394,7 +320,19 @@ const Withdrawals = () => {
             )}
 
             {/* Add money by bank transfer */}
-            <WalletDepositSection api={depositApi} onCredited={() => loadCommission(1)} />
+            {onboardingFeeDue && (
+                <div className="flex items-start gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                    <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                        <p className="text-sm font-black text-amber-800">Onboarding fee due: {inrC(user?.onboardingPayment?.amount || 0)}</p>
+                        <p className="text-xs font-medium text-amber-700 mt-0.5">Add money to your wallet below (bank transfer). After admin verifies it, the onboarding fee is deducted automatically and admin then approves your shop.</p>
+                    </div>
+                </div>
+            )}
+
+            <div id="wallet-add-money" className="scroll-mt-24">
+                <WalletDepositSection api={depositApi} onCredited={() => { loadCommission(1); refreshUser?.(); }} />
+            </div>
 
             {/* Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -631,42 +569,6 @@ const Withdrawals = () => {
                 </form>
             </Modal>
 
-            {/* Wallet Recharge Modal */}
-            <Modal
-                isOpen={isRechargeOpen}
-                onClose={() => !isRecharging && setIsRechargeOpen(false)}
-                title="Recharge Wallet"
-            >
-                <form onSubmit={handleRecharge} className="space-y-5 py-4">
-                    <div className="bg-slate-50 p-5 rounded-2xl border border-slate-100">
-                        <p className="text-xs font-black text-slate-600 uppercase tracking-widest mb-1">Current Wallet Balance</p>
-                        <h4 className="text-2xl font-black text-slate-900">{inrC(commission?.walletBalance)}</h4>
-                    </div>
-                    <div>
-                        <label className="text-xs font-black text-slate-600 uppercase tracking-widest mb-2 block ml-1">Amount (min {inrC(commission?.minRecharge ?? 100)})</label>
-                        <input
-                            type="number"
-                            min={commission?.minRecharge ?? 100}
-                            value={rechargeAmount}
-                            onChange={(e) => setRechargeAmount(e.target.value)}
-                            placeholder="0"
-                            className="w-full px-5 py-4 bg-white ring-1 ring-slate-200 focus:ring-2 focus:ring-brand-500/20 rounded-2xl text-xl font-black outline-none transition-all"
-                        />
-                        <div className="flex flex-wrap gap-2 mt-3">
-                            {[500, 1000, 2000, 5000].map((v) => (
-                                <button key={v} type="button" onClick={() => setRechargeAmount(String(v))} className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">₹{v}</button>
-                            ))}
-                        </div>
-                    </div>
-                    <button
-                        type="submit"
-                        disabled={isRecharging}
-                        className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-700 disabled:opacity-50 transition-all"
-                    >
-                        {isRecharging ? 'Please wait...' : 'Pay & Recharge'}
-                    </button>
-                </form>
-            </Modal>
         </div>
     );
 };

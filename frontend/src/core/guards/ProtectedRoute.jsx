@@ -41,6 +41,11 @@ const ProtectedRoute = ({ children }) => {
         if (!isApprovedSeller && isWalletSuspended && location.pathname.startsWith('/seller/withdrawals')) {
             return <>{children}</>;
         }
+        // New shop with the onboarding fee due (paid from the wallet): allow only the Money Request page.
+        const isOnboardingFeeDue = applicationStatus === 'pending' && user?.onboardingPayment?.status === 'due';
+        if (!isApprovedSeller && isOnboardingFeeDue && location.pathname.startsWith('/seller/withdrawals')) {
+            return <>{children}</>;
+        }
 
         if (!isApprovedSeller) {
             return (

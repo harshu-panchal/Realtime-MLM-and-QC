@@ -470,6 +470,118 @@ async function computeDeliveryCodCashSummary(deliveryBoyId) {
   };
 }
 
+/* ---------------- Rider wallet charges (from the rider wallet, no Razorpay) ---------------- */
+
+// IST calendar day, e.g. "2026-12-11".
+const istDay = (d = new Date()) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+
+/** Rider wallet balance: settled transactions − pending/processing withdrawals. */
+export async function getRiderWalletBalance(rawId) {
+  const riderId = toDeliveryBoyId(rawId);
+  const [row] = await Transaction.aggregate([
+    { $match: { user: riderId, userModel: "Delivery" } },
+    {
+      $group: {
+        _id: null,
+        settled: { $sum: { $cond: [{ $eq: ["$status", "Settled"] }, "$amount", 0] } },
+        reserved: {
+          $sum: {
+            $cond: [
+              { $and: [{ $eq: ["$type", "Withdrawal"] }, { $in: ["$status", ["Pending", "Processing"]] }] },
+              { $abs: "$amount" },
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  return roundCurrency((row?.settled || 0) - (row?.reserved || 0));
+}
+
+async function refreshRiderCache(riderId) {
+  try {
+    const { invalidate } = await import("../cacheService.js");
+    await Promise.all([
+      invalidate(buildKey("delivery", "earnings", String(riderId))),
+      invalidate(buildKey("delivery", "stats", String(riderId))),
+    ]);
+  } catch {
+    // Cache refresh is best-effort.
+  }
+}
+
+/**
+ * Onboarding fee of a new rider (status "due") is deducted from the rider wallet once
+ * the balance covers it. One charge per rider (unique reference). Old riders are never charged.
+ */
+export async function chargeRiderOnboardingFeeFromWallet(rawId) {
+  const riderId = toDeliveryBoyId(rawId);
+  const rider = await Delivery.findById(riderId).select("onboardingPayment").lean();
+  const amount = roundCurrency(rider?.onboardingPayment?.amount || 0);
+  if (!rider || rider.onboardingPayment?.status !== "due") return { due: false, amount };
+  if (amount <= 0) {
+    await Delivery.updateOne({ _id: riderId, "onboardingPayment.status": "due" }, { $set: { "onboardingPayment.status": "exempt" } });
+    return { due: false, amount: 0 };
+  }
+  const balance = await getRiderWalletBalance(riderId);
+  if (balance < amount) return { due: true, amount, balance };
+  try {
+    await Transaction.create({
+      user: riderId,
+      userModel: "Delivery",
+      type: "Rider Onboarding Fee",
+      amount: -amount,
+      status: "Settled",
+      reference: `DLV-ONB-${riderId}`,
+      meta: { source: "wallet", fee: amount },
+    });
+  } catch (error) {
+    if (error?.code !== 11000) throw error; // already deducted
+  }
+  await Delivery.updateOne(
+    { _id: riderId, "onboardingPayment.status": "due" },
+    { $set: { "onboardingPayment.status": "completed", "onboardingPayment.paidAt": new Date() } },
+  );
+  await refreshRiderCache(riderId);
+  return { due: false, amount, charged: true };
+}
+
+/**
+ * Rider platform fee (Daily Plan): deducted from the rider wallet once per day, on the
+ * rider's first delivered order of the day (same rule as the seller daily fee).
+ * Rider's own fee wins over Setting.riderDailySubscriptionFee. A seller's own delivery
+ * boys are not platform riders and pay nothing. Returns the created row or null.
+ */
+export async function chargeRiderPlatformFee(rawId, { orderMongoId = null, orderId = null } = {}) {
+  const riderId = toDeliveryBoyId(rawId);
+  const [rider, setting] = await Promise.all([
+    Delivery.findById(riderId).select("dailySubscriptionFee sellerId").lean(),
+    Setting.findOne().select("riderDailySubscriptionFee").lean(),
+  ]);
+  if (!rider || rider.sellerId) return null;
+  const fee = roundCurrency(rider.dailySubscriptionFee != null ? rider.dailySubscriptionFee : (setting?.riderDailySubscriptionFee || 0));
+  if (!(fee > 0)) return null;
+  const day = istDay();
+  try {
+    const row = await Transaction.create({
+      user: riderId,
+      userModel: "Delivery",
+      ...(orderMongoId ? { order: orderMongoId } : {}),
+      type: "Rider Platform Fee",
+      amount: -fee,
+      status: "Settled",
+      reference: `DLV-FEE-${riderId}-${day}`,
+      meta: { source: "wallet", fee, day, orderId },
+    });
+    await refreshRiderCache(riderId);
+    return row;
+  } catch (error) {
+    if (error?.code === 11000) return null; // already deducted today
+    throw error;
+  }
+}
+
 export default {
   getDeliveryStats,
   getDeliveryEarnings,

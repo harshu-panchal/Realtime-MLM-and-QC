@@ -436,10 +436,17 @@ export async function approveDeposit({ id, adminId, note = "" }) {
     } catch {
       // Cache refresh is best-effort.
     }
+    // New rider: onboarding fee from the wallet once the money is there.
+    try {
+      const { chargeRiderOnboardingFeeFromWallet } = await import("./delivery/deliveryEarningsService.js");
+      await chargeRiderOnboardingFeeFromWallet(approved.ownerId);
+    } catch (e) {
+      console.error("Rider onboarding fee after deposit failed:", e.message);
+    }
   }
 
   if (approved.ownerType === "SELLER") {
-    // Same rule as a Razorpay recharge: a seller suspended for low balance is re-activated.
+    // Wallet rules: onboarding fee of a new shop, and a seller suspended for low balance is re-activated.
     try {
       const { enforceSellerWalletStatus } = await import("./sellerCommissionService.js");
       await enforceSellerWalletStatus(approved.ownerId);
