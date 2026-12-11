@@ -948,6 +948,25 @@ export const getWalletTransferSummary = async (req, res) => {
     }
 };
 
+/* ===============================
+   UPGRADE INCOME (not a wallet): the user's real-time MLM pool income — the same
+   "Total Payout" the admin sees on MLM Pool Management, from the same calculation.
+================================ */
+export const getCustomerUpgradeIncome = async (req, res) => {
+    try {
+        const { getPoolAndSectionsOverview } = await import("../services/mlmService.js");
+        const overview = await getPoolAndSectionsOverview();
+        const items = overview?.sectionA?.items || [];
+        const me = items.find((n) => String(n.entityId?._id || n.entityId) === String(req.user.id));
+        return handleResponse(res, 200, "Upgrade income fetched", {
+            upgradeIncome: Number(me?.totalPayout || 0),
+            downlineGeneratedIds: Number(me?.downlineGeneratedIds || 0),
+        });
+    } catch (error) {
+        return handleResponse(res, 500, error.message);
+    }
+};
+
 export const findWalletTransferRecipient = async (req, res) => {
     try {
         const target = await findCustomerByPhone(req.query?.phone);

@@ -16,6 +16,7 @@ import {
     getWalletTransferSummary,
     findWalletTransferRecipient,
     transferWalletToWallet,
+    getCustomerUpgradeIncome,
 } from "../controller/customerAuthController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import {
@@ -53,6 +54,8 @@ router.get("/withdrawals", verifyToken, getCustomerWithdrawals);
 router.get("/wallet-transfer/summary", verifyToken, getWalletTransferSummary);
 router.get("/wallet-transfer/recipient", verifyToken, findWalletTransferRecipient);
 router.post("/wallet-transfer", verifyToken, transferWalletToWallet);
+// Upgrade Income (not a wallet): user's real-time MLM pool income
+router.get("/wallet/upgrade-income", verifyToken, getCustomerUpgradeIncome);
 // Add money to wallet by bank transfer (receipt + UTR, credited after admin verification)
 router.get("/wallet/deposits", verifyToken, allowRoles("customer", "user"), getMyWalletDeposits);
 router.post("/wallet/deposits", verifyToken, allowRoles("customer", "user"), depositReceiptUpload, submitWalletDeposit);
