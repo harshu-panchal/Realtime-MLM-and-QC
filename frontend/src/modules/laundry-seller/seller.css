@@ -41,6 +41,7 @@
 .laundry-seller :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .laundry-seller h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
 .laundry-seller h2 { font-size: 16px; font-weight: 750; letter-spacing: -0.01em; }
+.ls-section-title { margin: 4px 2px -2px; }
 
 .ls-shell { min-height: 100%; padding-bottom: 32px; }
 .ls-shell:has(.ls-nav) { padding-bottom: 104px; }
@@ -391,9 +392,22 @@ section.ls-card,
 .ls-badge--red { background: var(--red-soft); color: var(--red); }
 
 .ls-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.ls-stats--three { grid-template-columns: repeat(3, 1fr); }
-.ls-stats .ls-card { display: flex; flex-direction: column; gap: 2px; padding: 14px; }
+.ls-stats--three { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ls-stats .ls-card { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 14px; }
 .ls-stats strong { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+
+.ls-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  min-height: 108px;
+}
+.ls-stat .ls-icon { width: 32px; height: 32px; border-radius: 10px; }
+.ls-stat__body { display: flex; flex-direction: column; gap: 2px; }
+.ls-stat__body span { font-size: 11px; line-height: 14px; }
+.ls-stat__body strong { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
 
 .ls-hero {
   display: flex;
@@ -434,6 +448,8 @@ section.ls-card,
 
 .ls-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); transition: background-color 0.15s, transform 0.12s; }
 .ls-icon--danger { background: var(--red-soft); color: var(--red); }
+.ls-icon--green { background: var(--green-soft); color: #0b8a66; }
+.ls-icon--amber { background: var(--amber-soft); color: var(--amber); }
 .ls-icon:active { transform: scale(0.94); }
 
 .ls-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; text-align: center; color: var(--muted); font-size: 14px; }

@@ -266,4 +266,29 @@ async function rejectShopPayoutRequest(request, { decidedBy }) {
   await request.save();
 }
 
-export { orderEarning, sellerDriverPayout, totals, owedOrders, payShop, outstandingCommission, recomputeCommissionHold, autoSettleIfCovered, requestShopPayout, approveShopPayoutRequest, rejectShopPayoutRequest };
+/**
+ * The shop's lifetime summary: every delivered, paid booking ever made for
+ * it, whether already settled (in ShopPayout, not just the most recent ones)
+ * or still sitting unpaid (`owed`) — so the counts don't miss anything once
+ * there are more than the payout history's display limit.
+ */
+async function lifetimeTotals(shop, owed) {
+  const [settled] = await ShopPayout.aggregate([
+    { $match: { shop: shop._id } },
+    {
+      $group: {
+        _id: null,
+        orders: { $sum: '$orders' },
+        gross: { $sum: '$gross' },
+        commission: { $sum: { $add: ['$commission', '$commissionGst'] } },
+      },
+    },
+  ]);
+  return {
+    orders: (settled?.orders ?? 0) + owed.orders,
+    earned: round2((settled?.gross ?? 0) + owed.gross),
+    commissionPaid: round2((settled?.commission ?? 0) + owed.commission + owed.commissionGst),
+  };
+}
+
+export { orderEarning, sellerDriverPayout, totals, owedOrders, payShop, outstandingCommission, recomputeCommissionHold, autoSettleIfCovered, requestShopPayout, approveShopPayoutRequest, rejectShopPayoutRequest, lifetimeTotals };

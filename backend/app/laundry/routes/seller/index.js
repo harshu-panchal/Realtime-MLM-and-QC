@@ -15,7 +15,7 @@ import * as logistics from '../../services/logistics.js';
 import { cancelFor } from '../../services/assignment.js';
 import * as trips from '../../services/trips.js';
 import { Job } from '../../models/Job.js';
-import { orderEarning, totals, owedOrders, outstandingCommission, payShop, requestShopPayout } from '../../services/shopEarnings.js';
+import { orderEarning, totals, owedOrders, outstandingCommission, payShop, requestShopPayout, lifetimeTotals } from '../../services/shopEarnings.js';
 import { owedByShop, confirmCollection } from '../../services/sellerDriverPayout.js';
 import { getSettings } from '../../models/Settings.js';
 import * as razorpay from '../../services/razorpay.js';
@@ -833,8 +833,12 @@ router.get('/earnings', async (req, res) => {
   ]);
   const threshold = settings.assignment.commissionSettlementThreshold;
   const warnThreshold = settings.assignment.commissionWarnThreshold;
+  const owed = await totals(orders);
   res.json({
-    owed: await totals(orders),
+    owed,
+    // Lifetime, across every delivered booking ever made for this shop, not
+    // just the still-unpaid ones above or the most recent payouts below.
+    lifetime: await lifetimeTotals(req.shop, owed),
     orders: orders.slice(0, 100).map((order) => ({ code: order.code, ...orderEarning(order) })),
     payouts: payouts.map((p) => ({
       id: p.id,

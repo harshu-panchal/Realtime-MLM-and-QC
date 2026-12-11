@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Wallet } from 'lucide-react'
+import { Wallet, ClipboardCheck, IndianRupee, Percent, Receipt } from 'lucide-react'
 import { payWithRazorpay } from '../laundry-app/api/razorpay.js'
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
@@ -22,27 +22,74 @@ export default function Earnings({ request, shop }) {
   }, [load])
 
   if (!data) return <p className={error ? 'ls-alert' : 'ls-muted'}>{error || 'Loading…'}</p>
-  const { owed, payoutRequest } = data
+  const { owed, payoutRequest, lifetime } = data
 
   return (
     <>
       {error && <p className="ls-alert">{error}</p>}
       <section className="ls-hero">
-        <span>{owed.amount < 0 ? 'You owe Realtime' : 'To be paid to you'}</span>
+        <span>{owed.amount < 0 ? 'You owe Realtime' : 'To be requested from admin'}</span>
         <strong>{rupees(Math.abs(owed.amount))}</strong>
         {owed.cash > 0 && <span>After {rupees(owed.cash)} cash you collected</span>}
-        <span>{owed.orders} delivered orders</span>
+        <span>{owed.orders} delivered orders awaiting payout</span>
       </section>
 
       <RequestPayout request={request} owed={owed} payoutRequest={payoutRequest} onRequested={load} />
+
+      {lifetime && (
+        <>
+          <h2 className="ls-section-title">Your earnings</h2>
+          <div className="ls-stats ls-stats--three">
+            <div className="ls-card ls-stat">
+              <span className="ls-icon">
+                <ClipboardCheck size={16} />
+              </span>
+              <div className="ls-stat__body">
+                <span className="ls-muted">Bookings completed</span>
+                <strong>{lifetime.orders}</strong>
+              </div>
+            </div>
+            <div className="ls-card ls-stat">
+              <span className="ls-icon ls-icon--green">
+                <IndianRupee size={16} />
+              </span>
+              <div className="ls-stat__body">
+                <span className="ls-muted">Total earned</span>
+                <strong>{rupees(lifetime.earned)}</strong>
+              </div>
+            </div>
+            <div className="ls-card ls-stat">
+              <span className="ls-icon ls-icon--amber">
+                <Percent size={16} />
+              </span>
+              <div className="ls-stat__body">
+                <span className="ls-muted">Commission paid</span>
+                <strong>{rupees(lifetime.commissionPaid)}</strong>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      <h2 className="ls-section-title">Pending payout breakdown</h2>
       <div className="ls-stats">
-        <div className="ls-card">
-          <span className="ls-muted">Item total</span>
-          <strong>{rupees(owed.gross)}</strong>
+        <div className="ls-card ls-stat">
+          <span className="ls-icon">
+            <Receipt size={16} />
+          </span>
+          <div className="ls-stat__body">
+            <span className="ls-muted">Item total</span>
+            <strong>{rupees(owed.gross)}</strong>
+          </div>
         </div>
-        <div className="ls-card">
-          <span className="ls-muted">Commission{owed.commissionGst > 0 && ' + GST'}</span>
-          <strong>{rupees(Math.round((owed.commission + owed.commissionGst) * 100) / 100)}</strong>
+        <div className="ls-card ls-stat">
+          <span className="ls-icon ls-icon--amber">
+            <Percent size={16} />
+          </span>
+          <div className="ls-stat__body">
+            <span className="ls-muted">Commission{owed.commissionGst > 0 && ' + GST'}</span>
+            <strong>{rupees(Math.round((owed.commission + owed.commissionGst) * 100) / 100)}</strong>
+          </div>
         </div>
       </div>
 
