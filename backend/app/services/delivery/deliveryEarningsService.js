@@ -344,7 +344,8 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
   // Withdrawable wallet balance (all time): same formula as the withdrawal request
   // (settled transactions incl. bank deposits − pending/processing withdrawals).
   const [walletRow] = await Transaction.aggregate([
-    { $match: { user: deliveryBoyId, userModel: "Delivery" } },
+    // COD cash held for admin is not wallet money.
+    { $match: { user: deliveryBoyId, userModel: "Delivery", type: { $nin: ["Cash Collection", "Cash Settlement"] } } },
     {
       $group: {
         _id: null,
@@ -479,7 +480,8 @@ const istDay = (d = new Date()) => new Date(d.getTime() + 330 * 60000).toISOStri
 export async function getRiderWalletBalance(rawId) {
   const riderId = toDeliveryBoyId(rawId);
   const [row] = await Transaction.aggregate([
-    { $match: { user: riderId, userModel: "Delivery" } },
+    // COD cash held for admin is not wallet money.
+    { $match: { user: riderId, userModel: "Delivery", type: { $nin: ["Cash Collection", "Cash Settlement"] } } },
     {
       $group: {
         _id: null,

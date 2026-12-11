@@ -139,7 +139,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const navigate = useNavigate();
     const { showToast } = useToast();
     const [balance, setBalance] = useState(0);
-    const [balanceBreakdown, setBalanceBreakdown] = useState({ main: 0, laundry: 0 });
+    const [balanceBreakdown, setBalanceBreakdown] = useState({ main: 0, laundry: 0, reward: 0 });
     const [mlmInfo, setMlmInfo] = useState({ totalEarning: 0, weeklyAccumulatedIncome: 0, hasTreeId: false });
     const [transactions, setTransactions] = useState([]);
     const [channelFilter, setChannelFilter] = useState('all');
@@ -151,6 +151,8 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
     const [wdAmount, setWdAmount] = useState('');
     const [wdType, setWdType] = useState('bank_transfer');
+    // Which wallet to withdraw from: 'main' (deposits, no charges) | 'reward' (MLM income, with charges)
+    const [wdWallet, setWdWallet] = useState('main');
     const [payout, setPayout] = useState(emptyPayout);
     const [isSubmittingWd, setIsSubmittingWd] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
@@ -316,9 +318,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const submitWithdrawal = async (e) => {
         e.preventDefault();
         const amt = Number(wdAmount);
-        const mainBal = Number(balanceBreakdown.main || 0);
+        const mainBal = Number((wdWallet === 'reward' ? balanceBreakdown.reward : balanceBreakdown.main) || 0);
         if (!amt || amt <= 0 || amt > mainBal) {
-            showToast(`Enter an amount up to your withdrawable balance (₹${mainBal.toFixed(2)})`, 'error');
+            showToast(`Enter an amount up to your withdrawable balance (₹${(Math.floor(mainBal * 100) / 100).toFixed(2)})`, 'error');
             return;
         }
         const hasBank = payout.accountHolderName.trim().length >= 2 && /^\d{6,18}$/.test(payout.accountNumber.replace(/\s/g, '')) && /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(payout.ifsc.trim());
@@ -329,7 +331,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
         }
         setIsSubmittingWd(true);
         try {
-            await customerApi.requestWithdrawal({ amount: amt, transferType: wdType, payoutDetails: payout });
+            await customerApi.requestWithdrawal({ amount: amt, transferType: wdType, walletType: wdWallet, payoutDetails: payout });
             showToast('Withdrawal request submitted', 'success');
             setIsWithdrawOpen(false);
             setWdAmount('');
@@ -364,9 +366,10 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
 
                 const mainBal = Number(profile?.walletBalance ?? 0);
                 const laundryBal = Number(laundryWallet?.balance ?? 0);
-                const combinedBal = Math.round((mainBal + laundryBal) * 100) / 100;
+                const rewardBal = Number(profile?.rewardWalletBalance ?? 0);
+                const combinedBal = Math.round((mainBal + laundryBal + rewardBal) * 100) / 100;
 
-                setBalanceBreakdown({ main: mainBal, laundry: laundryBal });
+                setBalanceBreakdown({ main: mainBal, laundry: laundryBal, reward: rewardBal });
                 setBalance(combinedBal);
                 setProfileInfo(profile || null);
                 if (profile?.mlmInfo) {
@@ -382,7 +385,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                 );
             } catch (err) {
                 console.error('Wallet fetch error:', err);
-                setBalanceBreakdown({ main: 0, laundry: 0 });
+                setBalanceBreakdown({ main: 0, laundry: 0, reward: 0 });
                 setBalance(0);
                 setTransactions([]);
             } finally {
@@ -430,6 +433,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                                 </span>
                                 <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[10px] font-bold text-sky-700 border border-sky-100">
                                     Laundry: ₹{balanceBreakdown.laundry.toFixed(2)}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-[10px] font-bold text-amber-700 border border-amber-100">
+                                    Reward: ₹{Number(balanceBreakdown.reward || 0).toFixed(4)}
                                 </span>
                             </div>
                         )}
@@ -569,7 +575,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                             {withdrawals.map((w) => (
                                 <div key={w._id} className="px-4 py-3 flex items-center justify-between">
                                     <div>
-                                        <p className="text-sm font-bold text-slate-800">₹{Math.abs(Number(w.amount || 0)).toLocaleString('en-IN')} • {TRANSFER_LABELS[w.meta?.transferType] || 'Bank Transfer'}</p>
+                                        <p className="text-sm font-bold text-slate-800">₹{Math.abs(Number(w.amount || 0)).toLocaleString('en-IN')} • {TRANSFER_LABELS[w.meta?.transferType] || 'Bank Transfer'}{w.meta?.walletType === 'reward' ? ' • Reward Wallet' : ''}</p>
                                         <p className="text-[11px] font-medium text-slate-500">{formatDate(w.createdAt)}</p>
                                         {w.meta?.withdrawalCharges && (
                                             <p className="text-[10px] text-slate-400">You get ₹{Number(w.meta.withdrawalCharges.netPayable || 0).toLocaleString('en-IN')} after charges</p>
@@ -714,7 +720,24 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-lg font-black text-slate-900">Withdraw Money</h3>
-                            <p className="text-xs font-bold text-slate-500">Withdrawable ₹{Number(balanceBreakdown.main || 0).toFixed(2)}</p>
+                            <p className="text-xs font-bold text-slate-500">Withdrawable ₹{(Math.floor(Number((wdWallet === 'reward' ? balanceBreakdown.reward : balanceBreakdown.main) || 0) * 100) / 100).toFixed(2)}</p>
+                        </div>
+                        {/* Withdraw from: Main Wallet (no charges) or Reward Wallet (charges apply) */}
+                        <div className="grid grid-cols-2 gap-2">
+                            {[
+                                { id: 'main', label: 'Main Wallet', sub: `₹${Number(balanceBreakdown.main || 0).toFixed(2)} • No charges` },
+                                { id: 'reward', label: 'Reward Wallet', sub: `₹${Number(balanceBreakdown.reward || 0).toFixed(4)} • Charges apply` },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setWdWallet(opt.id)}
+                                    className={`px-2 py-2.5 rounded-xl border-2 text-left transition-all ${wdWallet === opt.id ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white'}`}
+                                >
+                                    <p className={`text-[12px] font-black leading-tight ${wdWallet === opt.id ? 'text-emerald-700' : 'text-slate-700'}`}>{opt.label}</p>
+                                    <p className="text-[10px] font-semibold text-slate-500 mt-0.5 break-words">{opt.sub}</p>
+                                </button>
+                            ))}
                         </div>
                         <input
                             type="number"
@@ -741,9 +764,11 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                         </div>
                         {Number(wdAmount) > 0 && (() => {
                             const a = Number(wdAmount);
-                            const tdsP = Number(settings?.withdrawalTdsPercent ?? 5);
-                            const svcP = Number(settings?.withdrawalServiceChargePercent ?? 5);
-                            const admP = Number(settings?.withdrawalAdminChargePercent ?? 15);
+                            // Charges only on the reward wallet (MLM income); main wallet has none.
+                            const isReward = wdWallet === 'reward';
+                            const tdsP = isReward ? Number(settings?.withdrawalTdsPercent ?? 5) : 0;
+                            const svcP = isReward ? Number(settings?.withdrawalServiceChargePercent ?? 5) : 0;
+                            const admP = isReward ? Number(settings?.withdrawalAdminChargePercent ?? 15) : 0;
                             const qtP = wdType === 'quick_transfer' ? Number(settings?.withdrawalQuickTransferPercent ?? 2) : 0;
                             const r2 = (n) => Math.round(n * 100) / 100;
                             const tds = r2((a * tdsP) / 100), svc = r2((a * svcP) / 100), adm = r2((a * admP) / 100), qt = r2((a * qtP) / 100);
@@ -751,9 +776,10 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                             const f = (n) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
                             return (
                                 <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 space-y-1.5">
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>TDS ({tdsP}%)</span><span>- {f(tds)}</span></div>
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Service Charge ({svcP}%)</span><span>- {f(svc)}</span></div>
-                                    <div className="flex justify-between text-xs font-semibold text-slate-600"><span>Admin Charge ({admP}%)</span><span>- {f(adm)}</span></div>
+                                    {isReward && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>TDS ({tdsP}%)</span><span>- {f(tds)}</span></div>)}
+                                    {isReward && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Service Charge ({svcP}%)</span><span>- {f(svc)}</span></div>)}
+                                    {isReward && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Admin Charge ({admP}%)</span><span>- {f(adm)}</span></div>)}
+                                    {!isReward && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Main wallet charges</span><span>₹0</span></div>)}
                                     {qt > 0 && (<div className="flex justify-between text-xs font-semibold text-slate-600"><span>Quick Transfer ({qtP}%)</span><span>- {f(qt)}</span></div>)}
                                     <div className="flex justify-between text-sm font-black text-emerald-700 pt-1.5 border-t border-slate-200"><span>You will receive</span><span>{f(net)}</span></div>
                                 </div>

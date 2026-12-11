@@ -239,7 +239,7 @@ export const processBinaryCommission = async ({ entityId, entityType, source, am
 
         if (currentNode.entityType === "User") {
           await User.findByIdAndUpdate(currentNode.entityId, {
-            $inc: { walletBalance: PER_ID_INCOME }
+            $inc: { rewardWalletBalance: PER_ID_INCOME }
           }).catch(() => null);
         }
 

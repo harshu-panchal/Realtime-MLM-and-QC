@@ -140,6 +140,12 @@ const userSchema = new mongoose.Schema(
             default: 0,
         },
 
+        // Reward wallet: MLM income. Usable at checkout; withdrawal has the TDS / service / admin charges.
+        rewardWalletBalance: {
+            type: Number,
+            default: 0,
+        },
+
         isActive: {
             type: Boolean,
             default: true,

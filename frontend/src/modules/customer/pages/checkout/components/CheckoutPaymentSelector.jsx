@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React from "react";
-import { Wallet } from "lucide-react";
+import { Wallet, Gift } from "lucide-react";
 import { motion } from "framer-motion";
 
 /**
@@ -10,11 +10,65 @@ import { motion } from "framer-motion";
  *   paymentMethods  – array of { id, label, icon, sublabel }
  *   selectedPayment – string id of the currently selected method
  *   onSelectPayment – (id) => void
- *   useWallet       – boolean
+ *   useWallet       – boolean (main wallet: deposits)
  *   onToggleWallet  – () => void
- *   walletBalance   – number (0 means wallet section is hidden)
+ *   walletBalance   – number
  *   walletAmountToUse – number
+ *   useRewardWallet – boolean (reward wallet: MLM income)
+ *   onToggleRewardWallet – () => void
+ *   rewardWalletBalance – number
+ *   rewardAmountToUse – number
  */
+function WalletToggle({ title, icon: Icon, balance, enabled, onToggle, amountToUse }) {
+  const hasBalance = Number(balance || 0) > 0;
+  return (
+    <div className="py-1">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="h-8 w-8 shrink-0 rounded-full bg-brand-50 flex items-center justify-center">
+            <Icon size={16} className="text-primary" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-black text-slate-800 text-sm tracking-tight uppercase truncate">
+              {title}
+            </h3>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+              Available: ₹{Number(balance || 0).toFixed(4)}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          disabled={!hasBalance && !enabled}
+          className={`w-12 h-6 shrink-0 rounded-full transition-all duration-300 relative flex items-center px-1 disabled:opacity-50 ${
+            enabled ? "bg-primary" : "bg-slate-200"
+          }`}>
+          <motion.div
+            animate={{ x: enabled ? 24 : 0 }}
+            className="h-4 w-4 rounded-full bg-white shadow-sm"
+          />
+        </button>
+      </div>
+      {enabled && (
+        <motion.div
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          className="pt-2 mt-2">
+          <div className="flex justify-between items-center bg-brand-50/50 p-2 rounded-xl">
+            <span className="text-[11px] font-bold text-slate-600 uppercase">
+              Amount to be used
+            </span>
+            <span className="text-[13px] font-black text-primary">
+              ₹{Number(amountToUse || 0).toFixed(4)}
+            </span>
+          </div>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
 const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
   paymentMethods,
   selectedPayment,
@@ -23,54 +77,33 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
   onToggleWallet,
   walletBalance,
   walletAmountToUse,
+  useRewardWallet,
+  onToggleRewardWallet,
+  rewardWalletBalance,
+  rewardAmountToUse,
 }) {
   return (
     <>
-      {/* Wallet Section */}
-      {walletBalance > 0 && (
-        <motion.div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 overflow-hidden relative">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-full bg-brand-50 flex items-center justify-center">
-                <Wallet size={16} className="text-primary" />
-              </div>
-              <div>
-                <h3 className="font-black text-slate-800 text-sm tracking-tight uppercase">
-                  Use Wallet Balance
-                </h3>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
-                  Available: ₹{Number(walletBalance || 0).toFixed(4)}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onToggleWallet}
-              className={`w-12 h-6 rounded-full transition-all duration-300 relative flex items-center px-1 ${
-                useWallet ? "bg-primary" : "bg-slate-200"
-              }`}>
-              <motion.div
-                animate={{ x: useWallet ? 24 : 0 }}
-                className="h-4 w-4 rounded-full bg-white shadow-sm"
-              />
-            </button>
-          </div>
-          {useWallet && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              className="pt-2 border-t border-slate-50 mt-2">
-              <div className="flex justify-between items-center bg-brand-50/50 p-2 rounded-xl">
-                <span className="text-[11px] font-bold text-slate-600 uppercase">
-                  Amount to be used
-                </span>
-                <span className="text-[13px] font-black text-primary">
-                  ₹{Number(walletAmountToUse || 0).toFixed(4)}
-                </span>
-              </div>
-            </motion.div>
-          )}
-        </motion.div>
-      )}
+      {/* Wallet Section: Main Wallet (deposits) + Reward Wallet (MLM income) */}
+      <motion.div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 overflow-hidden relative space-y-2">
+        <WalletToggle
+          title="Use Main Wallet"
+          icon={Wallet}
+          balance={walletBalance}
+          enabled={useWallet}
+          onToggle={onToggleWallet}
+          amountToUse={walletAmountToUse}
+        />
+        <div className="border-t border-slate-100" />
+        <WalletToggle
+          title="Use Reward Wallet"
+          icon={Gift}
+          balance={rewardWalletBalance}
+          enabled={useRewardWallet}
+          onToggle={onToggleRewardWallet}
+          amountToUse={rewardAmountToUse}
+        />
+      </motion.div>
 
       {/* Payment Method */}
       <motion.div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
@@ -90,7 +123,7 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
                     : "border-slate-200 bg-white hover:border-slate-300"
                 }`}>
                 <div
-                  className={`h-10 w-10 rounded-full flex items-center justify-center ${
+                  className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center ${
                     selectedPayment === method.id ? "bg-brand-100" : "bg-slate-100"
                   }`}>
                   <Icon
@@ -100,7 +133,7 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
                     }
                   />
                 </div>
-                <div className="flex-1 text-left">
+                <div className="flex-1 min-w-0 text-left">
                   <p
                     className={`font-bold text-sm ${
                       selectedPayment === method.id ? "text-primary" : "text-slate-800"
@@ -110,7 +143,7 @@ const CheckoutPaymentSelector = React.memo(function CheckoutPaymentSelector({
                   <p className="text-xs text-slate-500">{method.sublabel}</p>
                 </div>
                 <div
-                  className={`h-5 w-5 rounded-full border-2 flex items-center justify-center ${
+                  className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center ${
                     selectedPayment === method.id ? "border-primary" : "border-slate-300"
                   }`}>
                   {selectedPayment === method.id && (

@@ -81,9 +81,18 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
 
   const method = (order.payment?.method || "").toLowerCase();
   const isCod = settled.paymentMode === "COD" || method === "cash" || method === "cod";
-  if (isCod && settled.deliveryBoy && !settled.financeFlags?.codMarkedCollected) {
+  // Cash the rider actually collected = order total − part paid from the customer's wallet(s).
+  const codCashDue = Math.max(
+    0,
+    Math.round(
+      (Number(settled.paymentBreakdown?.grandTotal || settled.pricing?.total || 0) -
+        Number(settled.pricing?.walletAmount || 0)) * 100,
+    ) / 100,
+  );
+  if (isCod && settled.deliveryBoy && !settled.financeFlags?.codMarkedCollected && codCashDue > 0) {
     await handleCodOrderFinance(settled._id, {
       deliveryPartnerId: settled.deliveryBoy,
+      amount: codCashDue,
     });
   }
 
@@ -124,7 +133,7 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
       { upsert: true, new: true },
     );
 
-    if (isCod) {
+    if (isCod && codCashDue > 0) {
       await Transaction.findOneAndUpdate(
         { reference: `CASH-COL-${orderIdString}` },
         {
@@ -133,7 +142,7 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
             userModel: "Delivery",
             order: settled._id,
             type: "Cash Collection",
-            amount: settled.paymentBreakdown?.grandTotal || settled.pricing?.total || 0,
+            amount: codCashDue,
             status: "Settled",
             reference: `CASH-COL-${orderIdString}`,
           },

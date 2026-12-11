@@ -121,6 +121,11 @@ const orderSchema = new mongoose.Schema(
         type: Number,
         default: 0,
       },
+      // Part of walletAmount paid from the reward wallet (refunded back to it on cancellation).
+      rewardWalletAmount: {
+        type: Number,
+        default: 0,
+      },
     },
     paymentMode: {
       type: String,

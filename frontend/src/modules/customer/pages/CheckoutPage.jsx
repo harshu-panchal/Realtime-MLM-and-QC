@@ -33,6 +33,7 @@ import {
   Check,
   Contact2,
   Wallet,
+  HandCoins,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -169,6 +170,9 @@ const CheckoutPage = () => {
   const [isCouponModalOpen, setIsCouponModalOpen] = useState(false);
   const [useWallet, setUseWallet] = useState(false);
   const [walletAmountToUse, setWalletAmountToUse] = useState(0);
+  // Reward wallet (MLM income)
+  const [useRewardWallet, setUseRewardWallet] = useState(false);
+  const [rewardAmountToUse, setRewardAmountToUse] = useState(0);
   const [showSuccess, setShowSuccess] = useState(false);
   const [orderId, setOrderId] = useState(null);
   const [pricingPreview, setPricingPreview] = useState(null);
@@ -250,6 +254,15 @@ const CheckoutPage = () => {
       icon: Banknote,
       sublabel: "QR / UPI / Bank transfer",
     },
+    // Cash on Delivery: delivery orders only (no rider on takeaway).
+    ...(orderType === "takeaway"
+      ? []
+      : [{
+          id: "cod",
+          label: "Cash on Delivery",
+          icon: HandCoins,
+          sublabel: "Pay cash to the delivery partner",
+        }]),
   ];
 
   const tipAmounts = [
@@ -281,17 +294,23 @@ const CheckoutPage = () => {
     }
   }, [paymentMethods, selectedPayment]);
 
+  // Main wallet is used first, then the reward wallet for what is left.
   useEffect(() => {
-    if (useWallet && user?.walletBalance && pricingPreview?.grandTotal) {
-      const maxAvailable = Number(user.walletBalance || 0);
-      const totalToPay = Number(pricingPreview.grandTotal || 0);
-      setWalletAmountToUse(Math.min(maxAvailable, totalToPay));
-    } else {
-      setWalletAmountToUse(0);
-    }
-  }, [useWallet, user?.walletBalance, pricingPreview?.grandTotal]);
+    const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+    const totalToPay = Number(pricingPreview?.grandTotal || 0);
+    const mainUse = useWallet && totalToPay > 0
+      ? r4(Math.min(Number(user?.walletBalance || 0), totalToPay))
+      : 0;
+    const rewardUse = useRewardWallet && totalToPay > 0
+      ? r4(Math.max(0, Math.min(Number(user?.rewardWalletBalance || 0), totalToPay - mainUse)))
+      : 0;
+    setWalletAmountToUse(Math.max(0, mainUse));
+    setRewardAmountToUse(rewardUse);
+  }, [useWallet, useRewardWallet, user?.walletBalance, user?.rewardWalletBalance, pricingPreview?.grandTotal]);
 
-  const finalAmountToPay = Math.max(0, (pricingPreview?.grandTotal || 0) - walletAmountToUse);
+  // Total paid from both wallets.
+  const totalWalletToUse = Math.round((walletAmountToUse + rewardAmountToUse) * 10000) / 10000;
+  const finalAmountToPay = Math.max(0, Math.round(((pricingPreview?.grandTotal || 0) - totalWalletToUse) * 10000) / 10000);
 
   const buildAddressForOrder = () => {
     if (savedRecipient) {
@@ -781,10 +800,12 @@ const CheckoutPage = () => {
 
     // Pay to Seller: order placed -> payment step (Pay Amount, then UTR + screenshot).
     // Nothing to pay (fully covered by wallet) -> no payment step.
-    const needsDirectPayment = finalAmountToPay > 0;
+    // Cash on Delivery: no payment step, the customer pays cash to the delivery partner.
+    const isCodOrder = selectedPayment === "cod" && !isTakeaway && finalAmountToPay > 0;
+    const needsDirectPayment = finalAmountToPay > 0 && !isCodOrder;
     const groupTotal = Number(pricingPreview?.grandTotal || 0);
     const payableSellers = needsDirectPayment
-      ? previewSellerBreakdowns.filter((s) => sellerPayableAmount(s, walletAmountToUse, groupTotal) > 0)
+      ? previewSellerBreakdowns.filter((s) => sellerPayableAmount(s, totalWalletToUse, groupTotal) > 0)
       : [];
     if (needsDirectPayment && fromPaymentStep !== true) {
       setShowPaymentStep(true);
@@ -827,7 +848,7 @@ const CheckoutPage = () => {
       const taxAmount = pricingPreview?.taxTotal || 0;
       const orderData = {
         address: orderAddress,
-        paymentMode: "DIRECT",
+        paymentMode: isCodOrder ? "COD" : "DIRECT",
         directPaymentUtr: directProofList[0]?.utr || "",
         directPaymentMethod: needsDirectPayment ? directMethod : "",
         directPaymentScreenshot: directProofList[0]?.screenshot || "",
@@ -838,6 +859,7 @@ const CheckoutPage = () => {
         tipAmount: isTakeaway ? 0 : selectedTip,
         timeSlot: selectedTimeSlot,
         walletAmount: walletAmountToUse,
+        rewardWalletAmount: rewardAmountToUse,
         items: cart.map((item) => ({
           product: item.id || item._id,
           name: item.name,
@@ -950,7 +972,12 @@ const CheckoutPage = () => {
         // COD flow
         setShowPaymentStep(false);
         clearCart();
-        showToast("Order placed — the seller will verify your payment and accept the order.", "success");
+        showToast(
+          isCodOrder
+            ? "Order placed — please pay cash to the delivery partner."
+            : "Order placed — the seller will verify your payment and accept the order.",
+          "success",
+        );
         setOrderId(mainOrderId);
         setShowSuccess(true);
 
@@ -1220,7 +1247,7 @@ const CheckoutPage = () => {
               selectedTip={isTakeaway ? 0 : selectedTip}
               onSelectTip={setSelectedTip}
               tipAmounts={isTakeaway ? [] : tipAmounts}
-              walletAmountToUse={walletAmountToUse}
+              walletAmountToUse={totalWalletToUse}
               finalAmountToPay={finalAmountToPay}
               cartTotal={cartTotal}
               selectedCoupon={selectedCoupon}
@@ -1236,6 +1263,10 @@ const CheckoutPage = () => {
               onToggleWallet={() => setUseWallet((v) => !v)}
               walletBalance={user?.walletBalance || 0}
               walletAmountToUse={walletAmountToUse}
+              useRewardWallet={useRewardWallet}
+              onToggleRewardWallet={() => setUseRewardWallet((v) => !v)}
+              rewardWalletBalance={user?.rewardWalletBalance || 0}
+              rewardAmountToUse={rewardAmountToUse}
             />
 
             {/* Pay to Seller: the payment step (Pay Amount, UTR, screenshot) opens after "Order Now" */}
@@ -1246,7 +1277,7 @@ const CheckoutPage = () => {
                 amount={finalAmountToPay}
                 onSuccess={handlePlaceOrder}
                 isLoading={isPlacingOrder || isPreviewLoading || !pricingPreview}
-                text={finalAmountToPay === 0 ? (walletAmountToUse > 0 ? "Pay from Wallet" : "Place Free Order") : "Order Now"}
+                text={finalAmountToPay === 0 ? (totalWalletToUse > 0 ? "Pay from Wallet" : "Place Free Order") : "Order Now"}
               />
               <p className="text-center text-[10px] text-slate-400 font-bold mt-4 uppercase tracking-[0.1em]">
                 🔒 SSL encrypted secure checkout
@@ -1265,7 +1296,7 @@ const CheckoutPage = () => {
             amount={finalAmountToPay}
             onSuccess={handlePlaceOrder}
             isLoading={isPlacingOrder || isPreviewLoading || !pricingPreview}
-            text={finalAmountToPay === 0 ? (walletAmountToUse > 0 ? "Pay from Wallet" : "Place Free Order") : "Slide to Pay"}
+            text={finalAmountToPay === 0 ? (totalWalletToUse > 0 ? "Pay from Wallet" : "Place Free Order") : "Slide to Pay"}
           />
         </div>
       </div>
@@ -1291,7 +1322,7 @@ const CheckoutPage = () => {
             <div className="overflow-y-auto p-3">
               <DirectPaymentDetails
                 sellerBreakdowns={previewSellerBreakdowns}
-                walletAmount={walletAmountToUse}
+                walletAmount={totalWalletToUse}
                 groupTotal={Number(pricingPreview?.grandTotal || 0)}
                 method={directMethod}
                 onMethodChange={setDirectMethod}
