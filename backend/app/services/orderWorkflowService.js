@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
 import Order from "../models/order.js";
 import DeliveryAssignment from "../models/deliveryAssignment.js";
@@ -1333,7 +1334,8 @@ export async function requestHandoffOtpAtomic(deliveryId, orderId, lat, lng) {
     }
   }
 
-  const code = String(Math.floor(1000 + Math.random() * 9000)).padStart(4, "0");
+  // Cryptographically secure 4-digit OTP (1000-9999).
+  const code = String(crypto.randomInt(1000, 10000));
   const codeHash = OrderOtp.hashCode(code);
 
   // Mark previous OTPs as consumed (legacy parity) instead of deleting,
@@ -1491,21 +1493,36 @@ export async function verifyHandoffOtpAndDeliver(deliveryId, orderId, code) {
     throw err;
   }
 
-  const match = OrderOtp.hashCode(String(code)) === otp.codeHash;
+  const expectedHash = Buffer.from(String(otp.codeHash || ""), "utf8");
+  const givenHash = Buffer.from(OrderOtp.hashCode(String(code)), "utf8");
+  const match = expectedHash.length === givenHash.length && crypto.timingSafeEqual(expectedHash, givenHash);
   if (!match) {
-    otp.attempts += 1;
-    await otp.save();
+    // Atomic: parallel wrong guesses cannot get more than maxAttempts tries.
+    const counted = await OrderOtp.findOneAndUpdate(
+      { _id: otp._id, consumedAt: null, $expr: { $lt: ["$attempts", "$maxAttempts"] } },
+      { $inc: { attempts: 1 } },
+      { new: true },
+    );
+    const attempts = counted ? counted.attempts : otp.maxAttempts;
     const err = new Error("Invalid OTP. Please try again.");
     err.statusCode = statusCodeForOtpError("OTP_MISMATCH");
     err.code = "OTP_MISMATCH";
-    err.attemptsRemaining = otp.maxAttempts - otp.attempts;
+    err.attemptsRemaining = Math.max(0, otp.maxAttempts - attempts);
     throw err;
   }
 
-  await OrderOtp.updateOne(
-    { _id: otp._id },
+  // Atomic consume: the same OTP can complete the delivery only once.
+  const consumed = await OrderOtp.updateOne(
+    { _id: otp._id, consumedAt: null, $expr: { $lt: ["$attempts", "$maxAttempts"] } },
     { $set: { consumedAt: new Date() } },
   );
+  if (!consumed.modifiedCount) {
+    const err = new Error("OTP has already been used. Please generate a new OTP.");
+    err.statusCode = statusCodeForOtpError("OTP_CONSUMED");
+    err.code = "OTP_CONSUMED";
+    err.attemptsRemaining = 0;
+    throw err;
+  }
 
   const now = new Date();
 

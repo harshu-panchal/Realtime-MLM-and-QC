@@ -68,6 +68,11 @@ const ALLOWED_KEYS = [
   "posCommissionPercent",
   "sellerMinWalletBalance",
   "sellerMinWalletRecharge",
+  "companyBankDetails",
+  "walletDepositMinAmount",
+  "sellerSettlementEnabled",
+  "sellerSettlementTime",
+  "sellerSettlementMinAmount",
 ];
 
 function flattenForMongoSet(prefix, value, target) {
@@ -173,6 +178,18 @@ const updateSettingsSchema = Joi.object({
   posCommissionPercent: Joi.number().min(0).max(100),
   sellerMinWalletBalance: Joi.number().min(0),
   sellerMinWalletRecharge: Joi.number().min(1),
+  companyBankDetails: Joi.object({
+    accountHolderName: Joi.string().allow("").max(120),
+    bankName: Joi.string().allow("").max(120),
+    accountNumber: Joi.string().allow("").pattern(/^\d{6,18}$/).messages({ "string.pattern.base": "Company account number must be 6-18 digits" }),
+    ifsc: Joi.string().allow("").uppercase().pattern(/^[A-Z]{4}0[A-Z0-9]{6}$/).messages({ "string.pattern.base": "Company IFSC is not valid" }),
+    upiId: Joi.string().allow("").pattern(/^[\w.\-]{2,}@[a-zA-Z]{2,}$/).messages({ "string.pattern.base": "Company UPI ID is not valid" }),
+    qrImage: Joi.string().allow("").max(2000),
+  }).unknown(false),
+  walletDepositMinAmount: Joi.number().min(1),
+  sellerSettlementEnabled: Joi.boolean(),
+  sellerSettlementTime: Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).messages({ "string.pattern.base": "Settlement time must be HH:mm" }),
+  sellerSettlementMinAmount: Joi.number().min(1),
 }).unknown(false);
 
 /**
@@ -193,7 +210,7 @@ export const getPublicSettings = async (req, res) => {
       async () => {
         const existing = await Setting.findOne(filter)
           .select(
-            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent sellerMinWalletBalance sellerMinWalletRecharge createdAt",
+            "appName supportEmail supportPhone currencySymbol currencyCode timezone logoUrl faviconUrl customerSplashImage deliverySplashImage primaryColor secondaryColor returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled lowStockAlertsEnabled productApproval categoriesBanner homeVideoBanner vendorRegistrationFee riderRegistrationFee riderDailySubscriptionFee riderBaseEarning userWeeklySubscriptionFee withdrawalTdsPercent withdrawalServiceChargePercent withdrawalAdminChargePercent withdrawalQuickTransferPercent sellerSubscriptionFee sellerSubscriptionValidityDays posCommissionPercent sellerMinWalletBalance sellerMinWalletRecharge companyBankDetails walletDepositMinAmount sellerSettlementEnabled sellerSettlementTime sellerSettlementMinAmount createdAt",
           )
           .lean();
         return existing || null;
@@ -283,7 +300,7 @@ export const updateSettings = async (req, res) => {
 export const uploadSettingsImage = async (req, res) => {
   try {
     const type = (req.query.type || "logo").toLowerCase();
-    const validTypes = ["logo", "favicon", "categoriesbanner", "homevideobanner", "customersplash", "deliverysplash"];
+    const validTypes = ["logo", "favicon", "categoriesbanner", "homevideobanner", "customersplash", "deliverysplash", "companyqr"];
     if (!validTypes.includes(type)) {
       return handleResponse(res, 400, `type must be one of: ${validTypes.join(", ")}`);
     }

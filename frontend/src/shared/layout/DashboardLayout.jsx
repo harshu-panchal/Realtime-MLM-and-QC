@@ -19,6 +19,12 @@ import orderAlertSound from '@/assets/sounds/order_alert.mp3';
 
 const POLL_INTERVAL_MS = 15000;
 
+// 'Pay to Seller' order with a payment to verify (amount / UTR). An order paid fully
+// from the customer wallet has nothing to verify.
+const hasDirectPaymentProof = (order) =>
+    order?.paymentMode === 'DIRECT' &&
+    (Number(order?.directPayment?.amount || 0) > 0 || !!order?.directPayment?.utr);
+
 /** Match server `sellerPendingExpiresAt` — never reset to a full 60s when the modal opens late. */
 function secondsLeftUntilSellerExpiry(order) {
     if (!order) return 0;
@@ -484,8 +490,15 @@ const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => 
                                     You have a new order <span className="text-primary font-bold">#{newOrderAlert.orderId}</span> for <span className="text-slate-900 font-bold">₹{newOrderAlert.pricing?.total || newOrderAlert.total}</span>
                                 </p>
 
+                                {/* Paid fully from the customer wallet: nothing to verify, credited after delivery OTP */}
+                                {newOrderAlert.paymentMode === 'DIRECT' && !hasDirectPaymentProof(newOrderAlert) && Number(newOrderAlert.pricing?.walletAmount || 0) > 0 && (
+                                    <p className="w-full mb-6 rounded-2xl bg-emerald-50 border border-emerald-100 p-3 text-left text-xs font-semibold text-emerald-800">
+                                        Paid from customer wallet (₹{Number(newOrderAlert.pricing.walletAmount).toFixed(2)}). It is credited to your wallet after the delivery OTP is verified.
+                                    </p>
+                                )}
+
                                 {/* Pay to Seller: payment proof to verify before approving */}
-                                {newOrderAlert.paymentMode === 'DIRECT' && (
+                                {hasDirectPaymentProof(newOrderAlert) && (
                                     <div className="w-full mb-6 rounded-2xl bg-slate-50 border border-slate-100 p-3 text-left space-y-2">
                                         <p className="text-[11px] font-black uppercase tracking-wider text-slate-500">Verify payment</p>
                                         {Number(newOrderAlert.directPayment?.amount || 0) > 0 && (
@@ -530,14 +543,14 @@ const DashboardLayout = ({ children, navItems, title, panels, bottomItems }) => 
                                         className="flex items-center justify-center gap-2 py-4 rounded-2xl bg-slate-100 text-slate-600 font-bold hover:bg-slate-200 transition-colors"
                                     >
                                         <X className="h-5 w-5" />
-                                        {newOrderAlert.paymentMode === 'DIRECT' ? 'Reject' : 'Decline'}
+                                        {hasDirectPaymentProof(newOrderAlert) ? 'Reject' : 'Decline'}
                                     </button>
                                     <button
                                         onClick={() => handleAcceptOrder(newOrderAlert.orderId)}
                                         className="flex items-center justify-center gap-2 py-4 rounded-2xl bg-primary text-primary-foreground font-bold hover:bg-primary/90 shadow-xl shadow-primary/20 transition-all active:scale-95"
                                     >
                                         <Check className="h-5 w-5" />
-                                        {newOrderAlert.paymentMode === 'DIRECT' ? 'Approve' : 'Accept'}
+                                        {hasDirectPaymentProof(newOrderAlert) ? 'Approve' : 'Accept'}
                                     </button>
                                 </div>
                             </div>

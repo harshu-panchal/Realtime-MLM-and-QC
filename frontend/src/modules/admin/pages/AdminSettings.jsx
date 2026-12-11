@@ -89,6 +89,11 @@ const AdminSettings = () => {
         posCommissionPercent: 0,
         sellerMinWalletBalance: 0,
         sellerMinWalletRecharge: 100,
+        companyBankDetails: { accountHolderName: '', bankName: '', accountNumber: '', ifsc: '', upiId: '', qrImage: '' },
+        walletDepositMinAmount: 1,
+        sellerSettlementEnabled: false,
+        sellerSettlementTime: '10:00',
+        sellerSettlementMinAmount: 100,
         riderRegistrationFee: 500,
         riderDailySubscriptionFee: 0,
         riderBaseEarning: 25,
@@ -165,7 +170,7 @@ const AdminSettings = () => {
             showToast('Settings updated successfully', 'success');
         } catch (error) {
             console.error("Failed to update settings", error);
-            showToast('Failed to update settings', 'error');
+            showToast(error?.response?.data?.message || 'Failed to update settings', 'error');
         } finally {
             setIsSaving(false);
         }
@@ -183,6 +188,38 @@ const AdminSettings = () => {
                 [field]: !Boolean(prev.productApproval?.[field]),
             },
         }));
+    };
+
+    // Company bank account for wallet deposits (customer / seller / delivery).
+    const [companyQrUploading, setCompanyQrUploading] = useState(false);
+    const handleCompanyBankChange = (field, value) => {
+        setSettings((prev) => ({
+            ...prev,
+            companyBankDetails: { ...(prev.companyBankDetails || {}), [field]: value },
+        }));
+    };
+    const handleCompanyQrUpload = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            showToast('Please select an image file (PNG, JPG, etc.)', 'error');
+            return;
+        }
+        setCompanyQrUploading(true);
+        try {
+            const fd = new FormData();
+            fd.append('image', file);
+            const res = await adminApi.uploadSettingsImage(fd, 'companyQr');
+            const url = res.data?.result?.url || res.data?.url;
+            if (!url) throw new Error('No URL returned');
+            handleCompanyBankChange('qrImage', url);
+            showToast('QR uploaded. Click Save Changes to apply.', 'success');
+        } catch (err) {
+            showToast(err.response?.data?.message || 'Failed to upload QR', 'error');
+        } finally {
+            setCompanyQrUploading(false);
+        }
     };
 
     const handleLogoUpload = async (e) => {
@@ -640,6 +677,104 @@ const AdminSettings = () => {
                                             className={cn(
                                                 "inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform duration-200",
                                                 settings.productApproval?.sellerEditRequiresApproval ? "translate-x-7" : "translate-x-1"
+                                            )}
+                                        />
+                                    </button>
+                                </div>
+                            </div>
+                        </Card>
+                    )}
+
+                    {/* Wallet deposits (company bank) & automatic seller settlement */}
+                    {activeTab === 'general' && (
+                        <Card className="border-none shadow-xl ring-1 ring-slate-100 bg-white rounded-xl overflow-hidden">
+                            <div className="p-6 border-b border-slate-50 bg-slate-50/30">
+                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
+                                    Wallet &amp; Settlement
+                                </h3>
+                                <p className="text-xs font-bold text-slate-500 mt-1">Company bank account shown to customers, sellers and delivery partners for adding money, and the daily seller bank settlement (India time).</p>
+                            </div>
+                            <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {[
+                                    { key: 'accountHolderName', label: 'Company Account Holder Name' },
+                                    { key: 'bankName', label: 'Bank Name' },
+                                    { key: 'accountNumber', label: 'Account Number', clean: (v) => v.replace(/\D/g, '').slice(0, 18) },
+                                    { key: 'ifsc', label: 'IFSC', clean: (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) },
+                                    { key: 'upiId', label: 'UPI ID (optional)', clean: (v) => v.trim() },
+                                ].map(({ key, label, clean }) => (
+                                    <div key={key} className="space-y-3">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</label>
+                                        <input
+                                            type="text"
+                                            value={settings.companyBankDetails?.[key] ?? ''}
+                                            onChange={(e) => handleCompanyBankChange(key, clean ? clean(e.target.value) : e.target.value)}
+                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
+                                        />
+                                    </div>
+                                ))}
+                                <div className="space-y-3">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Payment QR (optional)</label>
+                                    <div className="flex items-center gap-3">
+                                        {settings.companyBankDetails?.qrImage ? (
+                                            <img src={settings.companyBankDetails.qrImage} alt="Company QR" className="h-16 w-16 rounded-xl border border-slate-200 object-contain bg-white" />
+                                        ) : (
+                                            <div className="h-16 w-16 rounded-xl border border-dashed border-slate-300 bg-slate-50" />
+                                        )}
+                                        <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+                                            {companyQrUploading ? 'Uploading...' : 'Upload QR'}
+                                            <input type="file" accept="image/*" className="hidden" onChange={handleCompanyQrUpload} disabled={companyQrUploading} />
+                                        </label>
+                                        {settings.companyBankDetails?.qrImage && (
+                                            <button type="button" onClick={() => handleCompanyBankChange('qrImage', '')} className="text-xs font-bold text-rose-600">Remove</button>
+                                        )}
+                                    </div>
+                                </div>
+                                {[
+                                    { key: 'walletDepositMinAmount', label: 'Minimum Wallet Deposit (₹)', def: 1, min: 1 },
+                                    { key: 'sellerSettlementMinAmount', label: 'Minimum Seller Settlement Amount (₹)', def: 100, min: 1 },
+                                ].map(({ key, label, def, min }) => (
+                                    <div key={key} className="space-y-3">
+                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</label>
+                                        <input
+                                            type="number"
+                                            min={min}
+                                            step="any"
+                                            value={settings[key] ?? def}
+                                            onChange={(e) => handleInputChange(key, Math.max(min, Number(e.target.value)))}
+                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
+                                        />
+                                    </div>
+                                ))}
+                                <div className="space-y-3">
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Daily Settlement Time (India, 24h)</label>
+                                    <input
+                                        type="time"
+                                        value={settings.sellerSettlementTime || '10:00'}
+                                        onChange={(e) => handleInputChange('sellerSettlementTime', e.target.value || '10:00')}
+                                        className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-brand-500/10 transition-all"
+                                    />
+                                </div>
+                                <div className="md:col-span-2 rounded-2xl bg-slate-50 border border-slate-200 px-5 py-4 flex items-center justify-between gap-4">
+                                    <div>
+                                        <p className="text-sm font-black text-slate-900">Automatic daily seller settlement</p>
+                                        <p className="text-xs font-bold text-slate-500 mt-1">
+                                            Every day at the time above, the seller wallet balance above the minimum wallet balance is sent to the seller's verified bank account (KYC-approved sellers only).
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={Boolean(settings.sellerSettlementEnabled)}
+                                        onClick={() => handleInputChange('sellerSettlementEnabled', !settings.sellerSettlementEnabled)}
+                                        className={cn(
+                                            "relative inline-flex h-7 w-14 shrink-0 items-center rounded-full transition-colors duration-200",
+                                            settings.sellerSettlementEnabled ? "bg-emerald-500" : "bg-slate-300"
+                                        )}
+                                    >
+                                        <span
+                                            className={cn(
+                                                "inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform duration-200",
+                                                settings.sellerSettlementEnabled ? "translate-x-7" : "translate-x-1"
                                             )}
                                         />
                                     </button>

@@ -341,6 +341,28 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
     }
   }
 
+  // Withdrawable wallet balance (all time): same formula as the withdrawal request
+  // (settled transactions incl. bank deposits − pending/processing withdrawals).
+  const [walletRow] = await Transaction.aggregate([
+    { $match: { user: deliveryBoyId, userModel: "Delivery" } },
+    {
+      $group: {
+        _id: null,
+        settled: { $sum: { $cond: [{ $eq: ["$status", "Settled"] }, "$amount", 0] } },
+        reserved: {
+          $sum: {
+            $cond: [
+              { $and: [{ $eq: ["$type", "Withdrawal"] }, { $in: ["$status", ["Pending", "Processing"]] }] },
+              { $abs: "$amount" },
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+  const walletBalance = roundCurrency((walletRow?.settled || 0) - (walletRow?.reserved || 0));
+
   return {
     totalEarnings,
     onlinePay,
@@ -349,6 +371,7 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
     cashCollected,
     chartData,
     transactions: transactions.slice(0, 20),
+    walletBalance,
   };
 }
 

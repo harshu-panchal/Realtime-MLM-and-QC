@@ -344,6 +344,11 @@ export const cancelOrder = async (req, res) => {
       });
     }
 
+    await Transaction.updateMany(
+      { reference: `SLR-WLT-${order.orderId}`, status: "Pending" },
+      { $set: { status: "Failed", "meta.cancelledAt": new Date(), "meta.cancelReason": "Cancelled by customer" } },
+    );
+
     if (order.paymentBreakdown?.grandTotal != null) {
       try {
         await reverseOrderFinanceOnCancellation(order._id, {
@@ -511,6 +516,23 @@ export const updateOrderStatus = async (req, res) => {
     }
     // -----------------------------
 
+    // An order paid (partly) from the customer wallet is completed only with the customer's
+    // delivery OTP (or by admin): the held wallet money is released to the seller after it.
+    if (
+      status === "delivered" &&
+      String(order.status || "").toLowerCase() !== "delivered" &&
+      !isAdmin &&
+      order.orderType !== "takeaway" &&
+      !order.otpValidatedAt &&
+      Number(order.pricing?.walletAmount || 0) > 0
+    ) {
+      return handleResponse(
+        res,
+        409,
+        "This order was paid from the customer's wallet. It is completed when the delivery partner verifies the customer's OTP.",
+      );
+    }
+
     const oldStatus = order.status;
     if (status) {
       order.status = status;
@@ -552,6 +574,11 @@ export const updateOrderStatus = async (req, res) => {
         { reference: canonicalOrderId },
         { status: "Failed" },
       );
+      // The wallet money held for the seller is not paid out: the customer gets it back.
+      await Transaction.updateMany(
+        { reference: `SLR-WLT-${canonicalOrderId}`, status: "Pending" },
+        { $set: { status: "Failed", "meta.cancelledAt": new Date(), "meta.cancelReason": String("Order cancelled" || "").slice(0, 200) } },
+      );
 
       emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_CANCELLED, {
         orderId: canonicalOrderId,
@@ -575,7 +602,7 @@ export const updateOrderStatus = async (req, res) => {
         await invalidate(buildKey("orders", "customer", `${order.customer.toString()}:*`));
       } catch (_) { /* non-critical */ }
 
-      await applyDeliveredSettlement(order, canonicalOrderId).catch((e) =>
+      await applyDeliveredSettlement(order, canonicalOrderId, { trustedDelivery: isAdmin }).catch((e) =>
         logger.warn("applyDeliveredSettlement non-fatal error", { error: e.message, orderId: canonicalOrderId })
       );
 
@@ -595,6 +622,23 @@ export const updateOrderStatus = async (req, res) => {
     }
 
     await order.save();
+
+    // Cancelled here (admin / legacy flow): give back the customer's wallet money and
+    // release the seller hold, same as the other cancellation paths (idempotent).
+    if (status === "cancelled" && oldStatus !== "cancelled" && order.paymentBreakdown?.grandTotal != null) {
+      try {
+        await reverseOrderFinanceOnCancellation(order._id, {
+          actorId: userId,
+          reason: "Order cancelled",
+        });
+      } catch (financeError) {
+        logger.warn("updateOrderStatus finance reversal failed", {
+          scope: "updateOrderStatus",
+          orderId: canonicalOrderId,
+          error: financeError.message,
+        });
+      }
+    }
 
     // Live update for the customer's order screen (status changed by seller / rider / admin).
     if (status && status !== oldStatus) {

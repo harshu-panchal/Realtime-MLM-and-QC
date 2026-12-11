@@ -120,6 +120,38 @@ const settingSchema = new mongoose.Schema(
             max: 100,
         },
 
+        // Company bank account shown to customers / sellers / riders for wallet deposits.
+        companyBankDetails: {
+            accountHolderName: { type: String, trim: true, default: "" },
+            bankName: { type: String, trim: true, default: "" },
+            accountNumber: { type: String, trim: true, default: "" },
+            ifsc: { type: String, trim: true, default: "" },
+            upiId: { type: String, trim: true, default: "" },
+            qrImage: { type: String, trim: true, default: "" },
+        },
+        // Minimum amount for one wallet deposit request (rupees).
+        walletDepositMinAmount: {
+            type: Number,
+            default: 1,
+            min: 1,
+        },
+        // Automatic daily seller bank settlement (Asia/Kolkata time).
+        sellerSettlementEnabled: {
+            type: Boolean,
+            default: false,
+        },
+        // "HH:mm" in Asia/Kolkata.
+        sellerSettlementTime: {
+            type: String,
+            default: "10:00",
+        },
+        // Settle only when the payable amount is at least this much (rupees).
+        sellerSettlementMinAmount: {
+            type: Number,
+            default: 100,
+            min: 1,
+        },
+
         // Branding
         logoUrl: { type: String, default: "/rlogo.png" },
         faviconUrl: { type: String, default: "/rlogo.png" },

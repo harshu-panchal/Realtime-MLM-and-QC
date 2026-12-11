@@ -16,6 +16,7 @@ import {
   verifyWalletRecharge,
   enforceSellerWalletStatus,
   paySellerSubscriptionFromWallet,
+  getSellerWalletBalance,
 } from "../services/sellerCommissionService.js";
 
 /* ===============================
@@ -259,6 +260,14 @@ export const requestWithdrawal = async (req, res) => {
       reference: `WDR-${Date.now()}`,
       meta: { transferType, withdrawalCharges: charges },
     });
+
+    // Two requests at the same moment (or an automatic settlement) could both pass the
+    // check above. Re-check after saving: if the wallet went below the minimum, undo this one.
+    const balanceAfter = await getSellerWalletBalance(sellerId);
+    if (balanceAfter < minWalletBalance - 0.001) {
+      await Transaction.deleteOne({ _id: withdrawal._id, status: "Pending" });
+      return handleResponse(res, 409, "Another withdrawal is being processed. Please check your balance and try again.");
+    }
 
     return handleResponse(
       res,
@@ -714,7 +723,13 @@ export const updateSellerPaymentDetails = async (req, res) => {
       return handleResponse(res, 400, "Add at least one: QR image, UPI ID or bank account (account number + IFSC)");
     }
 
-    seller.paymentDetails = { qrImage, upiId, accountHolderName, accountNumber, ifsc };
+    // Set field by field so admin bank verification / payout ids are kept
+    // (verification is matched against the account number, so a changed account is unverified).
+    seller.set("paymentDetails.qrImage", qrImage);
+    seller.set("paymentDetails.upiId", upiId);
+    seller.set("paymentDetails.accountHolderName", accountHolderName);
+    seller.set("paymentDetails.accountNumber", accountNumber);
+    seller.set("paymentDetails.ifsc", ifsc);
     await seller.save();
     return handleResponse(res, 200, "Payment details saved", pickPaymentDetails(seller.paymentDetails));
   } catch (error) {

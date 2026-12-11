@@ -1,0 +1,51 @@
+import express from 'express';
+import { requireAdmin } from '../../middleware/adminAuth.js';
+import { adminOfferRouter } from '../offerRoutes.js';
+import __auth from './auth.js';
+import __dashboard from './dashboard.js';
+import __orders from './orders.js';
+import __customers from './customers.js';
+import __drivers from './drivers.js';
+import __assignments from './assignments.js';
+import __logistics from './logistics.js';
+import __catalog from './catalog.js';
+import __categories from './categories.js';
+import __subcategories from './subcategories.js';
+import __banners from './banners.js';
+import __billing from './billing.js';
+import __zones from './zones.js';
+import __shops from './shops.js';
+import __live from './live.js';
+import __referrals from './referrals.js';
+import __finance from './finance.js';
+import __reports from './reports.js';
+import __notifications from './notifications.js';
+import __content from './content.js';
+
+const router = express.Router();
+
+router.use('/auth', __auth);
+// Everything below is for signed-in admins only.
+router.use(requireAdmin);
+router.use('/dashboard', __dashboard);
+router.use('/orders', __orders);
+router.use('/customers', __customers);
+router.use('/drivers', __drivers);
+router.use('/assignments', __assignments);
+router.use('/logistics', __logistics);
+router.use('/catalog', __catalog);
+router.use('/categories', __categories);
+router.use('/subcategories', __subcategories);
+router.use('/offers', adminOfferRouter);
+router.use('/banners', __banners);
+router.use('/billing', __billing);
+router.use('/zones', __zones);
+router.use('/shops', __shops);
+router.use('/live', __live);
+router.use('/referrals', __referrals);
+router.use('/finance', __finance);
+router.use('/reports', __reports);
+router.use('/notifications', __notifications);
+router.use('/content', __content);
+
+export default router;

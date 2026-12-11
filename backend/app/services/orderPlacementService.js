@@ -387,7 +387,11 @@ export async function placeOrderAtomic({
     const user = await User.findById(customerId).session(session);
     if (walletAmount > 0) {
       if (!user) throw new Error("User not found");
-      const canonicalBalance = await getCustomerBalance(customerId, { session });
+      // Check the same balance that is debited below: the canonical wallet when the
+      // flag is on, otherwise User.walletBalance (deposits / refunds credit both).
+      const canonicalBalance = isWalletRedemptionReducesPayableEnabled()
+        ? await getCustomerBalance(customerId, { session })
+        : roundCurrency(Number(user.walletBalance || 0));
       if (canonicalBalance < walletAmount) {
         throw new Error("Insufficient wallet balance");
       }
@@ -821,6 +825,28 @@ export async function placeOrderAtomic({
         checkoutGroupId,
       },
     }));
+    // Wallet part of a 'Pay to Seller' order: the customer paid it to the platform, so it is
+    // held for the seller (status Pending = not in the seller balance) and released to the
+    // seller wallet only after the delivery OTP is verified (orderSettlement.releaseOrderWalletHold).
+    for (const order of orders) {
+      if (order.paymentMode !== "DIRECT") continue;
+      const held = roundCurrency(Number(order.pricing?.walletAmount || 0));
+      if (held <= 0 || !order.seller) continue;
+      transactionRows.push({
+        user: order.seller,
+        userModel: "Seller",
+        order: order._id,
+        type: "Order Payment",
+        amount: held,
+        status: "Pending",
+        reference: `SLR-WLT-${order.orderId}`,
+        meta: {
+          checkoutGroupId,
+          walletHold: true,
+          heldPaise: Math.round(held * 100),
+        },
+      });
+    }
     if (transactionRows.length > 0) {
       await Transaction.create(transactionRows, { session, ordered: true });
     }

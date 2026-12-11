@@ -849,7 +849,8 @@ export async function reverseOrderFinanceOnCancellation(
           type: LEDGER_TRANSACTION_TYPE.WALLET_REFUND,
           direction: LEDGER_DIRECTION.CREDIT,
           amount: walletUsed,
-          paymentMode: "WALLET",
+          // LedgerEntry.paymentMode only accepts the order payment modes (ONLINE / COD / DIRECT).
+          paymentMode: order.paymentMode || null,
           description: `Refund for wallet payment: ${reason}`,
           reference: order.orderId,
         },

@@ -81,6 +81,12 @@ export const LEDGER_TRANSACTION_TYPE = {
   // the `LedgerEntry` collection were both bypassed, leaving every
   // wallet-using customer in permanent drift between the two ledgers.
   WALLET_PAYMENT: "WALLET_PAYMENT",
+  // Bank-transfer deposit approved by admin (customer / seller / rider wallet).
+  WALLET_DEPOSIT: "WALLET_DEPOSIT",
+  // Wallet money held for an order, released to the seller after delivery OTP.
+  ORDER_WALLET_HOLD_RELEASED: "ORDER_WALLET_HOLD_RELEASED",
+  // Automatic seller bank settlement (reserve on create, release on failure).
+  SELLER_SETTLEMENT: "SELLER_SETTLEMENT",
 };
 
 export const PAYOUT_TYPE = {

@@ -34,6 +34,10 @@ export const customerApi = {
     invalidateCache("/customer/transactions");
     return axiosInstance.post("/customer/wallet-transfer", data);
   },
+  // Add money by bank transfer (receipt + UTR, credited after admin verification)
+  getWalletDeposits: (params) => axiosInstance.get("/customer/wallet/deposits", { params }),
+  submitWalletDeposit: (formData) => axiosInstance.post("/customer/wallet/deposits", formData),
+  getWalletDepositReceipt: (id) => axiosInstance.get(`/customer/wallet/deposits/${id}/receipt`, { responseType: "blob" }),
   getProfile: () => getWithDedupe("/customer/profile", {}, { ttl: 5000 }), // Short cache for profile
   updateProfile: (data) => axiosInstance.put("/customer/profile", data),
   deleteAccount: () => axiosInstance.delete("/customer/delete-account"),

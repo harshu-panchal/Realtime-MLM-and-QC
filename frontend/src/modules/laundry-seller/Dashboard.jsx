@@ -122,8 +122,10 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
         )}
         {tab !== 'orders' &&
           (() => {
-            const pendingRequests = orders.orders.filter((o) => o.pendingChange?.canDecide).length
-            const awaitAccept = orders.orders.filter(
+            // null until the first load (or while it keeps failing): nothing to count yet.
+            const loaded = orders.orders ?? []
+            const pendingRequests = loaded.filter((o) => o.pendingChange?.canDecide).length
+            const awaitAccept = loaded.filter(
               (o) => o.status !== 'Cancelled' && !o.legacy && !o.accepted && o.stage === 0,
             ).length
             return (

@@ -9,3 +9,6 @@ coverage/
 # Server-Side Local Uploads
 public/uploads/*
 !public/uploads/.gitkeep
+
+# Private wallet deposit receipts (served only through authenticated routes)
+private_uploads/

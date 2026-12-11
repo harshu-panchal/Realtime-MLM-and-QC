@@ -28,6 +28,7 @@ import {
   ScrollText,
   Calculator,
   BadgePercent,
+  Landmark,
 } from "lucide-react";
 
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
@@ -65,6 +66,7 @@ const AdminWallet = React.lazy(() => import("../pages/AdminWallet"));
 const WithdrawalRequests = React.lazy(
   () => import("../pages/WithdrawalRequests"),
 );
+const WalletDeposits = React.lazy(() => import("../pages/WalletDeposits"));
 const SellerTransactions = React.lazy(
   () => import("../pages/SellerTransactions"),
 );
@@ -186,6 +188,12 @@ const navItems = [
     path: "/admin/withdrawals",
     icon: Banknote,
     color: "cyan",
+  },
+  {
+    label: "Deposits & Settlements",
+    path: "/admin/wallet-deposits",
+    icon: Landmark,
+    color: "emerald",
   },
   {
     label: "Seller Payments",
@@ -330,6 +338,7 @@ const AdminRoutes = () => {
         <Route path="/seller-commissions" element={<SellerCommissions />} />
         <Route path="/seller-delivery-boys" element={<SellerDeliveryBoys />} />
         <Route path="/withdrawals" element={<WithdrawalRequests />} />
+        <Route path="/wallet-deposits" element={<WalletDeposits />} />
         <Route path="/seller-transactions" element={<SellerTransactions />} />
         <Route path="/cash-collection" element={<CashCollection />} />
         <Route path="/employees" element={<EmployeeManagement />} />

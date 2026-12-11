@@ -17,7 +17,13 @@ import {
     findWalletTransferRecipient,
     transferWalletToWallet,
 } from "../controller/customerAuthController.js";
-import { verifyToken } from "../middleware/authMiddleware.js";
+import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
+import {
+    submitWalletDeposit,
+    getMyWalletDeposits,
+    getMyWalletDepositReceipt,
+    depositReceiptUpload,
+} from "../controller/walletDepositController.js";
 import {
     authRouteRateLimiter,
     createContentLengthGuard,
@@ -47,6 +53,10 @@ router.get("/withdrawals", verifyToken, getCustomerWithdrawals);
 router.get("/wallet-transfer/summary", verifyToken, getWalletTransferSummary);
 router.get("/wallet-transfer/recipient", verifyToken, findWalletTransferRecipient);
 router.post("/wallet-transfer", verifyToken, transferWalletToWallet);
+// Add money to wallet by bank transfer (receipt + UTR, credited after admin verification)
+router.get("/wallet/deposits", verifyToken, allowRoles("customer", "user"), getMyWalletDeposits);
+router.post("/wallet/deposits", verifyToken, allowRoles("customer", "user"), depositReceiptUpload, submitWalletDeposit);
+router.get("/wallet/deposits/:id/receipt", verifyToken, allowRoles("customer", "user"), getMyWalletDepositReceipt);
 
 // FCM push token registration
 router.post("/fcm-token", verifyToken, registerPushToken);

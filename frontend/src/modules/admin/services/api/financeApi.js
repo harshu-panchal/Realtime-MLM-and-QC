@@ -49,6 +49,21 @@ export const adminFinanceApi = {
     settleRiderCash: (data) => axiosInstance.post('/admin/settle-cash', data),
     getCashSettlementHistory: (params) =>
         axiosInstance.get('/admin/cash-history', { params }),
+
+    // Wallet deposits (bank transfer + receipt + UTR)
+    getWalletDeposits: (params) => axiosInstance.get('/admin/wallet-deposits', { params }),
+    getWalletDepositReceipt: (id) => axiosInstance.get(`/admin/wallet-deposits/${id}/receipt`, { responseType: 'blob' }),
+    approveWalletDeposit: (id, data) => axiosInstance.put(`/admin/wallet-deposits/${id}/approve`, data),
+    rejectWalletDeposit: (id, data) => axiosInstance.put(`/admin/wallet-deposits/${id}/reject`, data),
+
+    // Automatic seller settlement
+    getSettlements: (params) => axiosInstance.get('/admin/settlements', { params }),
+    runSettlementsNow: () => axiosInstance.post('/admin/settlements/run'),
+    completeSettlement: (id, data) => axiosInstance.put(`/admin/settlements/${id}/complete`, data),
+    failSettlement: (id, data) => axiosInstance.put(`/admin/settlements/${id}/fail`, data),
+    retrySettlement: (id) => axiosInstance.put(`/admin/settlements/${id}/retry`),
+    getSellerWallets: (params) => axiosInstance.get('/admin/seller-wallets', { params }),
+    setSellerBankVerified: (sellerId, data) => axiosInstance.put(`/admin/sellers/${sellerId}/bank-verification`, data),
 };
 
 export default adminFinanceApi;

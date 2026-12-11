@@ -236,7 +236,8 @@ const Dashboard = () => {
       directScreenshot: order.directPayment?.screenshot || "",
       directAmount: Number(order.directPayment?.amount || 0),
       directMethod: ({ qr: "QR", upi: "UPI", bank: "Bank Transfer" })[order.directPayment?.method] || "",
-      isDirect: order.paymentMode === "DIRECT" || order.payment?.method === "direct",
+      // Payment to verify (amount / UTR). An order paid fully from the customer wallet has none.
+      isDirect: (order.paymentMode === "DIRECT" || order.payment?.method === "direct") && (Number(order.directPayment?.amount || 0) > 0 || !!order.directPayment?.utr),
       paymentVerification: order.directPayment?.verification || "",
     };
   };

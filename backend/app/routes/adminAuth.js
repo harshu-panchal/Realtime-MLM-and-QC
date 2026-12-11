@@ -61,6 +61,19 @@ import {
 
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import {
+    adminGetWalletDeposits,
+    adminGetWalletDepositReceipt,
+    adminApproveWalletDeposit,
+    adminRejectWalletDeposit,
+    adminGetSettlements,
+    adminGetSellerWalletBalances,
+    adminSetSellerBankVerified,
+    adminRunSettlementsNow,
+    adminCompleteSettlementManually,
+    adminFailSettlementManually,
+    adminRetrySettlementPayout,
+} from "../controller/walletDepositController.js";
+import {
     adminBootstrapRateLimiter,
     authRouteRateLimiter,
     createContentLengthGuard,
@@ -264,6 +277,21 @@ router.get("/delivery-withdrawals", verifyToken, allowRoles("admin"), getDeliver
 router.get("/customer-withdrawals", verifyToken, allowRoles("admin"), getCustomerWithdrawals);
 router.get("/seller-transactions", verifyToken, allowRoles("admin"), getSellerTransactions);
 router.put("/withdrawals/:id", verifyToken, allowRoles("admin"), updateWithdrawalStatus);
+
+// Wallet deposits (bank transfer + receipt + UTR) from customers / sellers / riders
+router.get("/wallet-deposits", verifyToken, allowRoles("admin"), adminGetWalletDeposits);
+router.get("/wallet-deposits/:id/receipt", verifyToken, allowRoles("admin"), adminGetWalletDepositReceipt);
+router.put("/wallet-deposits/:id/approve", verifyToken, allowRoles("admin"), adminApproveWalletDeposit);
+router.put("/wallet-deposits/:id/reject", verifyToken, allowRoles("admin"), adminRejectWalletDeposit);
+
+// Automatic seller bank settlement
+router.get("/settlements", verifyToken, allowRoles("admin"), adminGetSettlements);
+router.post("/settlements/run", verifyToken, allowRoles("admin"), adminRunSettlementsNow);
+router.put("/settlements/:id/complete", verifyToken, allowRoles("admin"), adminCompleteSettlementManually);
+router.put("/settlements/:id/fail", verifyToken, allowRoles("admin"), adminFailSettlementManually);
+router.put("/settlements/:id/retry", verifyToken, allowRoles("admin"), adminRetrySettlementPayout);
+router.get("/seller-wallets", verifyToken, allowRoles("admin"), adminGetSellerWalletBalances);
+router.put("/sellers/:sellerId/bank-verification", verifyToken, allowRoles("admin"), adminSetSellerBankVerified);
 
 // =======================
 // SOS ALERTS

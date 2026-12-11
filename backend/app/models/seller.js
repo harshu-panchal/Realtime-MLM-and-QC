@@ -48,6 +48,14 @@ const sellerSchema = new mongoose.Schema(
       accountHolderName: { type: String, trim: true, default: "" },
       accountNumber: { type: String, trim: true, default: "" },
       ifsc: { type: String, trim: true, default: "" },
+      // Set by admin after checking the bank account; automatic settlement pays only verified accounts.
+      bankVerifiedAt: { type: Date, default: null },
+      // Account number that was verified (verification is lost if the seller changes it).
+      bankVerifiedAccount: { type: String, trim: true, default: "" },
+      // Payout provider (RazorpayX) ids, created on the first settlement.
+      payoutContactId: { type: String, trim: true, default: "" },
+      payoutFundAccountId: { type: String, trim: true, default: "" },
+      payoutFundAccountFor: { type: String, trim: true, default: "" },
     },
 
     // Header category chosen at registration (admin header categories, from DB).

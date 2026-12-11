@@ -269,6 +269,13 @@ export async function recordOrderSellerCommission(order) {
 }
 
 /* ---------------- Seller: summary ---------------- */
+// Rows shown in the seller wallet table: commission / recharge / subscriptions, bank deposits,
+// and the wallet part of 'Pay to Seller' orders (held until delivery OTP, then credited).
+const WALLET_TABLE_FILTER = [
+  { type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription", "Wallet Deposit"] } },
+  { type: "Order Payment", "meta.walletHold": true },
+];
+
 export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 20 } = {}) {
   try { await enforceSellerWalletStatus(sellerId); } catch (e) { console.error("wallet rules failed:", e.message); }
   const sellerOid = new mongoose.Types.ObjectId(String(sellerId));
@@ -293,12 +300,12 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
       { $match: { user: sellerOid, userModel: "Seller", type: "Wallet Recharge", status: "Settled" } },
       { $group: { _id: null, total: { $sum: "$amount" } } },
     ]),
-    Transaction.find({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription"] } })
+    Transaction.find({ user: sellerOid, userModel: "Seller", $or: WALLET_TABLE_FILTER })
       .sort({ createdAt: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
       .lean(),
-    Transaction.countDocuments({ user: sellerOid, userModel: "Seller", type: { $in: ["Seller Commission", "Wallet Recharge", "Seller Subscription", "Seller Daily Subscription"] } }),
+    Transaction.countDocuments({ user: sellerOid, userModel: "Seller", $or: WALLET_TABLE_FILTER }),
   ]);
 
   return {
@@ -319,7 +326,7 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
       reference: t.reference,
       amount: round2(t.amount),
       status: t.status,
-      orderId: t.meta?.orderId || null,
+      orderId: t.meta?.orderId || (String(t.reference || "").startsWith("SLR-WLT-") ? String(t.reference).slice(8) : null),
       paymentMode: t.meta?.paymentMode || null,
       saleAmount: t.meta?.saleAmount ?? null,
       commissionType: t.meta?.commissionType || null,

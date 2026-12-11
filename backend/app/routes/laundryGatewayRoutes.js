@@ -1,109 +1,66 @@
 /**
- * Passes laundry admin requests on to the laundry service (../laundry-backend),
- * which runs as its own process with its own database.
+ * The public laundry API. Each /api/laundry-* path is handed to the laundry module
+ * (app/laundry), which runs in this process and uses this database.
  *
- * Admins and customers log in once, here. This API checks that login and then
- * proves who they are to the laundry service with LAUNDRY_GATEWAY_KEY.
+ * Admins and customers log in once, here. These routes check that login and then
+ * tell the laundry module who it is through req.laundryGateway, which only server
+ * code can set. Drivers and laundry shops log in at the laundry module itself.
  *
- * Mount these before the body parsers: request bodies are streamed through.
+ * Mount these before the body parsers: the laundry module parses its own bodies.
  */
-import http from "node:http";
-import https from "node:https";
 import express from "express";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import Admin from "../models/admin.js";
 import Customer from "../models/customer.js";
 import logger from "../services/logger.js";
+import { laundryRouter } from "../laundry/index.js";
 
-const DEFAULT_SERVICE_URL = "http://localhost:5001";
-const MIN_KEY_LENGTH = 32;
-const TIMEOUT_MS = 30_000;
-const REQUEST_HEADERS = ["accept", "content-type", "content-length", "transfer-encoding"];
-const RESPONSE_HEADERS = ["content-type", "content-length", "content-disposition", "cache-control"];
-
-// The laundry service reads errors from an "error" field.
+// The laundry module reads errors from an "error" field.
 const fail = (res, status, error) => res.status(status).json({ success: false, error, message: error });
 
-function serviceUrl(path) {
-  const base = (process.env.LAUNDRY_API_URL || DEFAULT_SERVICE_URL).replace(/\/+$/, "");
-  return new URL(`${base}${path}`);
-}
-
-function forward(req, res, url, extraHeaders = {}) {
-  const headers = { ...extraHeaders };
-  for (const name of REQUEST_HEADERS) {
-    if (req.headers[name]) headers[name] = req.headers[name];
-  }
-
-  const client = url.protocol === "https:" ? https : http;
-  const upstream = client.request(url, { method: req.method, headers }, (reply) => {
-    res.status(reply.statusCode || 502);
-    for (const name of RESPONSE_HEADERS) {
-      if (reply.headers[name]) res.setHeader(name, reply.headers[name]);
-    }
-    reply.pipe(res);
-  });
-
-  upstream.setTimeout(TIMEOUT_MS, () => upstream.destroy(new Error("Timed out")));
-  upstream.on("error", (error) => {
-    logger.warn("Laundry service request failed", { message: error.message, path: url.pathname });
-    if (res.headersSent) return res.destroy();
-    return fail(res, 502, "The laundry service is not responding. Start it and try again.");
-  });
-  req.pipe(upstream);
-}
-
 /**
- * The laundry service address for a request under one of its APIs, or null if
- * the path climbs out of that API or asks for the service's own login.
+ * The laundry module's path for a request under one of its APIs, or null if the
+ * path climbs out of that API or (with own login) asks for that API's own login.
  */
-function insideApi(api, path) {
-  const root = serviceUrl(`/api/${api}/`).pathname;
-  const url = serviceUrl(`/api/${api}${path}`);
-  const allowed = url.pathname.startsWith(root) && !url.pathname.startsWith(`${root}auth/`);
-  return allowed ? url : null;
+function insideApi(api, url, { allowAuth = false } = {}) {
+  const root = `/api/${api}/`;
+  const target = new URL(`${root.slice(0, -1)}${url}`, "http://laundry.local");
+  const inside = target.pathname.startsWith(root) || target.pathname === root.slice(0, -1);
+  if (!inside || (!allowAuth && target.pathname.startsWith(`${root}auth/`))) return null;
+  return `${target.pathname}${target.search}`;
 }
 
-/** Answers with an error and returns null if the shared key is not configured. */
-function gatewayKey(res) {
-  const key = process.env.LAUNDRY_GATEWAY_KEY || "";
-  if (key.length >= MIN_KEY_LENGTH) return key;
-  fail(res, 503, "Laundry is not set up: LAUNDRY_GATEWAY_KEY is missing on the server.");
-  return null;
+/** Runs the request through the laundry module at its own path. */
+function handOver(req, res, next, path) {
+  req.url = path;
+  return laundryRouter(req, res, next);
 }
 
-/** /api/laundry-admin/* → the laundry service's /api/admin/* (admins only). */
+/** /api/laundry-admin/* → the laundry module's /api/admin/* (admins only). */
 export const laundryAdminGateway = express.Router();
 
 laundryAdminGateway.use(verifyToken, allowRoles("admin"));
-laundryAdminGateway.use(async (req, res) => {
-  const key = gatewayKey(res);
-  if (!key) return undefined;
-  const url = insideApi("admin", req.url);
-  if (!url) return fail(res, 404, "Not found");
+laundryAdminGateway.use(async (req, res, next) => {
+  const path = insideApi("admin", req.url);
+  if (!path) return fail(res, 404, "Not found");
 
-  // Recorded by the laundry service against the changes this admin makes.
+  // Recorded by the laundry module against the changes this admin makes.
   const admin = await Admin.findById(req.user.id)
     .select("email")
     .lean()
     .catch(() => null);
 
-  return forward(req, res, url, {
-    "x-gateway-key": key,
-    "x-gateway-role": "admin",
-    "x-admin-email": admin?.email || `admin:${req.user.id}`,
-  });
+  req.laundryGateway = { role: "admin", email: admin?.email || `admin:${req.user.id}` };
+  return handOver(req, res, next, path);
 });
 
-/** /api/laundry-app/* → the laundry service's /api/customer/* (customers only). */
+/** /api/laundry-app/* → the laundry module's /api/customer/* (customers only). */
 export const laundryCustomerGateway = express.Router();
 
 laundryCustomerGateway.use(verifyToken, allowRoles("customer", "user"));
-laundryCustomerGateway.use(async (req, res) => {
-  const key = gatewayKey(res);
-  if (!key) return undefined;
-  const url = insideApi("customer", req.url);
-  if (!url) return fail(res, 404, "Not found");
+laundryCustomerGateway.use(async (req, res, next) => {
+  const path = insideApi("customer", req.url);
+  if (!path) return fail(res, 404, "Not found");
 
   let customer;
   try {
@@ -119,57 +76,51 @@ laundryCustomerGateway.use(async (req, res) => {
     return fail(res, 403, "Log out and log in again to use laundry.");
   }
 
-  return forward(req, res, url, {
-    "x-gateway-key": key,
-    "x-gateway-role": "customer",
-    "x-customer-phone": customer.verifiedPhone,
-    // Names can use any script, which headers cannot carry as they are.
-    "x-customer-name": encodeURIComponent(customer.name || ""),
-    ...(req.headers["x-referral-code"] && { "x-referral-code": req.headers["x-referral-code"] }),
-  });
+  req.laundryGateway = {
+    role: "customer",
+    phone: customer.verifiedPhone,
+    name: customer.name || "",
+    referralCode: req.headers["x-referral-code"] || "",
+  };
+  return handOver(req, res, next, path);
 });
 
 /**
- * /api/laundry-driver/* → the laundry service's /api/driver/*. Drivers log in at
- * the laundry service itself, so their own token is passed on and checked there.
+ * /api/laundry-driver/* → the laundry module's /api/driver/*. Drivers log in at
+ * the laundry module itself, with their own token.
  */
 export const laundryDriverGateway = express.Router();
 
-laundryDriverGateway.use((req, res) => {
-  const root = serviceUrl("/api/driver/").pathname;
-  const url = serviceUrl(`/api/driver${req.url}`);
-  if (!url.pathname.startsWith(root)) return fail(res, 404, "Not found");
-  const { authorization } = req.headers;
-  return forward(req, res, url, authorization ? { authorization } : {});
+laundryDriverGateway.use((req, res, next) => {
+  const path = insideApi("driver", req.url, { allowAuth: true });
+  if (!path) return fail(res, 404, "Not found");
+  return handOver(req, res, next, path);
 });
 
 /**
- * /api/laundry-seller/* → the laundry service's /api/seller/*. Like drivers,
- * laundry shops log in at the laundry service itself.
+ * /api/laundry-seller/* → the laundry module's /api/seller/*. Like drivers,
+ * laundry shops log in at the laundry module itself.
  */
 export const laundrySellerGateway = express.Router();
 
-laundrySellerGateway.use((req, res) => {
-  const root = serviceUrl("/api/seller/").pathname;
-  const url = serviceUrl(`/api/seller${req.url}`);
-  if (!url.pathname.startsWith(root)) return fail(res, 404, "Not found");
-  const { authorization } = req.headers;
-  return forward(req, res, url, authorization ? { authorization } : {});
+laundrySellerGateway.use((req, res, next) => {
+  const path = insideApi("seller", req.url, { allowAuth: true });
+  if (!path) return fail(res, 404, "Not found");
+  return handOver(req, res, next, path);
 });
 
 /** Banner and offer pictures. Public, because <img> tags cannot send a login. */
 export const laundryMediaGateway = express.Router();
 
-// What the laundry service shows to anyone: the banner list and the policies.
-laundryMediaGateway.get("/banners", (req, res) => forward(req, res, serviceUrl("/api/banners")));
-laundryMediaGateway.get("/content/user", (req, res) => forward(req, res, serviceUrl("/api/content/user")));
+// What the laundry module shows to anyone: the banner list and the policies.
+laundryMediaGateway.get("/banners", (req, res, next) => handOver(req, res, next, "/api/banners"));
+laundryMediaGateway.get("/content/user", (req, res, next) => handOver(req, res, next, "/api/content/user"));
+laundryMediaGateway.get("/content/driver", (req, res, next) => handOver(req, res, next, "/api/content/driver"));
 
-laundryMediaGateway.get("/content/driver", (req, res) => forward(req, res, serviceUrl("/api/content/driver")));
-
-laundryMediaGateway.get("/:kind/:id/image", (req, res) => {
+laundryMediaGateway.get("/:kind/:id/image", (req, res, next) => {
   const { kind, id } = req.params;
   if (!["banners", "offers", "categories", "subcategories"].includes(kind) || !/^[a-f0-9]{24}$/i.test(id)) {
     return fail(res, 404, "Not found");
   }
-  return forward(req, res, serviceUrl(`/api/${kind}/${id}/image`));
+  return handOver(req, res, next, `/api/${kind}/${id}/image`);
 });

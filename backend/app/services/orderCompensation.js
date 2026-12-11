@@ -38,6 +38,11 @@ export async function compensateOrderCancellation(order, orderIdString, opts = {
     { reference: orderIdString },
     { status: "Failed" },
   );
+  // The wallet money held for the seller is not paid out: the customer gets it back.
+  await Transaction.updateMany(
+    { reference: `SLR-WLT-${existing?.orderId || orderIdString}`, status: "Pending" },
+    { $set: { status: "Failed", "meta.cancelledAt": new Date(), "meta.cancelReason": String(reason || "").slice(0, 200) } },
+  );
 
   if (existing?.checkoutGroupId) {
     const activeCount = await Order.countDocuments({
