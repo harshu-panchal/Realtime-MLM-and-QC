@@ -7,6 +7,7 @@ import { Commission, Refund, Withdrawal } from '../../models/Finance.js';
 import { OfferRedemption } from '../../models/OfferRedemption.js';
 import { SellerDriverPayout } from '../../models/SellerDriverPayout.js';
 import { driverStats } from '../../services/driverStats.js';
+import { getBalances } from '../../services/wallet.js';
 import { dateRange } from '../../utils/query.js';
 import { TIME_ZONE, dayKey } from '../../utils/time.js';
 import { toCsv } from '../../utils/csv.js';
@@ -21,6 +22,7 @@ const status = (order) => (order.cancelled ? 'Cancelled' : STAGES[order.stage]);
 const REPORTS = {
   async users(range) {
     const rows = await Customer.find({ joinedAt: range }).sort({ joinedAt: 1 }).populate('sponsor', 'name');
+    const balances = await getBalances(rows.map((c) => c._id));
     return [
       ['Joined', 'Name', 'Phone', 'Referral code', 'Sponsor', 'Account', 'Wallet'],
       ...rows.map((c) => [
@@ -30,7 +32,7 @@ const REPORTS = {
         c.referralCode,
         c.sponsor?.name ?? 'Company',
         c.status,
-        c.walletBalance,
+        balances.get(String(c._id)) ?? 0,
       ]),
     ];
   },

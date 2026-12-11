@@ -435,15 +435,18 @@ const WalletPage = ({ embedded = false, onBack, laundryMode = false } = {}) => {
             setLoading(true);
             try {
                 const customerToken = getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER);
+                // Each source is fetched independently so a failure in one (e.g. the main
+                // orders/profile call) never wipes out data the others already fetched
+                // successfully, such as the laundry wallet balance.
                 const [profileRes, ordersRes, txRes, laundryWalletRes, laundryOrdersRes] = await Promise.all([
-                    customerApi.getProfile(),
-                    customerApi.getMyOrders({ limit: 100 }),
+                    customerApi.getProfile().catch(() => null),
+                    customerApi.getMyOrders({ limit: 100 }).catch(() => null),
                     customerApi.getWalletTransactions({ limit: 100 }).catch(() => null),
                     customerToken ? laundryApi('/wallet', { token: customerToken }).catch(() => null) : Promise.resolve(null),
                     customerToken ? laundryApi('/orders', { token: customerToken }).catch(() => null) : Promise.resolve(null),
                 ]);
-                const profile = profileRes.data?.result ?? profileRes.data?.data ?? profileRes.data;
-                const rawOrders = ordersRes.data?.results ?? ordersRes.data?.result ?? [];
+                const profile = profileRes?.data?.result ?? profileRes?.data?.data ?? profileRes?.data;
+                const rawOrders = ordersRes?.data?.results ?? ordersRes?.data?.result ?? [];
                 const rawOrderList = Array.isArray(rawOrders) ? rawOrders : (rawOrders?.items ?? []);
                 const orders = Array.isArray(rawOrderList) ? rawOrderList : [];
                 const walletTxsRaw = txRes?.data?.result?.items ?? txRes?.data?.results ?? [];
