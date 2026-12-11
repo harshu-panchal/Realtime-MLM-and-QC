@@ -19,6 +19,14 @@ import { toast } from "sonner";
 import Button from "@/shared/components/ui/Button";
 import { deliveryApi } from "../../services/deliveryApi";
 import { useSettings } from "@core/context/SettingsContext";
+import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
+
+// Add money by bank transfer (receipt + UTR, credited after admin verification)
+const depositApi = {
+    list: deliveryApi.getWalletDeposits,
+    submit: deliveryApi.submitWalletDeposit,
+    receipt: deliveryApi.getWalletDepositReceipt,
+};
 
 const Withdrawals = () => {
     const navigate = useNavigate();
@@ -40,7 +48,8 @@ const Withdrawals = () => {
             const res = await deliveryApi.getEarnings();
             if (res.data.success) {
                 setStats({
-                    availableBalance: res.data.result.totalEarnings || 0,
+                    // Real withdrawable wallet balance (same as the server check); older servers send only totalEarnings.
+                    availableBalance: Number(res.data.result.walletBalance ?? res.data.result.totalEarnings ?? 0),
                     pendingWithdrawals: (res.data.result.recentTransactions || [])
                         .filter(t => t.type.includes('Withdrawal') && (t.status === 'Pending' || t.status === 'Processing'))
                         .reduce((acc, t) => acc + Math.abs(t.amount), 0),
@@ -139,6 +148,9 @@ const Withdrawals = () => {
                         />
                     </div>
                 </div>
+
+                {/* Add money by bank transfer */}
+                <WalletDepositSection api={depositApi} onCredited={fetchData} />
 
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

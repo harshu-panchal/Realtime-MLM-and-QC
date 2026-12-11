@@ -333,6 +333,16 @@ export const requestWithdrawal = async (req, res) => {
             meta: { transferType, withdrawalCharges: charges },
         });
 
+        // Two requests at the same moment could both pass the check above.
+        // Re-check after saving: if the balance went negative, undo this one.
+        const after = await Transaction.find({ user: deliveryBoyId, userModel: 'Delivery' }).select("status amount type").lean();
+        const afterBalance = after.filter(t => t.status === 'Settled').reduce((acc, t) => acc + t.amount, 0)
+            - after.filter(t => (t.status === 'Pending' || t.status === 'Processing') && t.type === 'Withdrawal').reduce((acc, t) => acc + Math.abs(t.amount), 0);
+        if (afterBalance < -0.001) {
+            await Transaction.deleteOne({ _id: withdrawal._id, status: "Pending" });
+            return handleResponse(res, 409, "Another withdrawal is being processed. Please check your balance and try again.");
+        }
+
         return handleResponse(res, 201, "Withdrawal request submitted successfully", withdrawal);
     } catch (error) {
         return handleResponse(res, 500, error.message);

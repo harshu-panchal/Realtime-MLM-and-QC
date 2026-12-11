@@ -1271,6 +1271,8 @@ const OrderDetailPage = () => {
                 <p className="text-sm font-bold text-slate-900">
                   {order.payment.method === "cash"
                     ? "Cash on Delivery"
+                    : order.payment.method === "direct" && !order.directPayment?.utr && !(Number(order.directPayment?.amount || 0) > 0) && Number(order.pricing?.walletAmount || 0) > 0
+                      ? `Paid from Wallet (₹${Number(order.pricing.walletAmount).toFixed(2)})`
                     : order.payment.method === "direct"
                       ? `Paid to Seller (UPI / QR / Bank)${order.directPayment?.utr ? ` • UTR ${order.directPayment.utr}` : ""}${order.directPayment?.verification === "completed" ? " • Payment Verified ✓" : order.directPayment?.verification === "incomplete" ? " • Payment Not Verified (contact seller)" : order.directPayment?.utr && String(order.status || "").toLowerCase() === "pending" ? " • Waiting for seller to verify payment" : ""}`
                       : order.payment.method}

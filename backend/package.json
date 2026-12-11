@@ -12,7 +12,12 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:finance-flow": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --testPathPatterns=finance-.*\\.test\\.js",
     "test:finance-e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand --detectOpenHandles --testPathPatterns=finance-api-e2e\\.test\\.js",
-    "test:delivery-broadcast": "node scripts/test-delivery-broadcast-flow.js"
+    "test:delivery-broadcast": "node scripts/test-delivery-broadcast-flow.js",
+    "test:laundry": "node --test --test-concurrency=1 app/laundry/tests/*.test.js",
+    "laundry:seed": "node app/laundry/scripts/seed.js",
+    "laundry:create-admin": "node app/laundry/scripts/createAdmin.js",
+    "laundry:approve-driver": "node app/laundry/scripts/approveDriver.js",
+    "laundry:migrate-driver-payout": "node app/laundry/scripts/migrateDriverPayoutConfig.js"
   },
   "jest": {
     "testEnvironment": "node",
@@ -69,6 +74,7 @@
     "@types/jest": "^30.0.0",
     "fast-check": "^4.5.3",
     "jest": "^30.2.0",
+    "mongodb-memory-server": "^11.5.0",
     "nodemon": "^3.1.14",
     "supertest": "^7.2.2"
   },

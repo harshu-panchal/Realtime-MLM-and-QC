@@ -1,5 +1,9 @@
+import mongoose from "mongoose";
 import Transaction from "../models/transaction.js";
 import Seller from "../models/seller.js";
+import { createLedgerEntry } from "./finance/ledgerService.js";
+import { getOrCreateWallet } from "./finance/walletService.js";
+import { LEDGER_DIRECTION, LEDGER_TRANSACTION_TYPE, OWNER_TYPE } from "../constants/finance.js";
 import {
   handleCodOrderFinance,
   settleDeliveredOrder,
@@ -8,9 +12,71 @@ import { processBinaryCommission } from "./mlmService.js";
 import { recordOrderSellerCommission, enforceSellerWalletStatus } from "./sellerCommissionService.js";
 
 /**
+ * Wallet part of a 'Pay to Seller' order is held (seller Transaction "Order Payment",
+ * reference SLR-WLT-<orderId>, status Pending) and credited to the seller wallet only
+ * when delivery is confirmed: customer OTP verified, takeaway picked up, or admin.
+ * The status guard makes it run once (no duplicate seller credit on retries).
+ */
+export async function releaseOrderWalletHold(order, orderIdString, { trustedDelivery = false } = {}) {
+  const confirmed = !!order.otpValidatedAt || order.orderType === "takeaway" || trustedDelivery;
+  if (!confirmed) return null;
+  const reference = `SLR-WLT-${orderIdString}`;
+  const session = await mongoose.startSession();
+  let released = null;
+  try {
+    await session.withTransaction(async () => {
+      released = await Transaction.findOneAndUpdate(
+        { reference, status: "Pending" },
+        {
+          $set: {
+            status: "Settled",
+            "meta.releasedAt": new Date(),
+            "meta.releasedBy": order.otpValidatedAt ? "delivery_otp" : order.orderType === "takeaway" ? "takeaway_pickup" : "admin",
+          },
+        },
+        { new: true, session },
+      );
+      if (!released) return;
+      // Double entry: held customer money (admin escrow) moves to the seller wallet.
+      const sellerWallet = await getOrCreateWallet(OWNER_TYPE.SELLER, released.user, { session });
+      const adminWallet = await getOrCreateWallet(OWNER_TYPE.ADMIN, null, { session });
+      const common = {
+        orderId: released.order,
+        type: LEDGER_TRANSACTION_TYPE.ORDER_WALLET_HOLD_RELEASED,
+        amount: Math.abs(released.amount),
+        paymentMode: "DIRECT",
+        reference,
+        correlationId: reference,
+        metadata: { orderId: orderIdString },
+      };
+      await createLedgerEntry(
+        { ...common, walletId: adminWallet._id, actorType: OWNER_TYPE.ADMIN, actorId: null, direction: LEDGER_DIRECTION.DEBIT, description: `Order wallet hold released (order ${orderIdString})`, idempotencyKey: `${reference}-ESCROW` },
+        { session },
+      );
+      await createLedgerEntry(
+        { ...common, walletId: sellerWallet._id, actorType: OWNER_TYPE.SELLER, actorId: released.user, direction: LEDGER_DIRECTION.CREDIT, description: `Wallet payment for order ${orderIdString} credited after delivery`, idempotencyKey: `${reference}-SELLER` },
+        { session },
+      );
+    });
+  } finally {
+    session.endSession();
+  }
+  return released;
+}
+
+/**
  * Financial side effects when order becomes delivered (mirrors orderController).
  */
-export async function applyDeliveredSettlement(order, orderIdString) {
+export async function applyDeliveredSettlement(order, orderIdString, { trustedDelivery = false } = {}) {
+  // Wallet-paid part of a 'Pay to Seller' order → seller wallet (after OTP). Done first so a
+  // later settlement error cannot leave it on hold. Commission is deducted below as usual,
+  // so the seller nets the payable amount.
+  try {
+    await releaseOrderWalletHold(order, orderIdString, { trustedDelivery });
+  } catch (e) {
+    console.error(`Order wallet hold release failed for ${orderIdString}:`, e.message);
+  }
+
   const settled = await settleDeliveredOrder(order._id);
 
   const method = (order.payment?.method || "").toLowerCase();

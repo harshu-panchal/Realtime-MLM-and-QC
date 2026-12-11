@@ -7,6 +7,14 @@ import { useSettings } from '@core/context/SettingsContext';
 import { getStoredAuthToken } from '@core/utils/authStorage';
 import { STORAGE_KEYS } from '@core/utils/storage';
 import { api as laundryApi } from '@modules/laundry-app/api/client';
+import WalletDepositSection from '@shared/components/wallet/WalletDepositSection';
+
+// Add money by bank transfer (receipt + UTR, credited after admin verification)
+const depositApi = {
+    list: customerApi.getWalletDeposits,
+    submit: customerApi.submitWalletDeposit,
+    receipt: customerApi.getWalletDepositReceipt,
+};
 
 const TRANSFER_LABELS = { bank_transfer: 'Bank Transfer', wallet_to_wallet: 'Wallet to Wallet', quick_transfer: 'Quick Transfer' };
 const CHANNEL_FILTERS = [
@@ -499,6 +507,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                         )}
                     </div>
                 )}
+
+                {/* Add money by bank transfer */}
+                <WalletDepositSection api={depositApi} onCredited={() => setReloadKey((k) => k + 1)} />
 
                 {/* MLM Earnings Breakdown Card */}
                 <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 rounded-3xl border border-amber-100 p-5 shadow-xs">
