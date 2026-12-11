@@ -74,13 +74,13 @@ function placeLegs({ customer, body, methods, zones, shop, settings, strict = tr
 
 /** The general rules for the booking, from the customer's zone, or the shop's for a walk-in. */
 function rulesForBooking(settings, zones, shop, zone) {
-  return rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null));
+  return rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
 }
 
 /** Fees and billing for the chosen methods. */
 function pricing({ settings, zones, shop, methods, zone, returnZone, address, returnAddress }) {
   const rules = rulesForBooking(settings, zones, shop, zone);
-  const returnRules = returnZone ? rulesFor(settings, returnZone) : rules;
+  const returnRules = returnZone ? rulesFor(settings, returnZone, L.vendorOf(shop)) : rules;
   const fees = L.legFees(settings, shop, methods, {
     pickupBilling: rules.billing,
     returnBilling: returnRules.billing,
@@ -204,7 +204,7 @@ function optionsView({ settings, zones, shop, customer, query }) {
   const main = address ? placeIn(zones, address.location) : { zone: null, outside: false };
   const back = returnAddress ? placeIn(zones, returnAddress.location) : { zone: null, outside: false };
   const rules = rulesForBooking(settings, zones, shop, main.zone);
-  const returnRules = back.zone ? rulesFor(settings, back.zone) : rules;
+  const returnRules = back.zone ? rulesFor(settings, back.zone, L.vendorOf(shop)) : rules;
   const fees = L.legFees(
     settings,
     shop,

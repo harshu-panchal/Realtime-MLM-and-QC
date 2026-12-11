@@ -48,6 +48,10 @@ const isSelfCollection = (order) => methodsOf(order).ret === RETURN.SELF;
 
 const hasShopAddress = (shop) => text(shop?.address).length >= 5 && hasPoint(shop?.location);
 
+/** A shop as `rulesFor`'s flat `{address, lat, lng}` vendor, or null without a pin. */
+const vendorOf = (shop) =>
+  hasPoint(shop?.location) ? { address: shop.address, lat: shop.location.lat, lng: shop.location.lng } : null;
+
 /** The zone the shop is pinned in, or null. */
 const shopZone = (zones, shop) => zoneAt(zones, shop?.location);
 
@@ -269,9 +273,9 @@ function legPlace(order, trip) {
 function sellerEngaged(order) {
   return Boolean(
     order.sellerAcceptedAt ||
-      order.stage > STAGE.BOOKED ||
-      order.shopReceivedAt ||
-      (order.assignment?.state && order.assignment.state !== 'AWAITING_ESTIMATE'),
+    order.stage > STAGE.BOOKED ||
+    order.shopReceivedAt ||
+    (order.assignment?.state && order.assignment.state !== 'AWAITING_ESTIMATE'),
   );
 }
 
@@ -465,6 +469,7 @@ module.exports = {
   isSelfDropOff,
   isSelfCollection,
   hasShopAddress,
+  vendorOf,
   shopZone,
   optionsFor,
   bookable,

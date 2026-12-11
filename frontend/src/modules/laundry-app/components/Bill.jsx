@@ -12,6 +12,8 @@ export default function Bill({ items = [], bill }) {
   const showEligible = hasDiscount && bill.eligibleAmount > 0
   const walletDeduction = bill.walletDeduction ?? 0
   const finalPayable = bill.finalPayable ?? Math.max(0, bill.total - walletDeduction)
+  const pickupFee = bill.pickupFee ?? 0
+  const deliveryFee = bill.deliveryFee ?? 0
 
   // [label, shown value, style]
   const rows = [
@@ -27,6 +29,8 @@ export default function Bill({ items = [], bill }) {
       formatRupees(bill.discountedServiceAmount ?? bill.subtotal - bill.discount),
       'bill__muted',
     ],
+    pickupFee > 0 && ['Pickup charge', formatRupees(pickupFee), 'bill__muted'],
+    deliveryFee > 0 && ['Delivery charge', formatRupees(deliveryFee), 'bill__muted'],
     gst.enabled && ['CGST', formatRupees(cgst), 'bill__muted'],
     gst.enabled && ['SGST', formatRupees(sgst), 'bill__muted'],
     !gst.enabled && bill.tax > 0 && ['Applicable taxes', formatRupees(bill.tax), 'bill__muted'],

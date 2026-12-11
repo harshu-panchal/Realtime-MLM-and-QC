@@ -136,7 +136,7 @@ async function plan(order, actor, input, { customer } = {}) {
   }
 
   // The time: a new one if asked, else the current one if it still fits the new method.
-  const rules = rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null));
+  const rules = rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
   const slots = L.legSlots(toMethod, { settings, shop, zoneSlots: rules.slots });
   const details = leg === 'pickup' ? order.pickupDetails : order.returnDetails;
   let day = leg === 'pickup' ? (text(input?.day) || order.pickupDay) : order.deliveryDay;
