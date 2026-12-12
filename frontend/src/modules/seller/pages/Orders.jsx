@@ -26,13 +26,32 @@ import { cn } from '@/lib/utils';
 
 // Orders Page
 
+// Display-only helpers (design)
+const getInitials = (name = '') => {
+    const parts = String(name).trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return 'U';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+const statusPillCls = (status) => {
+    const s = String(status || '').toLowerCase();
+    if (s === 'pending') return 'bg-amber-100 text-amber-700';
+    if (s === 'confirmed') return 'bg-emerald-100 text-emerald-700';
+    if (s === 'packed') return 'bg-indigo-100 text-indigo-700';
+    if (s === 'out_for_delivery') return 'bg-purple-100 text-purple-700';
+    if (s === 'delivered') return 'bg-sky-100 text-sky-700';
+    if (s === 'cancelled') return 'bg-rose-100 text-rose-700';
+    return 'bg-slate-100 text-slate-700';
+};
+
 import { MagicCard } from '@/components/ui/magic-card';
 import { BlurFade } from '@/components/ui/blur-fade';
 import ShimmerButton from '@/components/ui/shimmer-button';
 import { sellerApi } from '../services/sellerApi';
 import { useToast } from '@shared/components/ui/Toast';
 import { getLegacyStatusFromOrder } from '@/shared/utils/orderStatus';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ShoppingCart, Hourglass, Check, Truck } from 'lucide-react';
 import Pagination from '@shared/components/ui/Pagination';
 import { DatePicker } from "@/components/ui/date-picker";
 import { getOrderStatusVariant } from '../components/orders';
@@ -214,30 +233,30 @@ const Orders = () => {
         {
             label: 'Total Orders',
             value: summary.totalOrders,
-            icon: HiOutlineArchiveBoxXMark,
-            color: 'text-brand-600',
-            bg: 'bg-brand-50'
+            icon: ShoppingCart,
+            color: 'text-sky-600',
+            bg: 'bg-sky-100'
         },
         {
             label: 'Pending',
             value: summary.pending,
-            icon: HiOutlineClock,
-            color: 'text-amber-600',
-            bg: 'bg-amber-50'
+            icon: Hourglass,
+            color: 'text-orange-500',
+            bg: 'bg-orange-100'
         },
         {
             label: 'Confirmed',
             value: summary.confirmed,
-            icon: HiOutlineCheck,
-            color: 'text-brand-600',
-            bg: 'bg-brand-50'
+            icon: Check,
+            color: 'text-emerald-600',
+            bg: 'bg-emerald-100'
         },
         {
             label: 'Delivered',
             value: summary.delivered,
-            icon: HiOutlineCheck,
-            color: 'text-brand-600',
-            bg: 'bg-brand-50'
+            icon: Truck,
+            color: 'text-blue-600',
+            bg: 'bg-blue-100'
         }
     ], [summary]);
 
@@ -322,14 +341,19 @@ const Orders = () => {
             <BlurFade delay={0.1}>
                 {/* Page Header */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-                    <div className="min-w-0">
-                        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex flex-wrap items-center gap-2">
-                            Order Management
-                            <Badge variant="primary" className="text-[10px] px-1.5 py-0 font-bold tracking-wider uppercase bg-brand-100 text-brand-700">Real-time</Badge>
-                        </h1>
-                        <p className="text-slate-600 text-sm sm:text-base mt-0.5 font-medium">Process and track your customer orders with ease.</p>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-3">
+                            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                                Order Management
+                            </h1>
+                            <span className="inline-flex items-center gap-1.5 shrink-0 mt-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] sm:text-xs font-bold uppercase tracking-wider">
+                                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                                Real-time
+                            </span>
+                        </div>
+                        <p className="text-slate-600 text-sm sm:text-base mt-1 font-medium">Process and track your customer orders with ease.</p>
                     </div>
-                    <div className="flex gap-2 flex-shrink-0">
+                    <div className="flex gap-2 flex-shrink-0 justify-end">
                         <Button
                             onClick={exportOrders}
                             variant="outline"
@@ -360,68 +384,59 @@ const Orders = () => {
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                         {stats.map((stat, i) => (
                             <BlurFade key={i} delay={0.1 + (i * 0.05)}>
-                                <MagicCard
-                                    className="border-none shadow-sm ring-1 ring-slate-100 p-0 overflow-hidden group bg-white"
-                                    gradientColor={stat.bg.includes('indigo') ? "#eef2ff" : stat.bg.includes('amber') ? "#fffbeb" : stat.bg.includes('emerald') ? "#ecfdf5" : "#fff1f2"}
-                                >
-                                    <div className="flex items-center gap-2 sm:gap-3 p-3 sm:p-4 relative z-10">
-                                        <div className={cn("h-10 w-10 sm:h-12 sm:w-12 rounded-lg flex items-center justify-center transition-transform group-hover:scale-110 duration-300 shadow-sm shrink-0", stat.bg, stat.color)}>
-                                            <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" />
+                                <div className="group bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                                    <div className="flex items-center gap-3 p-3 sm:p-4">
+                                        <div className={cn("h-11 w-11 sm:h-12 sm:w-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 duration-300 shrink-0", stat.bg, stat.color)}>
+                                            <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={2.2} />
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest truncate">{stat.label}</p>
-                                            <h4 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">{stat.value}</h4>
+                                            <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider truncate">{stat.label}</p>
+                                            <h4 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">{stat.value}</h4>
                                         </div>
                                     </div>
-                                </MagicCard>
+                                </div>
                             </BlurFade>
                         ))}
                     </div>
 
                     {/* Main Content Area */}
                     <BlurFade delay={0.3}>
-                        <Card className="border-none shadow-xl ring-1 ring-slate-100 rounded-lg bg-white overflow-visible">
+                        <div className="md:bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-sm overflow-visible">
                             {/* Tabs */}
-                            <div className="border-b border-slate-100 bg-slate-50/30 overflow-x-auto scrollbar-hide">
-                                <div className="flex px-3 sm:px-6 items-center min-w-max">
+                            <div className="overflow-x-auto scrollbar-hide md:border-b md:border-slate-100">
+                                <div className="flex gap-2 py-1 md:px-4 md:py-3 items-center min-w-max">
                                     {tabs.map((tab) => (
                                         <button
                                             key={tab}
                                             onClick={() => setActiveTab(tab)}
                                             className={cn(
-                                                "relative py-3 sm:py-4 px-2.5 sm:px-4 text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-300",
+                                                "px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap border transition-all duration-200",
                                                 activeTab === tab
-                                                    ? "text-primary scale-105"
-                                                    : "text-slate-600 hover:text-slate-700"
+                                                    ? "bg-primary border-primary text-white shadow-sm"
+                                                    : "bg-white border-slate-200 text-slate-700 hover:border-primary/40 hover:text-primary"
                                             )}
                                         >
                                             {tab}
-                                            {activeTab === tab && (
-                                                <motion.div
-                                                    layoutId="tab-underline"
-                                                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full mx-2 sm:mx-4"
-                                                />
-                                            )}
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             {/* Toolbox */}
-                            <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+                            <div className="py-3 md:p-4 md:border-b md:border-slate-100 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
                                 <div className="relative flex-1 group w-full">
-                                    <HiOutlineMagnifyingGlass className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 group-focus-within:text-primary transition-all" />
+                                    <HiOutlineMagnifyingGlass className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 group-focus-within:text-primary transition-all" />
                                     <input
                                         type="text"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
-                                        placeholder="Search by Order ID or Customer Name..."
-                                        className="w-full pl-10 pr-4 py-2.5 bg-slate-100/50 border-none rounded-lg text-sm font-semibold text-slate-700 placeholder:text-slate-500 focus:ring-2 focus:ring-primary/5 transition-all outline-none"
+                                        placeholder="Search by Order ID or Customer"
+                                        className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 placeholder:text-slate-500 placeholder:font-medium focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none"
                                     />
                                 </div>
-                                <div className="flex gap-3 shrink-0 w-full lg:w-auto items-center justify-end flex-wrap">
-                                    <div className="flex items-center gap-2 w-full sm:w-auto justify-end sm:justify-start">
-                                        <div className="w-full sm:w-32">
+                                <div className="flex gap-3 shrink-0 w-full lg:w-auto items-center justify-between lg:justify-end">
+                                    <div className="grid grid-cols-2 gap-3 flex-1 lg:flex-none lg:flex lg:items-center lg:gap-2">
+                                        <div className="w-full lg:w-36">
                                             <DatePicker
                                                 value={startDate}
                                                 max={todayStr}
@@ -447,10 +462,10 @@ const Orders = () => {
                                                 placeholder="From date"
                                             />
                                         </div>
-                                        <span className="text-xs font-semibold text-slate-600 hidden sm:inline">
+                                        <span className="text-xs font-semibold text-slate-600 hidden lg:inline">
                                             to
                                         </span>
-                                        <div className="w-full sm:w-32 mt-2 sm:mt-0">
+                                        <div className="w-full lg:w-36">
                                             <DatePicker
                                                 value={endDate}
                                                 max={todayStr}
@@ -483,7 +498,7 @@ const Orders = () => {
                                     <button
                                         type="button"
                                         onClick={() => { setStartDate(''); setEndDate(''); setPage(1); }}
-                                        className="text-xs font-semibold text-slate-600 hover:text-slate-700"
+                                        className="text-xs sm:text-sm font-bold text-primary hover:underline whitespace-nowrap shrink-0"
                                     >
                                         Clear dates
                                     </button>
@@ -491,9 +506,9 @@ const Orders = () => {
                             </div>
 
                             {/* Mobile: Card list */}
-                            <div className="md:hidden p-3 sm:p-4 space-y-3">
+                            <div className="md:hidden space-y-3">
                                 {filteredOrders.length === 0 ? (
-                                    <div className="flex flex-col items-center justify-center py-12 px-4">
+                                    <div className="flex flex-col items-center justify-center py-12 px-4 bg-white rounded-2xl border border-slate-200">
                                         <div className="h-14 w-14 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300 mb-3">
                                             <HiOutlineInboxStack className="h-7 w-7" />
                                         </div>
@@ -510,37 +525,35 @@ const Orders = () => {
                                             initial={{ opacity: 0, y: 10 }}
                                             animate={{ opacity: 1, y: 0 }}
                                             exit={{ opacity: 0, scale: 0.95 }}
-                                            className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm active:bg-slate-50/50"
+                                            className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm active:bg-slate-50/50"
                                         >
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0 flex-1" onClick={() => handleViewDetails(order)}>
-                                                    <p className="text-xs font-black text-slate-900 truncate">#{order.id}</p>
-                                                    <p className="text-xs font-semibold text-slate-600 mt-0.5 flex items-center gap-1">
-                                                        <HiOutlineCalendarDays className="h-3 w-3 shrink-0" />
-                                                        {order.date} • {order.time}
+                                                    <p className="text-base font-black text-slate-900 truncate">#{order.id}</p>
+                                                    <p className="text-xs font-semibold text-slate-600 mt-1 flex items-center gap-3 flex-wrap">
+                                                        <span className="inline-flex items-center gap-1">
+                                                            <HiOutlineCalendarDays className="h-3.5 w-3.5 shrink-0" />
+                                                            {order.date}
+                                                        </span>
+                                                        {order.time && (
+                                                            <span className="inline-flex items-center gap-1">
+                                                                <HiOutlineClock className="h-3.5 w-3.5 shrink-0" />
+                                                                {order.time}
+                                                            </span>
+                                                        )}
                                                     </p>
-                                                    <div className="flex items-center gap-2 mt-2">
-                                                        <div className="h-7 w-7 rounded-full bg-slate-900 flex items-center justify-center text-[10px] font-black text-white shrink-0">
-                                                            {order.customer.avatar}
-                                                        </div>
-                                                        <p className="text-xs font-bold text-slate-800 truncate">{order.customer.name}</p>
-                                                    </div>
-                                                    <p className="text-sm font-black text-slate-900 mt-2">₹{order.total.toLocaleString()}</p>
                                                 </div>
-                                                <div className="flex flex-col items-end gap-2 shrink-0">
+                                                <div className="flex flex-col items-end gap-1.5 shrink-0">
                                                     {order.orderType === 'takeaway' && (<span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">Takeaway</span>)}
-                                                    <Badge variant={getStatusColor(order.status)} className="text-[10px] font-black uppercase px-2 py-0">
-                                                        {order.status}
-                                                    </Badge>
+                                                    <div className="relative">
                                                     <select
                                                         value={order.status}
                                                         onChange={(e) => handleStatusUpdate(order.id, e.target.value)}
                                                         onClick={(e) => e.stopPropagation()}
+                                                        aria-label="Update order status"
                                                         className={cn(
-                                                            "w-full min-w-[100px] text-[10px] pl-2 pr-6 py-1.5 rounded-lg font-black uppercase cursor-pointer appearance-none border outline-none",
-                                                            order.status === 'pending' ? "bg-amber-100 text-amber-700" :
-                                                                order.status === 'delivered' ? "bg-brand-100 text-brand-700" :
-                                                                    order.status === 'cancelled' ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-700"
+                                                            "min-w-[110px] text-[11px] pl-3 pr-7 py-1.5 rounded-lg font-black uppercase tracking-wide cursor-pointer appearance-none border-none outline-none focus:ring-2 focus:ring-primary/20",
+                                                            statusPillCls(order.status)
                                                         )}
                                                     >
                                                         <option value="pending">Pending</option>
@@ -551,11 +564,25 @@ const Orders = () => {
                                                         <option value="cancelled">Cancelled</option>{order.isDirect && (<option value="payment_completed">Payment Completed</option>)}
 {order.isDirect && (<option value="payment_incomplete">Payment Incomplete</option>)}
                                                     </select>
+                                                    <HiOutlineChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3 w-3 pointer-events-none opacity-70" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 mt-3 pt-3 border-t border-slate-100">
+                                                <div className="flex items-center gap-2.5 min-w-0" onClick={() => handleViewDetails(order)}>
+                                                    <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-black shrink-0">
+                                                        {getInitials(order.customer.name)}
+                                                    </div>
+                                                    <p className="text-sm font-bold text-slate-800 truncate">{order.customer.name}</p>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <p className="text-lg font-black text-slate-900">₹{order.total.toLocaleString()}</p>
                                                     <button
                                                         onClick={() => handleViewDetails(order)}
-                                                        className="p-2 hover:bg-slate-100 rounded-lg text-slate-600"
+                                                        aria-label="View order details"
+                                                        className="p-2 bg-slate-100 hover:bg-primary/10 hover:text-primary rounded-xl text-slate-700 transition-colors"
                                                     >
-                                                        <HiOutlineEye className="h-4 w-4" />
+                                                        <HiOutlineEye className="h-5 w-5" />
                                                     </button>
                                                 </div>
                                             </div>
@@ -603,8 +630,8 @@ const Orders = () => {
                                                     </td>
                                                     <td className="px-4 lg:px-6 py-3 lg:py-4">
                                                         <div className="flex items-center gap-3">
-                                                            <div className="h-8 w-8 rounded-full bg-slate-900 flex items-center justify-center text-[10px] font-black text-white shadow-sm ring-2 ring-white">
-                                                                {order.customer.avatar}
+                                                            <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-black shrink-0">
+                                                                {getInitials(order.customer.name)}
                                                             </div>
                                                             <div>
                                                                 <p className="text-xs font-bold text-slate-900">{order.customer.name}</p>
@@ -694,16 +721,16 @@ const Orders = () => {
                                 )}
                             </div>
 
-                            <div className="p-3 sm:p-4 border-t border-slate-50 bg-slate-50/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 px-3 sm:px-6">
+                            <div className="mt-3 md:mt-0 py-3 md:p-4 md:border-t md:border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 md:px-6">
                                 <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest text-center sm:text-left">
                                     Showing {filteredOrders.length} of {total || summary.totalOrders || filteredOrders.length} Orders
                                 </p>
                                 <div className="flex gap-1 justify-center sm:justify-end">
-                                    <button className="p-1.5 rounded-lg border border-slate-200 text-slate-600 opacity-50 cursor-not-allowed" aria-hidden><HiOutlineChevronRight className="h-3.5 w-3.5 rotate-180" /></button>
-                                    <button className="p-1.5 rounded-lg border border-slate-200 text-slate-600 opacity-50 cursor-not-allowed" aria-hidden><HiOutlineChevronRight className="h-3.5 w-3.5" /></button>
+                                    <button className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 opacity-50 cursor-not-allowed" aria-hidden><HiOutlineChevronRight className="h-3.5 w-3.5 rotate-180" /></button>
+                                    <button className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 opacity-50 cursor-not-allowed" aria-hidden><HiOutlineChevronRight className="h-3.5 w-3.5" /></button>
                                 </div>
                             </div>
-                        </Card>
+                        </div>
                     </BlurFade>
 
                     <div className="mt-3 sm:mt-4 px-2 sm:px-0">

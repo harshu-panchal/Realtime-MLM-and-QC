@@ -24,7 +24,13 @@ import {
   HiOutlineSparkles,
 } from "react-icons/hi2";
 import { HiOutlinePhotograph } from "react-icons/hi";
-import { PRESET_HIGHLIGHT_ICONS } from "./AddProduct";
+import {
+  PRESET_HIGHLIGHT_ICONS,
+  ProductFormSection,
+  ProductFormRow,
+  productInputCls,
+  productLabelCls,
+} from "./AddProduct";
 import Modal from "@shared/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -924,7 +930,7 @@ const ProductManagement = () => {
       {/* Edit Modal (Copy from Admin) */}
       <AnimatePresence>
         {isProductModalOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 lg:p-12 overflow-y-auto">
+          <div className="fixed inset-0 z-[100] flex items-stretch sm:items-center justify-center sm:p-4 lg:p-8">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -936,559 +942,543 @@ const ProductManagement = () => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="w-full max-w-5xl relative z-10 bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-2rem)]">
+              className="w-full max-w-4xl relative z-10 bg-slate-50 sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[100dvh] sm:h-auto sm:max-h-[calc(100dvh-2rem)]">
               {/* Modal Header */}
-              <div className="flex items-center justify-between p-6 border-b border-slate-100">
-                <div className="flex items-center space-x-3">
-                  <div className="h-10 w-10 bg-slate-900 text-white rounded-xl flex items-center justify-center">
-                    <HiOutlineCube className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">
-                      Edit Product
-                    </h3>
-                    <div className="flex items-center space-x-2 mt-0.5">
-                      <Badge
-                        variant="primary"
-                        className="text-[7px] font-bold uppercase tracking-widest px-1 bg-brand-100 text-brand-700">
-                        SELLER
-                      </Badge>
-                      <HiOutlineChevronRight className="h-2.5 w-2.5 text-slate-300" />
-                      <span className="text-xs font-bold text-slate-600 uppercase tracking-widest">
-                        {formData.sku || "PENDING SKU"}
-                      </span>
+              <div className="bg-white border-b border-slate-200 px-4 sm:px-6 pt-4 pb-3 space-y-3 shrink-0">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-10 w-10 bg-primary text-white rounded-xl flex items-center justify-center shrink-0">
+                      <HiOutlineCube className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-bold text-slate-900">
+                        Edit Product
+                      </h3>
+                      <div className="flex items-center space-x-2 mt-0.5 min-w-0">
+                        <Badge
+                          variant="primary"
+                          className="text-[7px] font-bold uppercase tracking-widest px-1 bg-brand-100 text-brand-700">
+                          SELLER
+                        </Badge>
+                        <HiOutlineChevronRight className="h-2.5 w-2.5 text-slate-300 shrink-0" />
+                        <span className="text-xs font-bold text-slate-600 uppercase tracking-widest truncate">
+                          {formData.sku || "PENDING SKU"}
+                        </span>
+                      </div>
                     </div>
                   </div>
+                  <button
+                    onClick={() => setIsProductModalOpen(false)}
+                    className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-600 shrink-0">
+                    <HiOutlineXMark className="h-5 w-5" />
+                  </button>
                 </div>
-                <button
-                  onClick={() => setIsProductModalOpen(false)}
-                  className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-600">
-                  <HiOutlineXMark className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
-                {/* Modal Sidebar Tabs */}
-                <div
-                  className="lg:w-1/4 bg-slate-50/50 border-r border-slate-100 p-4 space-y-1 overflow-y-auto min-h-0"
-                  onWheel={handleModalScrollWheel}>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
                   {[
-                    {
-                      id: "general",
-                      label: "General Info",
-                      icon: HiOutlineTag,
-                    },
-                    {
-                      id: "variants",
-                      label: "Item Variants",
-                      icon: HiOutlineSwatch,
-                    },
-                    {
-                      id: "category",
-                      label: "Groups",
-                      icon: HiOutlineFolderOpen,
-                    },
-                    {
-                      id: "highlights",
-                      label: "Highlights",
-                      icon: HiOutlineSparkles,
-                    },
-
+                    { id: "general", label: "General Info", icon: HiOutlineTag, section: "edit-product-section-general" },
+                    { id: "highlights", label: "Highlights", icon: HiOutlineSparkles, section: "edit-product-section-highlights" },
                   ].map((tab) => (
                     <button
                       key={tab.id}
-                      onClick={() => setModalTab(tab.id)}
+                      type="button"
+                      onClick={() => {
+                        setModalTab(tab.id);
+                        const el = document.getElementById(tab.section);
+                        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
                       className={cn(
-                        "w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-xs font-bold transition-all text-left",
+                        "flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all",
                         modalTab === tab.id
-                          ? "bg-white text-primary shadow-sm ring-1 ring-slate-100"
-                          : "text-slate-600 hover:bg-slate-100",
+                          ? "bg-white text-primary shadow-sm"
+                          : "text-slate-600 hover:text-slate-900",
                       )}>
                       <tab.icon className="h-4 w-4" />
                       <span>{tab.label}</span>
                     </button>
                   ))}
-
-                  <div className="pt-8 px-4">
-                    <div className="p-4 bg-brand-50 rounded-2xl border border-brand-100">
-                      <p className="text-[9px] font-bold text-brand-600 uppercase tracking-widest mb-1">
-                        Status
-                      </p>
-                      <select
-                        value={formData.status}
-                        onChange={(e) =>
-                          setFormData({ ...formData, status: e.target.value })
-                        }
-                        className="w-full bg-transparent border-none text-xs font-bold text-brand-700 outline-none p-0 cursor-pointer focus:ring-0">
-                        <option value="active">PUBLISHED</option>
-                        <option value="inactive">DRAFT</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Modal Content Area */}
-                <div
-                  className="flex-1 p-8 overflow-y-auto min-h-0 overscroll-contain custom-scrollbar"
-                  onWheel={handleModalScrollWheel}>
-                  {modalTab === "general" && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Product Title
-                          </label>
-                          <input
-                            value={formData.name}
-                            onChange={(e) => {
-                              const nextName = e.target.value;
-                              setFormData((prev) => ({
-                                ...prev,
-                                name: nextName,
-                                sku:
-                                  !prev.sku || isAutoSku(prev.sku, prev.name, 1)
-                                    ? makeSku(nextName, 1)
-                                    : prev.sku,
-                                variants: prev.variants.map((variant, idx) => {
-                                  const variantIndex = idx + 1;
-                                  const shouldAuto =
-                                    !variant.sku ||
-                                    isAutoSku(variant.sku, prev.name, variantIndex);
-                                  return shouldAuto
-                                    ? { ...variant, sku: makeSku(nextName, variantIndex) }
-                                    : variant;
-                                }),
-                              }));
-                            }}
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. Premium Basmati Rice"
-                          />
-                        </div>
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Web Address
-                          </label>
-                          <div className="flex items-center bg-slate-50 rounded-xl px-4 py-2.5">
-                            <span className="text-[10px] text-slate-600 font-bold mr-1">
-                              /product/
-                            </span>
-                            <input
-                              value={formData.slug}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  slug: e.target.value,
-                                })
-                              }
-                              className="flex-1 bg-transparent border-none text-sm text-slate-600 font-semibold outline-none"
-                              placeholder="premium-basmati-rice"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                      <div className="space-y-1.5 flex flex-col">
-                        <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                          About this item
-                        </label>
-                        <textarea
-                          value={formData.description}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              description: e.target.value,
-                            })
-                          }
-                          onWheel={(e) => e.stopPropagation()}
-                          onTouchMove={(e) => e.stopPropagation()}
-                          className="w-full px-4 py-3 bg-slate-100 border-none rounded-2xl text-sm font-semibold min-h-[160px] max-h-[260px] outline-none resize-none overflow-y-auto custom-scrollbar"
-                          placeholder="Describe the item here..."
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Brand Name
-                          </label>
-                          <input
-                            value={formData.brand}
-                            onChange={(e) =>
-                              setFormData({
-                                ...formData,
-                                brand: e.target.value,
-                              })
-                            }
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. Amul"
-                          />
-                        </div>
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Product Code
-                          </label>
-                          <input
-                            value={formData.sku}
-                            onChange={(e) =>
-                              setFormData({ ...formData, sku: e.target.value })
-                            }
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-mono font-bold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="AUTO-GENERATED"
-                          />
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Shelf Life
-                          </label>
-                          <input
-                            value={formData.shelfLife}
-                            onChange={(e) => setFormData({ ...formData, shelfLife: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. 3 Days, 6 Months"
-                          />
-                        </div>
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Country of Origin
-                          </label>
-                          <input
-                            value={formData.countryOfOrigin}
-                            onChange={(e) => setFormData({ ...formData, countryOfOrigin: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. India"
-                          />
-                        </div>
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            FSSAI License
-                          </label>
-                          <input
-                            value={formData.fssaiLicense}
-                            onChange={(e) => setFormData({ ...formData, fssaiLicense: e.target.value })}
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. 100123..."
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {/* Additional tabs populated as needed */}
-                  {modalTab === "category" && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Main Group <span className="text-rose-500">*</span>
-                          </label>
-                          <select
-                            value={formData.header}
-                            onChange={(e) =>
-                              setFormData({ ...formData, header: e.target.value, category: "", subcategory: "" })
-                            }
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer">
-                            <option value="">Select Main Group</option>
-                            {categories.map((h) => (
-                              <option key={h._id || h.id} value={h._id || h.id}>
-                                {h.name}{h.businessType === "quick_commerce" ? " (Quick Commerce)" : h.businessType === "ecommerce" ? " (E-Commerce)" : h.businessType === "both" ? " (Quick + E-Commerce)" : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="space-y-1.5 flex flex-col">
-                          <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Specific Category <span className="text-slate-400 font-normal">(Optional)</span>
-                          </label>
-                          <select
-                            value={formData.category}
-                            onChange={(e) =>
-                              setFormData({ ...formData, category: e.target.value, subcategory: "" })
-                            }
-                            disabled={!formData.header}
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer disabled:opacity-50">
-                            <option value="">Select Category (Optional)</option>
-                            {categories
-                              .find((h) => (h._id || h.id) === formData.header)
-                              ?.children?.map((c) => (
-                                <option key={c._id || c.id} value={c._id || c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                          </select>
-                        </div>
-                      </div>
-                      <div className="space-y-1.5 flex flex-col">
-                        <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                          Sub-Category <span className="text-slate-400 font-normal">(Optional)</span>
-                        </label>
-                        <select
-                          value={formData.subcategory}
-                          onChange={(e) =>
-                            setFormData({ ...formData, subcategory: e.target.value })
-                          }
-                          disabled={!formData.category}
-                          className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer disabled:opacity-50">
-                          <option value="">Select Sub-Category (Optional)</option>
-                          {categories
-                            .find((h) => (h._id || h.id) === formData.header)
-                            ?.children?.find((c) => (c._id || c.id) === formData.category)
-                            ?.children?.map((sc) => (
-                              <option key={sc._id || sc.id} value={sc._id || sc.id}>
-                                {sc.name}
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    </div>
-                  )}
-
-
-                  {modalTab === "variants" && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold">Product Variants</h4>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormData((prev) => ({
-                              ...prev,
-                              variants: [
-                                ...prev.variants,
-                                {
-                                  id: Date.now(),
-                                  name: "",
-                                  price: "",
-                                  salePrice: "",
-                                  stock: "",
-                                  sku: makeSku(prev.name, prev.variants.length + 1),
-                                },
-                              ],
-                            }))
-                          }
-                          className="bg-primary/10 text-primary px-3 py-1 rounded-lg text-[10px] font-bold">+ ADD</button>
-                      </div>
-                      <div className="space-y-3">
-                        {formData.variants.map((v, i) => (
-                          <div key={v.id} className="grid grid-cols-12 gap-3 p-4 bg-slate-50/50 rounded-2xl border border-slate-100 relative group">
-                            <div className="col-span-12 md:col-span-3 space-y-1 flex flex-col justify-end">
-                              <label className="text-[8px] font-bold text-slate-600 uppercase tracking-widest ml-1">Variant Name</label>
-                              <input value={v.name} onChange={e => {
-                                const news = [...formData.variants];
-                                news[i].name = e.target.value;
-                                setFormData({ ...formData, variants: news });
-                              }} placeholder="e.g. 1kg, 1 pack, 1 liter..." className="w-full bg-white px-3 py-2 rounded-xl text-xs ring-1 ring-slate-100 outline-none" />
-                            </div>
-                            <div className="col-span-6 md:col-span-2 space-y-1 flex flex-col justify-end">
-                              <label className="text-[8px] font-bold text-slate-600 uppercase tracking-widest ml-1">Price</label>
-                              <input type="number" min="0" value={v.price} onChange={e => {
-                                const val = e.target.value;
-                                if (val !== '' && Number(val) < 0) return;
-                                
-                                if (val !== '' && v.salePrice && Number(val) < Number(v.salePrice)) {
-                                  toast.error("Regular price cannot be less than sale price");
-                                  return;
-                                }
-                                
-                                const news = [...formData.variants];
-                                news[i].price = val;
-                                setFormData({ ...formData, variants: news });
-                              }} placeholder="Price" className="w-full bg-white px-3 py-2 rounded-xl text-xs ring-1 ring-slate-100 outline-none" />
-                            </div>
-                            <div className="col-span-6 md:col-span-2 space-y-1 flex flex-col justify-end">
-                              <label className="text-[8px] font-bold text-brand-400 uppercase tracking-widest ml-1">Sale Price</label>
-                              <input type="number" min="0" value={v.salePrice} onChange={e => {
-                                const val = e.target.value;
-                                if (val !== '' && Number(val) < 0) return;
-                                
-                                if (val !== '' && v.price && Number(val) > Number(v.price)) {
-                                  toast.error("Sale price cannot be greater than regular price");
-                                  return;
-                                }
-                                
-                                const news = [...formData.variants];
-                                news[i].salePrice = val;
-                                setFormData({ ...formData, variants: news });
-                              }} placeholder="Sale" className="w-full bg-brand-50/50 px-3 py-2 rounded-xl text-xs ring-1 ring-brand-100 text-brand-700 outline-none" />
-                            </div>
-                            <div className="col-span-6 md:col-span-2 space-y-1 flex flex-col justify-end">
-                              <label className="text-[8px] font-bold text-slate-600 uppercase tracking-widest ml-1">Stock</label>
-                              <input type="number" min="0" value={v.stock} onChange={e => {
-                                const val = e.target.value;
-                                if (val !== '' && Number(val) < 0) return;
-                                const news = [...formData.variants];
-                                news[i].stock = val;
-                                setFormData({ ...formData, variants: news });
-                              }} placeholder="Stock" className="w-full bg-white px-3 py-2 rounded-xl text-xs ring-1 ring-slate-100 outline-none" />
-                            </div>
-                            <div className="col-span-5 md:col-span-2 space-y-1 flex flex-col justify-end">
-                              <label className="text-[8px] font-bold text-slate-600 uppercase tracking-widest ml-1">SKU</label>
-                              <input value={v.sku} onChange={e => {
-                                const news = [...formData.variants];
-                                news[i].sku = e.target.value;
-                                setFormData({ ...formData, variants: news });
-                              }} placeholder="SKU" className="w-full bg-white px-3 py-2 rounded-xl text-[10px] ring-1 ring-slate-100 outline-none" />
-                            </div>
-                            <div className="col-span-1 flex justify-end flex-col pb-2">
-                              <button type="button" onClick={() => {
-                                const newImageFiles = { ...variantImageFiles };
-                                delete newImageFiles[i];
-                                
-                                // Re-index variant images
-                                const reindexedFiles = {};
-                                Object.keys(newImageFiles).forEach(key => {
-                                   const numKey = Number(key);
-                                   if (numKey > i) {
-                                      reindexedFiles[numKey - 1] = newImageFiles[key];
-                                   } else {
-                                      reindexedFiles[numKey] = newImageFiles[key];
-                                   }
-                                });
-                                setVariantImageFiles(reindexedFiles);
-
-                                setFormData((prev) => {
-                                  const remaining = prev.variants
-                                    .map((variant, idx) => ({ variant, oldIndex: idx + 1 }))
-                                    .filter((item, idx) => idx !== i)
-                                    .map((item, newIdx) => {
-                                      const shouldAuto =
-                                        !item.variant.sku ||
-                                        isAutoSku(item.variant.sku, prev.name, item.oldIndex);
-                                      return {
-                                        ...item.variant,
-                                        sku: shouldAuto ? makeSku(prev.name, newIdx + 1) : item.variant.sku,
-                                      };
-                                    });
-                                  return { ...prev, variants: remaining };
-                                });
-                              }} className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 p-2 rounded-xl transition-all">
-                                <HiOutlineTrash className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            {/* Variant Images Row */}
-                            <div className="col-span-12 mt-2 pt-3 border-t border-slate-200">
-                                <label className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2 block ml-1">Variant Images (Max 5)</label>
-                                <div className="flex gap-3 w-full overflow-x-auto pb-2 custom-scrollbar">
-                                   {[0, 1, 2, 3, 4].map(imgIdx => (
-                                      <div key={imgIdx} className="relative h-16 w-16 shrink-0 rounded-xl border-2 border-dashed border-slate-200 bg-white hover:border-primary/50 overflow-hidden cursor-pointer flex items-center justify-center transition-colors">
-                                         {variantImageFiles[i]?.[imgIdx] ? (
-                                             <img src={URL.createObjectURL(variantImageFiles[i][imgIdx])} alt="" className="h-full w-full object-cover" />
-                                         ) : v.images?.[imgIdx] ? (
-                                             <img src={v.images[imgIdx]} alt="" className="h-full w-full object-cover" />
-                                         ) : (
-                                             <HiOutlinePhotograph className="h-5 w-5 text-slate-300" />
-                                         )}
-                                         <input
-                                             type="file"
-                                             accept="image/*"
-                                             className="absolute inset-0 opacity-0 cursor-pointer"
-                                             onChange={e => {
-                                                 if (e.target.files?.[0]) {
-                                                     const newFiles = [...(variantImageFiles[i] || [])];
-                                                     newFiles[imgIdx] = e.target.files[0];
-                                                     setVariantImageFiles({ ...variantImageFiles, [i]: newFiles });
-                                                 }
-                                             }}
-                                         />
-                                      </div>
-                                   ))}
-                                </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {modalTab === "highlights" && (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-1">
-                          Product Highlight Badges (4 Slots)
-                        </h3>
-                        <p className="text-xs text-slate-500 font-medium">
-                          Select icons and enter custom text labels to display product highlights on the product page.
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {[0, 1, 2, 3].map((slotIdx) => {
-                          const currentHighlight = formData.highlights?.[slotIdx] || { icon: "leaf", label: "" };
-                          return (
-                            <div key={slotIdx} className="bg-slate-50/80 p-4 rounded-2xl border border-slate-100 space-y-3">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                  Highlight #{slotIdx + 1}
-                                </span>
-                                <span className="text-xl">
-                                  {PRESET_HIGHLIGHT_ICONS.find((i) => i.id === currentHighlight.icon)?.emoji || "🌿"}
-                                </span>
-                              </div>
-
-                              {/* Icon Selector Grid */}
-                              <div>
-                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
-                                  Select Icon
-                                </label>
-                                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-white rounded-xl border border-slate-200">
-                                  {PRESET_HIGHLIGHT_ICONS.map((ic) => (
-                                    <button
-                                      key={ic.id}
-                                      type="button"
-                                      onClick={() => {
-                                        const nextHL = [...(formData.highlights || [])];
-                                        nextHL[slotIdx] = { ...currentHighlight, icon: ic.id };
-                                        setFormData({ ...formData, highlights: nextHL });
-                                      }}
-                                      className={cn(
-                                        "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border",
-                                        currentHighlight.icon === ic.id
-                                          ? "bg-brand-50 border-primary text-primary shadow-xs"
-                                          : "bg-slate-50 border-slate-100 text-slate-600 hover:bg-slate-100"
-                                      )}
-                                    >
-                                      <span>{ic.emoji}</span>
-                                      <span className="text-[10px]">{ic.name}</span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-
-                              {/* Title Input */}
-                              <div>
-                                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                                  Heading / Title Text
-                                </label>
-                                <input
-                                  type="text"
-                                  value={currentHighlight.label}
-                                  onChange={(e) => {
-                                    const nextHL = [...(formData.highlights || [])];
-                                    nextHL[slotIdx] = { ...currentHighlight, label: e.target.value };
-                                    setFormData({ ...formData, highlights: nextHL });
-                                  }}
-                                  placeholder="e.g. 100% Natural"
-                                  className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-primary/10"
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
               </div>
 
+              {/* Modal Content Area */}
+              <div
+                className="flex-1 p-3 sm:p-6 overflow-y-auto min-h-0 overscroll-contain custom-scrollbar space-y-4"
+                onWheel={handleModalScrollWheel}>
+                {/* Product Status */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">Product Status</p>
+                    <p className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                      Published products are visible to customers
+                    </p>
+                  </div>
+                  <select
+                    value={formData.status}
+                    onChange={(e) =>
+                      setFormData({ ...formData, status: e.target.value })
+                    }
+                    className={cn(
+                      "w-full sm:w-48 px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none cursor-pointer border transition-all focus:ring-2 focus:ring-primary/10",
+                      formData.status === "active"
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                        : "bg-amber-50 border-amber-200 text-amber-700",
+                    )}>
+                    <option value="active">PUBLISHED</option>
+                    <option value="inactive">DRAFT</option>
+                  </select>
+                </div>
+
+                {/* Groups & General Info */}
+                <ProductFormSection
+                  id="edit-product-section-general"
+                  icon={HiOutlineFolderOpen}
+                  title="Groups & General Info"
+                  subtitle="Category groups and basic product details">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 pb-4 mb-1 border-b border-slate-100">
+                    <div className="min-w-0">
+                      <label className={productLabelCls}>
+                        Main Group <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={formData.header}
+                        onChange={(e) =>
+                          setFormData({ ...formData, header: e.target.value, category: "", subcategory: "" })
+                        }
+                        className={cn(productInputCls, "cursor-pointer")}>
+                        <option value="">Select Main Group</option>
+                        {categories.map((h) => (
+                          <option key={h._id || h.id} value={h._id || h.id}>
+                            {h.name}{h.businessType === "quick_commerce" ? " (Quick Commerce)" : h.businessType === "ecommerce" ? " (E-Commerce)" : h.businessType === "both" ? " (Quick + E-Commerce)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="min-w-0">
+                      <label className={productLabelCls}>
+                        Category <span className="text-slate-400 font-medium normal-case">(Optional)</span>
+                      </label>
+                      <select
+                        value={formData.category}
+                        onChange={(e) =>
+                          setFormData({ ...formData, category: e.target.value, subcategory: "" })
+                        }
+                        disabled={!formData.header}
+                        className={cn(productInputCls, "cursor-pointer")}>
+                        <option value="">Select Category (Optional)</option>
+                        {categories
+                          .find((h) => (h._id || h.id) === formData.header)
+                          ?.children?.map((c) => (
+                            <option key={c._id || c.id} value={c._id || c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div className="min-w-0">
+                      <label className={productLabelCls}>
+                        Sub-Category <span className="text-slate-400 font-medium normal-case">(Optional)</span>
+                      </label>
+                      <select
+                        value={formData.subcategory}
+                        onChange={(e) =>
+                          setFormData({ ...formData, subcategory: e.target.value })
+                        }
+                        disabled={!formData.category}
+                        className={cn(productInputCls, "cursor-pointer")}>
+                        <option value="">Select Sub-Category (Optional)</option>
+                        {categories
+                          .find((h) => (h._id || h.id) === formData.header)
+                          ?.children?.find((c) => (c._id || c.id) === formData.category)
+                          ?.children?.map((sc) => (
+                            <option key={sc._id || sc.id} value={sc._id || sc.id}>
+                              {sc.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <ProductFormRow label="Product Title" required>
+                    <input
+                      value={formData.name}
+                      onChange={(e) => {
+                        const nextName = e.target.value;
+                        setFormData((prev) => ({
+                          ...prev,
+                          name: nextName,
+                          sku:
+                            !prev.sku || isAutoSku(prev.sku, prev.name, 1)
+                              ? makeSku(nextName, 1)
+                              : prev.sku,
+                          variants: prev.variants.map((variant, idx) => {
+                            const variantIndex = idx + 1;
+                            const shouldAuto =
+                              !variant.sku ||
+                              isAutoSku(variant.sku, prev.name, variantIndex);
+                            return shouldAuto
+                              ? { ...variant, sku: makeSku(nextName, variantIndex) }
+                              : variant;
+                          }),
+                        }));
+                      }}
+                      className={productInputCls}
+                      placeholder="e.g. Premium Basmati Rice"
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="Web Address">
+                    <div className="flex items-center bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus-within:bg-white focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/10 transition-all">
+                      <span className="text-[11px] text-slate-500 font-bold mr-1 shrink-0">
+                        /product/
+                      </span>
+                      <input
+                        value={formData.slug}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            slug: e.target.value,
+                          })
+                        }
+                        className="flex-1 min-w-0 bg-transparent border-none text-sm text-slate-700 font-semibold outline-none"
+                        placeholder="premium-basmati-rice"
+                      />
+                    </div>
+                  </ProductFormRow>
+                  <ProductFormRow label="Brand Name">
+                    <input
+                      value={formData.brand}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          brand: e.target.value,
+                        })
+                      }
+                      className={productInputCls}
+                      placeholder="e.g. Amul"
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="About This Item" alignTop>
+                    <textarea
+                      value={formData.description}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          description: e.target.value,
+                        })
+                      }
+                      onWheel={(e) => e.stopPropagation()}
+                      onTouchMove={(e) => e.stopPropagation()}
+                      className={cn(productInputCls, "min-h-[130px] max-h-[260px] resize-none overflow-y-auto custom-scrollbar")}
+                      placeholder="Describe the item here..."
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="Product Code" hint="Auto-generated">
+                    <input
+                      value={formData.sku}
+                      onChange={(e) =>
+                        setFormData({ ...formData, sku: e.target.value })
+                      }
+                      className={cn(productInputCls, "font-mono font-bold")}
+                      placeholder="AUTO-GENERATED"
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="Shelf Life">
+                    <input
+                      value={formData.shelfLife}
+                      onChange={(e) => setFormData({ ...formData, shelfLife: e.target.value })}
+                      className={productInputCls}
+                      placeholder="e.g. 3 Days, 6 Months"
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="Country of Origin">
+                    <input
+                      value={formData.countryOfOrigin}
+                      onChange={(e) => setFormData({ ...formData, countryOfOrigin: e.target.value })}
+                      className={productInputCls}
+                      placeholder="e.g. India"
+                    />
+                  </ProductFormRow>
+                  <ProductFormRow label="FSSAI License">
+                    <input
+                      value={formData.fssaiLicense}
+                      onChange={(e) => setFormData({ ...formData, fssaiLicense: e.target.value })}
+                      className={productInputCls}
+                      placeholder="e.g. 100123..."
+                    />
+                  </ProductFormRow>
+                </ProductFormSection>
+
+                {/* Item Variants */}
+                <ProductFormSection
+                  id="edit-product-section-variants"
+                  icon={HiOutlineSwatch}
+                  title="Item Variants"
+                  subtitle="Add different sizes, colors or weights."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          variants: [
+                            ...prev.variants,
+                            {
+                              id: Date.now(),
+                              name: "",
+                              price: "",
+                              salePrice: "",
+                              stock: "",
+                              sku: makeSku(prev.name, prev.variants.length + 1),
+                            },
+                          ],
+                        }))
+                      }
+                      className="flex items-center gap-1.5 px-3 py-2 bg-primary text-white rounded-xl text-[10px] sm:text-xs font-bold hover:opacity-90 transition-all shrink-0">
+                      <HiOutlinePlus className="h-4 w-4" />
+                      <span>ADD VARIANT</span>
+                    </button>
+                  }>
+                  <div className="space-y-4">
+                    {formData.variants.map((v, i) => (
+                      <div key={v.id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 sm:p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                            <span className="h-6 w-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-[11px]">
+                              {i + 1}
+                            </span>
+                            Variant #{i + 1}
+                          </span>
+                          <button type="button" onClick={() => {
+                            const newImageFiles = { ...variantImageFiles };
+                            delete newImageFiles[i];
+
+                            // Re-index variant images
+                            const reindexedFiles = {};
+                            Object.keys(newImageFiles).forEach(key => {
+                               const numKey = Number(key);
+                               if (numKey > i) {
+                                  reindexedFiles[numKey - 1] = newImageFiles[key];
+                               } else {
+                                  reindexedFiles[numKey] = newImageFiles[key];
+                               }
+                            });
+                            setVariantImageFiles(reindexedFiles);
+
+                            setFormData((prev) => {
+                              const remaining = prev.variants
+                                .map((variant, idx) => ({ variant, oldIndex: idx + 1 }))
+                                .filter((item, idx) => idx !== i)
+                                .map((item, newIdx) => {
+                                  const shouldAuto =
+                                    !item.variant.sku ||
+                                    isAutoSku(item.variant.sku, prev.name, item.oldIndex);
+                                  return {
+                                    ...item.variant,
+                                    sku: shouldAuto ? makeSku(prev.name, newIdx + 1) : item.variant.sku,
+                                  };
+                                });
+                              return { ...prev, variants: remaining };
+                            });
+                          }} className="text-slate-400 hover:text-rose-500 hover:bg-rose-50 p-2 rounded-xl transition-all">
+                            <HiOutlineTrash className="w-5 h-5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                          <div className="col-span-2 md:col-span-1 min-w-0">
+                            <label className={productLabelCls}>Variant Name</label>
+                            <input value={v.name} onChange={e => {
+                              const news = [...formData.variants];
+                              news[i].name = e.target.value;
+                              setFormData({ ...formData, variants: news });
+                            }} placeholder="e.g. 1kg, 1 pack, 1 liter..." className={cn(productInputCls, "bg-white")} />
+                          </div>
+                          <div className="min-w-0">
+                            <label className={productLabelCls}>Price <span className="text-rose-500">*</span></label>
+                            <input type="number" min="0" value={v.price} onChange={e => {
+                              const val = e.target.value;
+                              if (val !== '' && Number(val) < 0) return;
+
+                              if (val !== '' && v.salePrice && Number(val) < Number(v.salePrice)) {
+                                toast.error("Regular price cannot be less than sale price");
+                                return;
+                              }
+
+                              const news = [...formData.variants];
+                              news[i].price = val;
+                              setFormData({ ...formData, variants: news });
+                            }} placeholder="Price" className={cn(productInputCls, "bg-white font-bold")} />
+                          </div>
+                          <div className="min-w-0">
+                            <label className={cn(productLabelCls, "text-brand-600")}>Sale Price</label>
+                            <input type="number" min="0" value={v.salePrice} onChange={e => {
+                              const val = e.target.value;
+                              if (val !== '' && Number(val) < 0) return;
+
+                              if (val !== '' && v.price && Number(val) > Number(v.price)) {
+                                toast.error("Sale price cannot be greater than regular price");
+                                return;
+                              }
+
+                              const news = [...formData.variants];
+                              news[i].salePrice = val;
+                              setFormData({ ...formData, variants: news });
+                            }} placeholder="Sale" className={cn(productInputCls, "bg-brand-50 border-brand-100 text-brand-700 font-bold")} />
+                          </div>
+                          <div className="min-w-0">
+                            <label className={productLabelCls}>Stock <span className="text-rose-500">*</span></label>
+                            <input type="number" min="0" value={v.stock} onChange={e => {
+                              const val = e.target.value;
+                              if (val !== '' && Number(val) < 0) return;
+                              const news = [...formData.variants];
+                              news[i].stock = val;
+                              setFormData({ ...formData, variants: news });
+                            }} placeholder="Stock" className={cn(productInputCls, "bg-white font-bold")} />
+                          </div>
+                          <div className="min-w-0">
+                            <label className={productLabelCls}>SKU</label>
+                            <input value={v.sku} onChange={e => {
+                              const news = [...formData.variants];
+                              news[i].sku = e.target.value;
+                              setFormData({ ...formData, variants: news });
+                            }} placeholder="SKU" className={cn(productInputCls, "bg-white font-mono font-bold")} />
+                          </div>
+                        </div>
+
+                        {/* Variant Images Row */}
+                        <div className="mt-4 pt-3 border-t border-slate-200">
+                          <label className={productLabelCls}>Variant Images (Max 5)</label>
+                          <div className="flex gap-3 w-full overflow-x-auto pb-1 custom-scrollbar">
+                            {[0, 1, 2, 3, 4].map(imgIdx => (
+                              <div key={imgIdx} className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl border-2 border-dashed border-slate-300 bg-white hover:border-primary hover:bg-primary/5 overflow-hidden cursor-pointer flex items-center justify-center transition-colors">
+                                {variantImageFiles[i]?.[imgIdx] ? (
+                                    <img src={URL.createObjectURL(variantImageFiles[i][imgIdx])} alt="" className="h-full w-full object-cover" />
+                                ) : v.images?.[imgIdx] ? (
+                                    <img src={v.images[imgIdx]} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                    <span className="flex flex-col items-center gap-0.5 text-slate-400">
+                                      <HiOutlinePlus className="h-5 w-5" />
+                                      <span className="text-[9px] font-bold uppercase">Add</span>
+                                    </span>
+                                )}
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="absolute inset-0 opacity-0 cursor-pointer"
+                                    onClick={e => { e.target.value = ""; }}
+                                    onChange={e => {
+                                        if (e.target.files?.[0]) {
+                                            const newFiles = [...(variantImageFiles[i] || [])];
+                                            newFiles[imgIdx] = e.target.files[0];
+                                            setVariantImageFiles({ ...variantImageFiles, [i]: newFiles });
+                                        }
+                                    }}
+                                />
+                                {(variantImageFiles[i]?.[imgIdx] || v.images?.[imgIdx]) && (
+                                  <button
+                                    type="button"
+                                    aria-label="Remove image"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      if (variantImageFiles[i]?.[imgIdx]) {
+                                        const newFiles = [...(variantImageFiles[i] || [])];
+                                        newFiles[imgIdx] = null;
+                                        setVariantImageFiles({ ...variantImageFiles, [i]: newFiles });
+                                      } else {
+                                        setFormData((prev) => ({
+                                          ...prev,
+                                          variants: prev.variants.map((item, vIdx) => {
+                                            if (vIdx !== i) return item;
+                                            const removedUrl = item.images?.[imgIdx];
+                                            return {
+                                              ...item,
+                                              images: (item.images || []).filter((_, k) => k !== imgIdx),
+                                              ...(item.image && item.image === removedUrl ? { image: "" } : {}),
+                                            };
+                                          }),
+                                        }));
+                                      }
+                                    }}
+                                    className="absolute top-1 right-1 z-10 h-5 w-5 rounded-full bg-rose-500 text-white flex items-center justify-center shadow hover:bg-rose-600 transition-colors">
+                                    <HiOutlineXMark className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </ProductFormSection>
+
+                {/* Highlights */}
+                <ProductFormSection
+                  id="edit-product-section-highlights"
+                  icon={HiOutlineSparkles}
+                  title="Highlights"
+                  subtitle="Product Highlight Badges (4 Slots)">
+                  <p className="text-xs text-slate-500 font-medium mb-3">
+                    Select icons and enter custom text labels to display product highlights on the product page.
+                  </p>
+                  <div className="space-y-3">
+                    {[0, 1, 2, 3].map((slotIdx) => {
+                      const currentHighlight = formData.highlights?.[slotIdx] || { icon: "leaf", label: "" };
+                      return (
+                        <div
+                          key={slotIdx}
+                          className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)_minmax(0,1fr)] gap-2.5 md:gap-3 md:items-center p-3 rounded-2xl border border-slate-200 bg-slate-50/60">
+                          <div className="flex items-center gap-2.5">
+                            <span className="h-8 w-8 rounded-xl bg-primary text-white flex items-center justify-center text-xs font-bold shrink-0">
+                              {slotIdx + 1}
+                            </span>
+                            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                              Highlight #{slotIdx + 1}
+                            </span>
+                          </div>
+                          <select
+                            value={currentHighlight.icon}
+                            onChange={(e) => {
+                              const nextHL = [...(formData.highlights || [])];
+                              nextHL[slotIdx] = { ...currentHighlight, icon: e.target.value };
+                              setFormData({ ...formData, highlights: nextHL });
+                            }}
+                            className={cn(productInputCls, "bg-white cursor-pointer")}>
+                            {PRESET_HIGHLIGHT_ICONS.map((ic) => (
+                              <option key={ic.id} value={ic.id}>
+                                {ic.emoji} {ic.name}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            value={currentHighlight.label}
+                            onChange={(e) => {
+                              const nextHL = [...(formData.highlights || [])];
+                              nextHL[slotIdx] = { ...currentHighlight, label: e.target.value };
+                              setFormData({ ...formData, highlights: nextHL });
+                            }}
+                            placeholder="e.g. 100% Natural"
+                            className={cn(productInputCls, "bg-white")}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </ProductFormSection>
+              </div>
+
               {/* Modal Footer */}
-              <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-3">
+              <div
+                className="px-4 sm:px-6 pt-3 border-t border-slate-200 bg-white flex items-center justify-end gap-3 shrink-0"
+                style={{ paddingBottom: "calc(0.75rem + var(--app-safe-bottom, 0px))" }}>
                 <button
                   onClick={() => setIsProductModalOpen(false)}
-                  className="px-6 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">
+                  className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-xs font-bold text-slate-700 border border-slate-200 bg-white hover:bg-slate-100 transition-colors">
                   CLOSE
                 </button>
                 <button
                   onClick={handleSave}
-                  className="bg-slate-900 text-white px-10 py-2.5 rounded-xl text-xs font-bold shadow-xl hover:-translate-y-0.5 transition-all">
+                  className="flex-1 sm:flex-none bg-primary text-white px-10 py-2.5 rounded-xl text-xs font-bold shadow-lg shadow-primary/20 hover:opacity-90 transition-all">
                   SAVE CHANGES
                 </button>
               </div>
