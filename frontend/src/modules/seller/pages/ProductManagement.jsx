@@ -22,6 +22,7 @@ import {
   HiOutlineSwatch,
   HiOutlineSquaresPlus,
   HiOutlineSparkles,
+  HiOutlineXCircle,
 } from "react-icons/hi2";
 import { HiOutlinePhotograph } from "react-icons/hi";
 import {
@@ -528,46 +529,52 @@ const ProductManagement = () => {
   };
 
   return (
-    <div className="space-y-6 pb-16">
+    <div className="space-y-4 sm:space-y-6 pb-16">
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
-            Product List
-            <Badge
-              variant="primary"
-              className="text-[9px] px-1.5 py-0 font-bold tracking-wider uppercase">
-              Live
-            </Badge>
-          </h1>
-          <p className="text-gray-500 mt-1">
-            Track your items, prices, and how many are left in stock.
-          </p>
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="h-10 w-10 rounded-xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-800 shrink-0">
+            <HiOutlineCube className="h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex flex-wrap items-center gap-2">
+              Product List
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold uppercase tracking-wider">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live
+              </span>
+            </h1>
+            <p className="text-sm text-slate-600 font-medium mt-0.5">
+              Track your items, prices, and how many are left in stock.
+            </p>
+          </div>
         </div>
         <button
           onClick={() => navigate("/seller/products/add")}
-          className="flex items-center gap-2 bg-black  text-primary-foreground px-4 py-2 rounded-lg hover:bg-brand-700 transition-colors">
+          className="w-full lg:w-auto flex items-center justify-center gap-2 bg-gradient-to-r from-sky-500 via-primary to-blue-600 text-white px-6 py-3 rounded-2xl text-sm sm:text-base font-bold shadow-lg shadow-sky-500/20 hover:opacity-95 transition-opacity">
           <HiOutlinePlus className="h-5 w-5" />
           Add New Product
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           {
             label: "All Items",
             val: stats.total,
             icon: HiOutlineCube,
-            color: "text-brand-600",
-            bg: "bg-brand-50",
+            color: "text-sky-600",
+            bg: "bg-sky-100",
+            card: "from-sky-50 to-white border-sky-100",
             status: "All",
           },
           {
             label: "Active Items",
             val: stats.active,
             icon: HiOutlineCheckCircle,
-            color: "text-brand-600",
-            bg: "bg-brand-50",
+            color: "text-emerald-600",
+            bg: "bg-emerald-100",
+            card: "from-emerald-50 to-white border-emerald-100",
             status: "Active",
           },
           {
@@ -575,45 +582,49 @@ const ProductManagement = () => {
             val: stats.lowStock,
             icon: HiOutlineExclamationCircle,
             color: "text-amber-600",
-            bg: "bg-amber-50",
+            bg: "bg-amber-100",
+            card: "from-amber-50 to-white border-amber-100",
             status: "Low Stock",
           },
           {
             label: "Out of Stock",
             val: stats.outOfStock,
-            icon: HiOutlineArchiveBox,
+            icon: HiOutlineXCircle,
             color: "text-rose-600",
-            bg: "bg-rose-50",
+            bg: "bg-rose-100",
+            card: "from-rose-50 to-white border-rose-100",
             status: "Out of Stock",
           },
         ].map((stat, i) => (
-          <Card
+          <div
             key={i}
+            role="button"
             className={cn(
-              "border-none shadow-sm ring-1 ring-slate-100 p-4 relative overflow-hidden group cursor-pointer",
-              filterStatus === stat.status && "ring-2 ring-brand-500",
+              "rounded-2xl border bg-gradient-to-br shadow-sm p-3 sm:p-4 relative overflow-hidden group cursor-pointer transition-all hover:shadow-md",
+              stat.card,
+              filterStatus === stat.status && "ring-2 ring-primary",
             )}
             onClick={() => setFilterStatus(stat.status)}
           >
             <div className="flex items-center gap-3">
-              <div className={cn("h-10 w-10 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 duration-300", stat.bg, stat.color)}>
-                <stat.icon className="h-5 w-5" />
+              <div className={cn("h-10 w-10 sm:h-12 sm:w-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105 duration-300 shrink-0", stat.bg, stat.color)}>
+                <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
-                <p className="ds-label">{stat.label}</p>
-                <h4 className="ds-stat-medium">{stat.val}</h4>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-semibold text-slate-700 truncate">{stat.label}</p>
+                <h4 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">{stat.val}</h4>
               </div>
             </div>
-          </Card>
+          </div>
         ))}
       </div>
 
       {/* Toolbox */}
 
-      <Card className="border-none shadow-sm ring-1 ring-slate-100 p-3 bg-white/60 backdrop-blur-xl">
-        <div className="flex flex-col lg:flex-row gap-3 items-center">
-          <div className="relative flex-1 group w-full">
-            <HiOutlineMagnifyingGlass className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-primary transition-all" />
+      <div className="relative">
+      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-3 sm:p-4 space-y-3">
+          <div className="relative group w-full">
+            <HiOutlineMagnifyingGlass className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 group-focus-within:text-primary transition-all" />
             <input
               type="text"
               value={searchTerm}
@@ -626,14 +637,14 @@ const ProductManagement = () => {
                 setSearchParams(next);
               }}
               placeholder="Search by name, SKU or slug..."
-              className="w-full pl-10 pr-4 py-2.5 bg-slate-100/50 border-none rounded-xl text-xs font-semibold text-slate-700 placeholder:text-slate-400 focus:ring-2 focus:ring-primary/5 transition-all outline-none"
+              className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 placeholder:text-slate-500 placeholder:font-medium focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none"
             />
           </div>
-          <div className="flex gap-2 shrink-0 w-full lg:w-auto">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="flex-1 lg:flex-none px-4 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/5 outline-none appearance-none cursor-pointer"
+              className="w-full min-w-0 px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none cursor-pointer"
             >
               <option value="all">All Categories</option>
               {categories.map((h) => (
@@ -650,7 +661,7 @@ const ProductManagement = () => {
             <select
               value={filterApproval}
               onChange={(e) => setFilterApproval(e.target.value)}
-              className="flex-1 lg:flex-none px-4 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/5 outline-none appearance-none cursor-pointer"
+              className="w-full min-w-0 px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none cursor-pointer"
               aria-label="Filter by approval status"
               title="Approval"
             >
@@ -661,7 +672,12 @@ const ProductManagement = () => {
             </select>
             <button
               onClick={() => setIsFilterOpen((prev) => !prev)}
-              className="flex items-center space-x-2 px-4 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all"
+              className={cn(
+                "w-full flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 border rounded-xl text-xs sm:text-sm font-bold transition-all",
+                isFilterOpen
+                  ? "bg-primary/10 border-primary text-primary"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+              )}
             >
               <HiOutlineFunnel className="h-4 w-4" />
               <span>Filters</span>
@@ -669,7 +685,7 @@ const ProductManagement = () => {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="flex-1 lg:flex-none px-4 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/5 outline-none appearance-none cursor-pointer"
+              className="w-full min-w-0 px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:border-primary focus:ring-2 focus:ring-primary/10 outline-none cursor-pointer"
             >
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
@@ -681,167 +697,12 @@ const ProductManagement = () => {
               <option value="stock-desc">Stock High-Low</option>
             </select>
           </div>
-        </div>
-      </Card>
-
-
-      {/* Product Table */}
-
-      <Card className="border-none shadow-xl ring-1 ring-slate-100 overflow-hidden rounded-xl">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/50 border-b border-slate-100">
-                <th className="px-6 py-3 text-left text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Product
-                </th>
-                <th className="px-6 py-3 text-left text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Product Code
-                </th>
-                <th className="px-6 py-3 text-left text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Header
-                </th>
-                <th className="px-6 py-3 text-left text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Category
-                </th>
-                <th className="px-6 py-3 text-left text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Subcategory
-                </th>
-                <th className="px-6 py-3 text-center text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Variant
-                </th>
-                <th className="px-6 py-3 text-center text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Approval
-                </th>
-                <th className="px-6 py-3 text-right text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProducts.map((p) => (
-                <tr
-                  key={p._id || p.id}
-                  className="hover:bg-gray-50/50 transition-colors group border-b border-gray-100 last:border-b-0">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-4">
-                      <div className="h-14 w-14 rounded-lg overflow-hidden bg-slate-100 ring-1 ring-slate-200 flex items-center justify-center">
-                        {p.mainImage || p.variants?.[0]?.images?.[0] || p.image ? (
-                          <img
-                            src={
-                              p.mainImage ||
-                              p.variants?.[0]?.images?.[0] ||
-                              p.image
-                            }
-                            alt={p.name}
-                            className="h-full w-full object-cover group-hover:scale-110 transition-transform duration-500"
-                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                          />
-                        ) : (
-                          <HiOutlineCube className="h-6 w-6 text-slate-400" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-slate-900">
-                          {p.name}
-                        </p>
-                        {String(p.approvalStatus || "").toLowerCase() === "pending" ? (
-                          <p className="text-[10px] font-medium text-amber-600">
-                            Hidden from customers until admin approval.
-                          </p>
-                        ) : null}
-                        {String(p.approvalStatus || "").toLowerCase() === "rejected" ? (
-                          <p className="text-[10px] font-medium text-rose-600">
-                            {p.approvalNote ? `Rejected: ${p.approvalNote}` : "Rejected by admin. Update and resubmit."}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="text-sm font-medium text-slate-900">
-                      {displaySku(p)}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-left">
-                    <div className="flex flex-col">
-                      <span className="text-xs font-medium text-slate-900 uppercase tracking-tight bg-slate-100 px-3 py-0.5 rounded-full w-fit">
-                        {p.headerId?.name || "N/A"}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="text-sm font-medium text-slate-900">
-                      {p.categoryId?.name || "N/A"}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="text-sm font-medium text-slate-900">
-                      {p.subcategoryId?.name || "N/A"}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    {p.variants?.length > 0 ? (
-                      <div
-                        onClick={() => {
-                          setViewingVariants(p);
-                          setIsVariantsViewModalOpen(true);
-                        }}
-                        className="flex flex-col items-center cursor-pointer hover:bg-slate-50 p-1.5 rounded-xl transition-all active:scale-95 group"
-                      >
-                        <Badge
-                          variant="indigo"
-                          className="text-xs font-medium px-3 py-0.5 group-hover:shadow-sm transition-all"
-                        >
-                          {p.variants.length} VARIANTS
-                        </Badge>
-                      </div>
-                    ) : (
-                      <span className="text-xs font-medium text-slate-400 bg-slate-50 border border-slate-100 px-2 py-1 rounded italic">
-                        None
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <div className="flex flex-col items-center gap-1">
-                      <ApprovalBadge approvalStatus={p.approvalStatus} />
-                      {p.approvalReviewedAt ? (
-                        <span className="text-[10px] text-slate-400">
-                          Reviewed
-                        </span>
-                      ) : p.approvalRequestedAt ? (
-                        <span className="text-[10px] text-slate-400">
-                          Submitted
-                        </span>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end space-x-2">
-                      <button
-                        onClick={() => openEditModal(p)}
-                        className="p-1 hover:text-brand-600 rounded-lg transition-all text-slate-500">
-                        <HiOutlinePencilSquare className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteClick(p)}
-                        className="p-1 hover:text-rose-600 rounded-lg transition-all text-slate-500">
-                        <HiOutlineTrash className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
+      </div>
 
       {isFilterOpen && (
         <div
           ref={filterDropdownRef}
-          className="absolute z-[9999] right-36 top-[350px] w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-4 space-y-3"
+          className="absolute z-50 right-0 top-full mt-2 w-full sm:w-72 rounded-2xl border border-slate-200 bg-white shadow-xl p-4 space-y-3"
         >
           <div>
             <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-[0.18em] mb-1">
@@ -910,6 +771,156 @@ const ProductManagement = () => {
           </div>
         </div>
       )}
+      </div>
+
+
+      {/* Product Table */}
+
+      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[900px]">
+            <thead>
+              <tr className="bg-sky-50 border-b border-slate-100">
+                <th className="px-4 lg:px-6 py-3 text-left text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Product
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-left text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Product Code
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-left text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Header
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-left text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Category
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-left text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Subcategory
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-center text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Variant
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-center text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Approval
+                </th>
+                <th className="px-4 lg:px-6 py-3 text-right text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredProducts.map((p) => (
+                <tr
+                  key={p._id || p.id}
+                  className="hover:bg-slate-50/60 transition-colors group border-b border-slate-100 last:border-b-0">
+                  <td className="px-4 lg:px-6 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-xl overflow-hidden bg-slate-100 ring-1 ring-slate-200 flex items-center justify-center shrink-0">
+                        {p.mainImage || p.variants?.[0]?.images?.[0] || p.image ? (
+                          <img
+                            src={
+                              p.mainImage ||
+                              p.variants?.[0]?.images?.[0] ||
+                              p.image
+                            }
+                            alt={p.name}
+                            className="h-full w-full object-cover group-hover:scale-110 transition-transform duration-500"
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        ) : (
+                          <HiOutlineCube className="h-6 w-6 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900">
+                          {p.name}
+                        </p>
+                        {String(p.approvalStatus || "").toLowerCase() === "pending" ? (
+                          <p className="text-[10px] font-medium text-amber-600">
+                            Hidden from customers until admin approval.
+                          </p>
+                        ) : null}
+                        {String(p.approvalStatus || "").toLowerCase() === "rejected" ? (
+                          <p className="text-[10px] font-medium text-rose-600">
+                            {p.approvalNote ? `Rejected: ${p.approvalNote}` : "Rejected by admin. Update and resubmit."}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3">
+                    <span className="text-sm font-semibold text-slate-800 font-mono">
+                      {displaySku(p)}
+                    </span>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3 text-left">
+                    <span className="inline-block text-[11px] font-bold text-sky-700 uppercase tracking-wide bg-sky-100 px-3 py-1 rounded-full w-fit">
+                      {p.headerId?.name || "N/A"}
+                    </span>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3">
+                    <span className="text-sm font-medium text-slate-800">
+                      {p.categoryId?.name || "N/A"}
+                    </span>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3">
+                    <span className="text-sm font-medium text-slate-800">
+                      {p.subcategoryId?.name || "N/A"}
+                    </span>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3 text-center">
+                    {p.variants?.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewingVariants(p);
+                          setIsVariantsViewModalOpen(true);
+                        }}
+                        className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold uppercase tracking-wide hover:bg-indigo-100 active:scale-95 transition-all"
+                      >
+                        {p.variants.length} {p.variants.length === 1 ? "VARIANT" : "VARIANTS"}
+                      </button>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-400 bg-slate-50 border border-slate-100 px-2 py-1 rounded italic">
+                        None
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 lg:px-6 py-3 text-center">
+                    <div className="flex flex-col items-center gap-1">
+                      <ApprovalBadge approvalStatus={p.approvalStatus} />
+                      {p.approvalReviewedAt ? (
+                        <span className="text-[10px] text-slate-400">
+                          Reviewed
+                        </span>
+                      ) : p.approvalRequestedAt ? (
+                        <span className="text-[10px] text-slate-400">
+                          Submitted
+                        </span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="px-4 lg:px-6 py-3 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        onClick={() => openEditModal(p)}
+                        aria-label="Edit product"
+                        className="p-2 rounded-lg border border-sky-200 bg-sky-50 text-sky-600 hover:bg-sky-100 transition-all">
+                        <HiOutlinePencilSquare className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteClick(p)}
+                        aria-label="Delete product"
+                        className="p-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all">
+                        <HiOutlineTrash className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div className="mt-4">
         <Pagination
