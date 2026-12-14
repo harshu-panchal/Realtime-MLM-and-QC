@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Heart, Plus, Minus, Check, Store, Bookmark, Clock } from "lucide-react";
+import { Heart, Plus, Minus, Check, Store, Bookmark, Clock, ShoppingCart } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWishlist } from "../../context/WishlistContext";
 import { useCart } from "../../context/CartContext";
@@ -297,6 +297,103 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
         }
         handleAddToCart(e);
       };
+
+      // Storefront grid (seller category page): white card — image, name, weight,
+      // price + MRP, discount, delivery time, full-width ADD.
+      if (isStorefront) {
+        return (
+          <div
+            className={cn(
+              "group relative flex flex-col h-full bg-white cursor-pointer rounded-2xl p-2 sm:p-2.5 border border-sky-100 shadow-[0_2px_10px_rgba(30,64,175,0.08)] hover:shadow-md transition-all duration-300",
+              className,
+            )}
+            onClick={handleProductClick}
+          >
+            <button
+              onClick={toggleWishlist}
+              className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-white/95 flex items-center justify-center hover:scale-105 active:scale-90 transition-all"
+              title="Wishlist"
+            >
+              <ParticleBurst isActive={showHeartPopup} />
+              <Bookmark size={16} className={cn(isWishlisted ? "text-primary fill-current" : "text-slate-500")} />
+            </button>
+
+            {/* Product image */}
+            <div className="relative w-full aspect-[5/4] overflow-hidden flex items-center justify-center px-3 pt-3 pb-1">
+              <img
+                ref={imageRef}
+                src={applyCloudinaryTransform(cardImage)}
+                alt={product.name}
+                loading={priority ? "eager" : "lazy"}
+                fetchPriority={priority ? "high" : "auto"}
+                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+              />
+            </div>
+
+            {/* Name */}
+            <h4 className="mt-1.5 font-bold text-slate-900 text-[13px] sm:text-[14px] leading-snug line-clamp-3 break-words">
+              {product.name}
+            </h4>
+
+            {/* Weight */}
+            <span className="mt-1 min-w-0 truncate text-[11px] sm:text-xs font-medium text-slate-500">{weightLabel}</span>
+
+            {/* Selling price + MRP */}
+            <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+              <span className="font-extrabold text-slate-900 text-[17px] sm:text-[18px] leading-none">₹{cardPrice}</span>
+              {cardMrp > cardPrice && (
+                <span className="text-[11px] sm:text-xs text-slate-400 line-through font-semibold leading-none">₹{cardMrp}</span>
+              )}
+            </div>
+
+            {/* Discount */}
+            {cardBadge && (
+              <span className="mt-1 self-start inline-flex items-center bg-[#FF8200] text-white font-black text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-md tracking-tight leading-none select-none">
+                {cardBadge}
+              </span>
+            )}
+
+            {/* Delivery time from seller distance */}
+            {deliveryMinutes != null && (
+              <span className="mt-1.5 self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[11px] font-bold text-emerald-700">
+                <Clock size={12} className="stroke-[2.5]" />
+                {deliveryMinutes} min
+              </span>
+            )}
+
+            {/* ADD / stepper */}
+            <div className="mt-auto pt-2" onClick={(e) => e.stopPropagation()}>
+              {showStepper ? (
+                <div className="h-9 w-full flex items-center justify-between rounded-lg text-white shadow-sm px-1 bg-blue-600">
+                  <button onClick={handleDecrement} className="w-8 h-full flex items-center justify-center rounded-md">
+                    <Minus size={15} strokeWidth={2.5} />
+                  </button>
+                  <span className="font-bold text-sm">{quantity}</span>
+                  <button onClick={handleIncrement} className="w-8 h-full flex items-center justify-center rounded-md">
+                    <Plus size={15} strokeWidth={2.5} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={onAdd}
+                  className="w-full min-h-9 py-1.5 px-2 rounded-lg border border-blue-500 bg-sky-50/60 text-blue-600 flex flex-col items-center justify-center active:scale-95 transition-all hover:bg-sky-100"
+                  title="Add to Cart"
+                >
+                  <span className="flex items-center gap-1.5 text-[13px] font-extrabold leading-none tracking-wide">
+                    <ShoppingCart size={15} strokeWidth={2.2} />
+                    ADD
+                  </span>
+                  {hasOptions && (
+                    <span className="text-[9px] font-semibold text-slate-500 leading-none mt-1">
+                      {variantsList.length} options
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
 
       return (
         <div
