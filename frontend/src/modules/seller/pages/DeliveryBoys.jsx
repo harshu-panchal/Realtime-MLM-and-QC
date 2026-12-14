@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Truck, UserPlus, Trash2, RefreshCw } from "lucide-react";
+import { Truck, UserPlus, Trash2, RefreshCw, Bike, Users, Plus } from "lucide-react";
 import { sellerApi } from "../services/sellerApi";
 
 /**
@@ -96,25 +96,28 @@ const DeliveryBoys = () => {
   const inputCls = "w-full px-4 py-3 bg-white rounded-xl text-sm font-medium outline-none border border-slate-200 focus:border-emerald-400";
 
   return (
-    <div className="space-y-6 pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 flex items-center gap-3">
-            My Delivery Boys
-            <span className="p-1.5 bg-emerald-100 rounded-lg"><Truck className="h-5 w-5 text-emerald-600" /></span>
-          </h1>
-          <p className="text-slate-600 text-sm mt-1 font-medium">Add your own delivery boys and deliver your orders with Free Delivery.</p>
+    <div className="space-y-3 sm:space-y-5 pb-16">
+      <div className="space-y-1">
+        <h1 className="text-xl sm:text-3xl font-black text-slate-900 flex items-center gap-2 sm:gap-3">
+          My Delivery Boys
+          <span className="p-1.5 bg-emerald-100 rounded-lg"><Truck className="h-5 w-5 text-emerald-600" /></span>
+        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-slate-600 text-xs sm:text-sm font-medium min-w-0">Add your own delivery boys and deliver your orders with Free Delivery.</p>
+          <button onClick={load} className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0">
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
+          </button>
         </div>
-        <button onClick={load} className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-2">
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-        </button>
       </div>
 
       {/* Free Delivery switch */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-black text-slate-900">Free Delivery</p>
-          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-5 flex items-center gap-3 sm:gap-4">
+        <span className="h-12 w-12 sm:h-16 sm:w-16 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+          <Bike className="h-6 w-6 sm:h-8 sm:w-8" />
+        </span>
+        <div className="flex-1 min-w-0 sm:border-l sm:border-slate-200 sm:pl-4">
+          <p className="text-sm sm:text-lg font-black text-slate-900">Free Delivery</p>
+          <p className="text-[11px] sm:text-sm text-slate-600 mt-0.5 leading-snug">
             When ON, customers pay ₹0 delivery fee on your items and your orders go only to the delivery boys you add below.
           </p>
         </div>
@@ -124,31 +127,37 @@ const DeliveryBoys = () => {
           aria-checked={freeDelivery}
           disabled={toggling || loading}
           onClick={toggleFreeDelivery}
-          className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${freeDelivery ? "bg-emerald-500" : "bg-slate-300"}`}
+          className={`relative h-8 w-16 shrink-0 rounded-full transition-colors disabled:opacity-60 ${freeDelivery ? "bg-emerald-600" : "bg-slate-300"}`}
         >
-          <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${freeDelivery ? "left-6" : "left-1"}`} />
+          <span className={`absolute top-1/2 -translate-y-1/2 text-[10px] font-black text-white ${freeDelivery ? "left-2.5" : "right-2"}`}>
+            {freeDelivery ? "ON" : "OFF"}
+          </span>
+          <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${freeDelivery ? "left-9" : "left-1"}`} />
         </button>
       </div>
 
       {!loading && !freeDelivery && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-bold">
+        <div className="p-3 sm:p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-bold">
           Turn ON Free Delivery above to add your own delivery boys.
         </div>
       )}
 
       {freeDelivery && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-            <p className="text-sm font-black text-slate-900">Delivery Boys ({riders.length})</p>
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
+            <p className="text-sm sm:text-lg font-black text-slate-900 flex items-center gap-2 min-w-0">
+              <Users className="h-5 w-5 text-sky-600 shrink-0" />
+              <span className="truncate">Delivery Boys ({riders.length})</span>
+            </p>
             {!showForm && (
-              <button onClick={() => setShowForm(true)} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
-                <UserPlus size={14} /> Add Delivery Boy
+              <button onClick={() => setShowForm(true)} className="px-3 sm:px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                <Plus size={16} /> Add Delivery Boy
               </button>
             )}
           </div>
 
           {showForm && (
-            <form onSubmit={addRider} className="p-4 border-b border-slate-100 bg-slate-50 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form onSubmit={addRider} className="p-3 sm:p-4 border-y border-slate-100 bg-slate-50 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Full name" className={inputCls} />
               <input
                 type="tel"
@@ -184,39 +193,42 @@ const DeliveryBoys = () => {
             </form>
           )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[640px]">
+          <div className="px-2 sm:px-4 pb-2 sm:pb-4">
+            <table className="w-full table-fixed sm:table-auto text-[11px] sm:text-sm border border-slate-100 rounded-lg overflow-hidden">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  <th className="px-5 py-3">Name</th>
-                  <th className="px-5 py-3">Mobile</th>
-                  <th className="px-5 py-3">Vehicle</th>
-                  <th className="px-5 py-3">Added On</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                <tr className="text-left text-[9px] sm:text-[11px] uppercase tracking-wide font-black text-slate-700 bg-sky-50">
+                  <th className="px-1.5 sm:px-4 py-2 sm:py-3 w-[24%] sm:w-auto">Name</th>
+                  <th className="px-1 sm:px-4 py-2 sm:py-3 w-[22%] sm:w-auto">Mobile</th>
+                  <th className="px-1 sm:px-4 py-2 sm:py-3 w-[14%] sm:w-auto text-center sm:text-left">Vehicle</th>
+                  <th className="px-1 sm:px-4 py-2 sm:py-3 w-[15%] sm:w-auto text-center sm:text-left">Added On</th>
+                  <th className="px-1 sm:px-4 py-2 sm:py-3 w-[15%] sm:w-auto text-center">Status</th>
+                  <th className="px-1 sm:px-4 py-2 sm:py-3 w-[10%] sm:w-auto text-center sm:text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {riders.map((r) => {
                   const id = r._id || r.id;
                   return (
-                    <tr key={id} className="border-b border-slate-50">
-                      <td className="px-5 py-3 font-bold text-slate-900">{r.name}</td>
-                      <td className="px-5 py-3 text-slate-700">{r.phone}</td>
-                      <td className="px-5 py-3 text-slate-700 capitalize">{r.vehicleType}{r.vehicleNumber ? ` • ${r.vehicleNumber}` : ""}</td>
-                      <td className="px-5 py-3 text-xs text-slate-500">{r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-"}</td>
-                      <td className="px-5 py-3">
-                        <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${r.isOnline ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}`}>
+                    <tr key={id} className="border-t border-slate-100">
+                      <td className="px-1.5 sm:px-4 py-2.5 sm:py-3 font-bold text-slate-900 break-words">{r.name}</td>
+                      <td className="px-1 sm:px-4 py-2.5 sm:py-3 text-slate-700 break-all">{r.phone}</td>
+                      <td className="px-1 sm:px-4 py-2.5 sm:py-3 text-slate-700 capitalize text-center sm:text-left break-words">
+                        {r.vehicleType}
+                        {r.vehicleNumber ? <span className="block sm:inline text-[9px] sm:text-sm text-slate-500 sm:text-slate-700">{` • ${r.vehicleNumber}`}</span> : null}
+                      </td>
+                      <td className="px-1 sm:px-4 py-2.5 sm:py-3 text-[10px] sm:text-xs text-slate-600 text-center sm:text-left">{r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-"}</td>
+                      <td className="px-1 sm:px-4 py-2.5 sm:py-3 text-center">
+                        <span className={`inline-block text-[8px] sm:text-[10px] font-black uppercase px-1.5 sm:px-2.5 py-1 rounded-md ${r.isOnline ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-600"}`}>
                           {r.isOnline ? "Online" : "Offline"}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="px-1 sm:px-4 py-2.5 sm:py-3 text-center sm:text-right">
                         <button
                           type="button"
                           onClick={() => removeRider(r)}
                           disabled={removingId === id}
                           title="Remove"
-                          className="p-2 rounded-lg text-red-500 hover:bg-red-50 disabled:opacity-50"
+                          className="p-1.5 sm:p-2 rounded-lg bg-rose-50 text-red-500 hover:bg-rose-100 disabled:opacity-50"
                         >
                           <Trash2 size={16} />
                         </button>
@@ -227,7 +239,7 @@ const DeliveryBoys = () => {
               </tbody>
             </table>
             {riders.length === 0 && !showForm && (
-              <p className="py-10 text-center text-sm font-bold text-amber-700 bg-amber-50/50">
+              <p className="mt-2 py-8 sm:py-10 px-3 text-center text-xs sm:text-sm font-bold text-amber-700 bg-amber-50/50 rounded-lg">
                 No delivery boys added yet. Add at least one, otherwise your orders will not be picked up.
               </p>
             )}

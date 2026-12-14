@@ -21,6 +21,8 @@ import {
   User,
   Coins,
   IndianRupee,
+  ShoppingCart,
+  CalendarDays,
 } from "lucide-react";
 import {
   HiOutlineTruck,
@@ -499,68 +501,76 @@ const Dashboard = () => {
       </div>
 
       {/* Recent Orders */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
-        <h3 className="text-lg sm:text-xl font-black text-slate-900">Recent Orders</h3>
-        <p className="text-xs sm:text-sm text-slate-600 font-medium">Latest transactions from your store</p>
-        <div className="overflow-x-auto mt-4 rounded-xl border border-slate-100">
-          <table className="w-full min-w-[640px]">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span className="h-10 w-10 sm:h-12 sm:w-12 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <ShoppingCart className="h-5 w-5 sm:h-6 sm:w-6" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">Recent Orders</h3>
+            <p className="text-xs sm:text-sm text-slate-600 font-medium">Latest transactions from your store</p>
+          </div>
+        </div>
+        <div className="mt-3 sm:mt-4 rounded-xl border border-slate-200 overflow-hidden">
+          <table className="w-full table-fixed">
             <thead>
-              <tr className="bg-sky-50">
-                <th className="text-left py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
-                  Order ID
+              <tr className="bg-sky-100/70">
+                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 w-[42%] sm:w-[40%]">
+                  Order Details
                 </th>
-                <th className="text-left py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
+                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[26%] sm:w-[26%]">
                   Customer
                 </th>
-                <th className="text-left py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
-                  Date
-                </th>
-                <th className="text-left py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
+                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[14%] sm:w-[16%]">
                   Amount
                 </th>
-                <th className="text-left py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
+                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[18%]">
                   Status
-                </th>
-                <th className="text-center py-3 px-4 text-xs sm:text-sm font-bold text-slate-700 uppercase tracking-wider">
-                  Action
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200">
               {safeOrders.slice(0, 5).map((order) => (
                 <tr key={order.orderId} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-3.5 px-4 align-middle">
-                    <span className="text-sm font-bold text-slate-900">{order.orderId}</span>
-                  </td>
-                  <td className="py-3.5 px-4 align-middle">
-                    <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-full bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
-                        <User className="h-4 w-4" />
+                  <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 align-middle">
+                    <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+                      <span className="hidden sm:flex h-9 w-9 rounded-lg bg-sky-50 text-sky-700 items-center justify-center shrink-0">
+                        <Package className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] sm:text-sm font-bold text-slate-900 break-all leading-tight">{order.orderId}</p>
+                        <p className="flex items-center gap-1 text-[10px] sm:text-sm text-slate-600 mt-0.5">
+                          <CalendarDays className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
+                          {new Date(order.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                        </p>
                       </div>
-                      <span className="text-sm font-semibold text-slate-800">{order.customer?.name || "Customer"}</span>
+                      <button
+                        onClick={() => {
+                          setSelectedOrder(normalizeOrderForModal(order));
+                          setIsOrderModalOpen(true);
+                        }}
+                        title="View order"
+                        className="p-1.5 sm:p-2 rounded-full bg-sky-50 text-blue-600 hover:bg-blue-100 transition-colors shrink-0"
+                      >
+                        <Eye className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      </button>
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 align-middle">
-                    <span className="text-sm text-slate-600">{new Date(order.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                  <td className="py-2.5 sm:py-3.5 px-2 sm:px-4 align-middle border-l border-slate-200">
+                    <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+                      <div className="hidden min-[420px]:flex h-7 w-7 sm:h-9 sm:w-9 rounded-full bg-sky-100 text-blue-600 items-center justify-center shrink-0">
+                        <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                      </div>
+                      <span className="text-[11px] sm:text-sm font-bold text-slate-800 break-words leading-tight min-w-0">{order.customer?.name || "Customer"}</span>
+                    </div>
                   </td>
-                  <td className="py-3.5 px-4 align-middle">
-                    <span className="text-sm font-bold text-slate-900">₹{order.pricing?.total || 0}</span>
+                  <td className="py-2.5 sm:py-3.5 px-1 sm:px-4 align-middle text-center border-l border-slate-200">
+                    <span className="text-xs sm:text-lg font-black text-slate-900 break-all">₹{order.pricing?.total || 0}</span>
                   </td>
-                  <td className="py-3.5 px-4 align-middle">
-                    <Badge variant={getStatusColor(order.status)} className="capitalize">
+                  <td className="py-2.5 sm:py-3.5 px-1 sm:px-4 align-middle text-center border-l border-slate-200">
+                    <Badge variant={getStatusColor(order.status)} className="capitalize text-[9px] sm:text-xs px-1.5 sm:px-2.5 max-w-full truncate">
                       {order.status}
                     </Badge>
-                  </td>
-                  <td className="py-3.5 px-4 text-center align-middle">
-                    <button
-                      onClick={() => {
-                        setSelectedOrder(normalizeOrderForModal(order));
-                        setIsOrderModalOpen(true);
-                      }}
-                      className="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-primary/10 hover:text-primary transition-colors"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </button>
                   </td>
                 </tr>
               ))}

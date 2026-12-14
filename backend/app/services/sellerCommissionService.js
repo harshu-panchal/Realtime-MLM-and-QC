@@ -325,7 +325,7 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
   const safePage = Math.max(1, Number(page) || 1);
 
-  const [settings, balance, seller, totals, todayAgg, rechargeAgg, items, count] = await Promise.all([
+  const [settings, balance, seller, totals, todayAgg, rechargeAgg, items, count, feeAgg] = await Promise.all([
     getWalletSettings(),
     getSellerWalletBalance(sellerId),
     Seller.findById(sellerId).select("applicationStatus walletSuspended rejectionReason").lean(),
@@ -347,7 +347,13 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
       .limit(safeLimit)
       .lean(),
     Transaction.countDocuments({ user: sellerOid, userModel: "Seller", $or: WALLET_TABLE_FILTER }),
+    // Display totals: onboarding fee + subscriptions paid from the wallet (read only).
+    Transaction.aggregate([
+      { $match: { user: sellerOid, userModel: "Seller", type: { $in: ["Seller Onboarding Fee", "Seller Subscription", "Seller Daily Subscription"] }, status: "Settled" } },
+      { $group: { _id: "$type", total: { $sum: { $abs: "$amount" } } } },
+    ]),
   ]);
+  const feeTotal = (...types) => round2(feeAgg.filter((r) => types.includes(r._id)).reduce((s, r) => s + (r.total || 0), 0));
 
   return {
     walletBalance: balance,
@@ -357,6 +363,8 @@ export async function getSellerCommissionSummary(sellerId, { page = 1, limit = 2
     walletSuspended: !!seller?.walletSuspended,
     suspendReason: seller?.walletSuspended ? seller?.rejectionReason || null : null,
     applicationStatus: seller?.applicationStatus || null,
+    totalOnboardingFee: feeTotal("Seller Onboarding Fee"),
+    totalSubscription: feeTotal("Seller Subscription", "Seller Daily Subscription"),
     totalCommission: round2(totals[0]?.total || 0),
     commissionCount: totals[0]?.count || 0,
     todayCommission: round2(todayAgg[0]?.total || 0),
