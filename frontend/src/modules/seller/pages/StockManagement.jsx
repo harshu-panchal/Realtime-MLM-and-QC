@@ -18,7 +18,9 @@ import {
     HiOutlineClipboardDocumentList,
     HiOutlineXMark,
     HiOutlineCheck,
-    HiOutlineCalendarDays
+    HiOutlineCalendarDays,
+    HiOutlinePencilSquare,
+    HiOutlineCheckCircle
 } from 'react-icons/hi2';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -222,20 +224,24 @@ const StockManagement = () => {
                     </div>
 
                     <BlurFade delay={0.3}>
-                        <Card className="border-none shadow-xl shadow-slate-200/50 overflow-hidden rounded-3xl">
+                        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                             {/* Toolbox */}
-                            <div className="p-4 border-b border-slate-50 flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-50/30">
-                                <div className="flex flex-col md:flex-row gap-3 items-center w-full">
-                                    <div className="relative w-full md:w-72">
-                                        <HiOutlineMagnifyingGlass className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
+                            <div className="p-3 sm:p-5 space-y-3 bg-sky-50/40 border-b border-slate-100">
+                                <h2 className="flex items-center gap-2 text-base sm:text-xl font-black text-slate-900">
+                                    <HiOutlineCube className="h-6 w-6 text-blue-600 shrink-0" />
+                                    Products / Inventory
+                                </h2>
+                                <div className="flex flex-col lg:flex-row gap-2.5 lg:items-center">
+                                    <div className="relative w-full lg:w-80">
+                                        <HiOutlineMagnifyingGlass className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-600 z-10" />
                                         <Input
                                             placeholder="Search by product name or SKU..."
-                                            className="pl-10 pr-4 py-2.5 rounded-2xl border-none ring-1 ring-slate-200 bg-white focus:ring-2 focus:ring-primary/20 transition-all text-xs font-semibold"
+                                            className="pl-11 pr-4 py-2.5 h-11 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-primary/20 transition-all text-sm font-medium"
                                             value={searchTerm}
                                             onChange={(e) => setSearchTerm(e.target.value)}
                                         />
                                     </div>
-                                    <div className="flex bg-slate-100 p-1 rounded-2xl border border-slate-200 shadow-sm">
+                                    <div className="grid grid-cols-3 gap-2 w-full lg:w-auto">
                                         {['All', 'In Stock', 'Out of Stock'].map((status) => (
                                             <button
                                                 key={status}
@@ -244,127 +250,112 @@ const StockManagement = () => {
                                                     setPage(1);
                                                 }}
                                                 className={cn(
-                                                    "px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all",
+                                                    "px-2 lg:px-5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-all whitespace-nowrap",
                                                     filterStatus === status
-                                                        ? "bg-white text-slate-900 shadow-md"
-                                                        : "text-slate-600 hover:text-slate-700"
+                                                        ? "bg-blue-600 border-blue-600 text-white shadow-sm"
+                                                        : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
                                                 )}
                                             >
                                                 {status}
                                             </button>
                                         ))}
                                     </div>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Button
+                                    <button
                                         onClick={() => navigate('/seller/products/add')}
-                                        className="rounded-xl px-4 py-2 text-[10px] font-bold shadow-lg shadow-primary/20"
+                                        className="w-full lg:w-auto lg:ml-auto flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm sm:text-base font-bold shadow-md transition-all"
                                     >
-                                        <HiOutlinePlus className="h-4 w-4 mr-2" />
+                                        <span className="h-5 w-5 rounded bg-white text-blue-600 flex items-center justify-center">
+                                            <HiOutlinePlus className="h-3.5 w-3.5" />
+                                        </span>
                                         ADD NEW PRODUCT
-                                    </Button>
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Stock Table */}
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left">
-                                    <thead>
-                                        <tr className="bg-slate-50/50 border-b border-slate-100">
-                                            <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">Product Information</th>
-                                            <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">Inventory Capacity</th>
-                                            <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">Stock Health</th>
-                                            <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">Price</th>
-                                            <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-50">
-                                        {filteredInventory.length === 0 ? (
-                                            <tr>
-                                                <td
-                                                    colSpan={5}
-                                                    className="px-6 py-10 text-center text-slate-600 text-xs font-black tracking-widest uppercase"
-                                                >
-                                                    No products found for this filter.
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            <AnimatePresence>
-                                                {filteredInventory
-                                                    .slice((page - 1) * pageSize, page * pageSize)
-                                                    .map((item) => (
-                                                        <motion.tr
-                                                            key={item.id}
-                                                            initial={{ opacity: 0 }}
-                                                            animate={{ opacity: 1 }}
-                                                            exit={{ opacity: 0 }}
-                                                            className="group hover:bg-slate-50/80 transition-all cursor-default"
-                                                        >
-                                                            <td className="px-6 py-5">
-                                                                <div className="flex items-center gap-4 group">
-                                                                    <div className="h-12 w-12 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 group-hover:scale-105 transition-transform overflow-hidden">
-                                                                        {item.mainImage ? (
-                                                                            <img src={item.mainImage} alt={item.name} className="h-full w-full object-cover" />
-                                                                        ) : (
-                                                                            <HiOutlineCube className="h-6 w-6" />
-                                                                        )}
-                                                                    </div>
-                                                                    <div>
-                                                                        <h4 className="text-sm font-black text-slate-900 group-hover:text-primary transition-colors">
-                                                                            {item.name}
-                                                                        </h4>
-                                                                        <p className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">
-                                                                            Product Code: {item.sku || 'N/A'}
-                                                                        </p>
-                                                                    </div>
-                                                                </div>
-                                                            </td>
-                                                            <td className="px-6 py-5">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="flex flex-col">
-                                                                        <span
-                                                                            className={cn(
-                                                                                "text-sm font-black",
-                                                                                item.stock <= item.threshold ? "text-rose-600" : "text-slate-900"
-                                                                            )}
-                                                                        >
-                                                                            {item.stock} units
+                            {/* Stock List */}
+                            <div className="p-2.5 sm:p-4">
+                                {filteredInventory.length === 0 ? (
+                                    <p className="px-6 py-10 text-center text-slate-600 text-xs font-black tracking-widest uppercase">
+                                        No products found for this filter.
+                                    </p>
+                                ) : (
+                                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 sm:gap-3">
+                                        <AnimatePresence>
+                                            {filteredInventory
+                                                .slice((page - 1) * pageSize, page * pageSize)
+                                                .map((item) => (
+                                                    <motion.div
+                                                        key={item.id}
+                                                        initial={{ opacity: 0 }}
+                                                        animate={{ opacity: 1 }}
+                                                        exit={{ opacity: 0 }}
+                                                        className="flex items-stretch gap-2.5 sm:gap-3 p-2 sm:p-3 bg-white rounded-xl border border-slate-200 shadow-sm min-w-0"
+                                                    >
+                                                        <div className="h-[72px] w-[72px] sm:h-24 sm:w-24 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600 overflow-hidden shrink-0 self-center">
+                                                            {item.mainImage ? (
+                                                                <img src={item.mainImage} alt={item.name} className="h-full w-full object-cover" />
+                                                            ) : (
+                                                                <HiOutlineCube className="h-8 w-8" />
+                                                            )}
+                                                        </div>
+
+                                                        <div className="flex-1 min-w-0 flex flex-col justify-center">
+                                                            <h4 className="text-sm sm:text-base font-black text-slate-900 leading-tight line-clamp-2 break-words">
+                                                                {item.name}
+                                                            </h4>
+                                                            <p className="text-[11px] sm:text-xs text-slate-600 font-medium truncate">
+                                                                Code: {item.sku || 'N/A'}
+                                                            </p>
+                                                            <div className="mt-1.5 pt-1.5 border-t border-slate-200 flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                                                                <div className="min-w-0">
+                                                                    <p className={cn(
+                                                                        "flex items-center gap-1 text-xs sm:text-sm font-black whitespace-nowrap",
+                                                                        item.stock <= item.threshold ? "text-rose-600" : "text-slate-900"
+                                                                    )}>
+                                                                        <HiOutlineCube className="h-4 w-4 shrink-0" />
+                                                                        {item.stock} Units
+                                                                    </p>
+                                                                    {item.stock <= item.threshold ? (
+                                                                        <span className="text-[9px] font-bold text-rose-500 bg-rose-50 px-1.5 py-0.5 rounded">
+                                                                            Low Stock
                                                                         </span>
-                                                                        {item.stock <= item.threshold && (
-                                                                            <span className="text-[9px] font-bold text-rose-500 bg-rose-50 px-1.5 py-0.5 rounded w-fit mt-0.5">
-                                                                                Low Stock
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
+                                                                    ) : (
+                                                                        <p className="text-[9px] sm:text-[10px] text-slate-500 font-medium whitespace-nowrap">Inventory Capacity</p>
+                                                                    )}
                                                                 </div>
-                                                            </td>
-                                                            <td className="px-6 py-5">
-                                                                <Badge
-                                                                    variant={item.status === 'In Stock' ? 'success' : 'destructive'}
-                                                                    className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg"
-                                                                >
-                                                                    {item.status}
-                                                                </Badge>
-                                                            </td>
-                                                            <td className="px-6 py-5">
-                                                                <p className="text-sm font-black text-slate-900">₹{item.price}</p>
-                                                            </td>
-                                                            <td className="px-6 py-5 text-right">
-                                                                <button
-                                                                    onClick={() => openAdjustModal(item)}
-                                                                    className="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200 transition-colors"
-                                                                >
-                                                                    Adjust Stock
-                                                                </button>
-                                                            </td>
-                                                        </motion.tr>
-                                                    ))}
-                                            </AnimatePresence>
-                                        )}
-                                    </tbody>
-                                </table>
+                                                                <div className="min-[400px]:border-l border-slate-200 min-[400px]:pl-2 min-w-0 min-[400px]:text-center">
+                                                                    <span className={cn(
+                                                                        "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black uppercase whitespace-nowrap",
+                                                                        item.status === 'In Stock' ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+                                                                    )}>
+                                                                        {item.status === 'In Stock' && <HiOutlineCheckCircle className="h-3 w-3" />}
+                                                                        {item.status}
+                                                                    </span>
+                                                                    <p className="text-[9px] sm:text-[10px] text-slate-500 font-medium mt-0.5">Stock Health</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex flex-col justify-center gap-1.5 border-l border-slate-200 pl-2.5 sm:pl-3 shrink-0">
+                                                            <div>
+                                                                <p className="text-base sm:text-xl font-black text-slate-900 leading-tight">₹{item.price}</p>
+                                                                <p className="text-[10px] sm:text-xs text-slate-500 font-medium">Price</p>
+                                                            </div>
+                                                            <button
+                                                                onClick={() => openAdjustModal(item)}
+                                                                className="flex items-center gap-1 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap"
+                                                            >
+                                                                <HiOutlinePencilSquare className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                                                                Adjust Stock
+                                                            </button>
+                                                        </div>
+                                                    </motion.div>
+                                                ))}
+                                        </AnimatePresence>
+                                    </div>
+                                )}
                             </div>
-                        </Card>
+                        </div>
                     </BlurFade>
 
                     <div className="mt-4">
