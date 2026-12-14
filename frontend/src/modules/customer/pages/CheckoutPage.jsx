@@ -34,6 +34,8 @@ import {
   Contact2,
   Wallet,
   HandCoins,
+  ArrowLeft,
+  ShoppingCart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "framer-motion";
@@ -1106,37 +1108,33 @@ const CheckoutPage = () => {
 
       {/* Clean Header */}
       <div className="bg-white py-4 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 flex items-center justify-between relative">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 flex items-center gap-3 sm:gap-5">
           <button
             onClick={() => navigate(-1)}
-            className="p-1 -ml-1 hover:bg-slate-50 rounded-full transition-all">
-            <ChevronLeft size={24} className="text-gray-900" />
+            className="p-1.5 -ml-1.5 hover:bg-slate-50 rounded-full transition-all">
+            <ArrowLeft size={24} className="text-gray-900" />
           </button>
-          <div className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center">
-            <h1 className="text-base md:text-lg font-bold text-gray-900 tracking-tight">Checkout</h1>
-            <p className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider mt-0.5">
+          <div className="min-w-0">
+            <h1 className="text-xl md:text-2xl font-bold text-gray-900 tracking-tight leading-tight">Checkout</h1>
+            <p className="text-[11px] sm:text-xs text-gray-500 font-semibold uppercase tracking-wide">
               {cartCount} {cartCount === 1 ? "Item" : "Items"} in cart
             </p>
           </div>
-          {/* Balanced spacer */}
-          <div className="w-8 h-8" />
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 md:px-8 mt-6 relative z-20">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-8 mt-2 sm:mt-4 relative z-20">
         <div className="lg:grid lg:grid-cols-12 lg:gap-8 items-start">
 
           {/* Left Column */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-6 pb-8">
+          <div className="lg:col-span-7 xl:col-span-8 space-y-3 sm:space-y-4 pb-3 lg:pb-8">
             {/* Delivery Time Banner */}
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mt-3">
-              <div className="flex items-center gap-3">
-                <div className="h-12 w-12 rounded-full bg-brand-50 flex items-center justify-center flex-shrink-0">
-                  <Clock size={24} className="text-primary" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-800 text-lg">Delivery in 12-15 mins</h3>
-                  <p className="text-sm text-slate-500">Shipment of {cartCount} items</p>
+            <div className="bg-sky-50 rounded-2xl px-3 py-3 sm:p-4 border border-sky-200">
+              <div className="flex items-center gap-3 sm:gap-4">
+                <Truck size={34} className="text-blue-600 shrink-0" strokeWidth={1.6} />
+                <div className="border-l border-sky-300 pl-3 sm:pl-4 min-w-0">
+                  <h3 className="font-bold text-slate-900 text-base sm:text-lg leading-tight">Delivery in 12-15 mins</h3>
+                  <p className="text-xs sm:text-sm text-slate-600">Shipment of {cartCount} items</p>
                 </div>
               </div>
             </div>
@@ -1187,7 +1185,7 @@ const CheckoutPage = () => {
           </div>
 
           {/* Right Column */}
-          <div className="lg:col-span-5 xl:col-span-4 space-y-6 pb-32 lg:pb-8">
+          <div className="lg:col-span-5 xl:col-span-4 space-y-3 sm:space-y-4 pb-32 lg:pb-8">
             {/* Coupon Section */}
             <CheckoutCouponSection
               coupons={coupons}
@@ -1203,8 +1201,11 @@ const CheckoutPage = () => {
 
             {/* Delivery / Takeaway */}
             {(takeawayAvailable || isTakeaway) && (
-              <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm">
-                <h3 className="font-black text-slate-800 mb-3">How do you want your order?</h3>
+              <div className="bg-white rounded-2xl p-3 sm:p-4 border border-sky-100 shadow-sm">
+                <h3 className="flex items-center gap-2 font-bold text-slate-900 text-sm sm:text-base mb-2.5">
+                  <ShoppingCart size={22} className="text-blue-600 shrink-0" />
+                  Order Type
+                </h3>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: "delivery", label: "Delivery", sub: "To your address", Icon: Truck },
@@ -1220,14 +1221,17 @@ const CheckoutPage = () => {
                           setSelectedPayment("online");
                         }
                       }}
-                      className={`flex items-center gap-2 p-3 rounded-xl border-2 text-left transition-all ${
-                        orderType === id ? "border-primary bg-brand-50" : "border-slate-200 bg-white hover:border-slate-300"
+                      className={`flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2.5 rounded-xl border text-left transition-all ${
+                        orderType === id ? "border-blue-400 bg-sky-50 ring-1 ring-blue-400" : "border-slate-300 bg-white hover:border-slate-400"
                       }`}
                     >
-                      <Icon size={20} className={orderType === id ? "text-primary" : "text-slate-500"} />
-                      <span>
-                        <span className="block text-sm font-black text-slate-800">{label}</span>
-                        <span className="block text-[11px] text-slate-500">{sub}</span>
+                      <Icon size={22} className="text-blue-600 shrink-0" />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs sm:text-sm font-bold text-slate-900">{label}</span>
+                        <span className="block text-[10px] sm:text-[11px] text-slate-500 truncate">{sub}</span>
+                      </span>
+                      <span className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center ${orderType === id ? "border-blue-600" : "border-slate-400"}`}>
+                        {orderType === id && <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />}
                       </span>
                     </button>
                   ))}

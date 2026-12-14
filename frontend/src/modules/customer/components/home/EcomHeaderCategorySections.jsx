@@ -41,7 +41,7 @@ const EcomHeaderCategorySections = ({ header, categoryMap = {}, subcategoryMap =
   if (!sections.length) return null;
 
   return (
-    <div className="px-4 pt-3 pb-4 space-y-5">
+    <div className="px-3 sm:px-4 md:px-8 lg:px-[50px] pt-3 pb-4 space-y-4 sm:space-y-6">
       {sections.map(({ cat, subs }) => {
         const cid = idOf(cat);
 
@@ -54,7 +54,7 @@ const EcomHeaderCategorySections = ({ header, categoryMap = {}, subcategoryMap =
                 onClick={() => onCategoryClick && onCategoryClick(cat)}
                 className="w-full flex items-center justify-between gap-2 text-left"
               >
-                <span className="text-[16px] sm:text-[17px] font-bold text-slate-900 truncate">{cat.name}</span>
+                <span className="text-[17px] sm:text-[19px] font-bold text-slate-900 truncate">{cat.name}</span>
                 <ChevronRight size={18} className="shrink-0 text-slate-500" />
               </button>
             </section>
@@ -63,16 +63,16 @@ const EcomHeaderCategorySections = ({ header, categoryMap = {}, subcategoryMap =
 
         return (
           <section key={cid}>
-            <h3 className="text-[16px] sm:text-[17px] font-bold text-slate-900 truncate mb-3">{cat.name}</h3>
-            <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-4">
+            <h3 className="text-[17px] sm:text-[19px] font-bold text-slate-900 truncate mb-2.5 sm:mb-3">{cat.name}</h3>
+            <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
               {subs.map((sub) => (
                 <button
                   key={idOf(sub)}
                   type="button"
                   onClick={() => onSubcategoryClick && onSubcategoryClick(cat, sub)}
-                  className="min-w-0 flex flex-col items-center gap-1 group active:scale-95 transition-transform"
+                  className="min-w-0 flex flex-col items-center rounded-xl sm:rounded-2xl bg-gradient-to-b from-[#FFFBF5] to-[#FDF1E2] border border-[#F3E6D3] shadow-[0_2px_6px_rgba(120,90,40,0.10)] px-1.5 pt-2 pb-1.5 sm:px-2 sm:pt-3 sm:pb-2 group active:scale-95 transition-all hover:shadow-md"
                 >
-                  <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
+                  <div className="w-full aspect-[4/3] flex items-center justify-center overflow-hidden">
                     <img
                       src={applyCloudinaryTransform(sub.image || FALLBACK_IMG, "f_auto,q_auto,w_300")}
                       alt={sub.name}
@@ -80,7 +80,7 @@ const EcomHeaderCategorySections = ({ header, categoryMap = {}, subcategoryMap =
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                     />
                   </div>
-                  <span className="w-full text-center text-[12px] sm:text-[13px] font-medium text-slate-800 leading-snug line-clamp-2 break-words">
+                  <span className="w-full mt-1 sm:mt-1.5 min-h-[2.5em] text-center text-[11px] sm:text-[13px] font-medium text-slate-800 leading-tight line-clamp-2 break-words">
                     {sub.name}
                   </span>
                 </button>
