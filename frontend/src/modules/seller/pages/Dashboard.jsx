@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import Card from "@shared/components/ui/Card";
 import PageHeader from "@shared/components/ui/PageHeader";
@@ -515,16 +516,16 @@ const Dashboard = () => {
           <table className="w-full table-fixed">
             <thead>
               <tr className="bg-sky-100/70">
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 w-[42%] sm:w-[40%]">
+                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 w-[37%] sm:w-[40%]">
                   Order Details
                 </th>
-                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[26%] sm:w-[26%]">
+                <th className="text-left py-2 sm:py-3 px-2 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[24%] sm:w-[26%]">
                   Customer
                 </th>
-                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[14%] sm:w-[16%]">
+                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[15%] sm:w-[16%]">
                   Amount
                 </th>
-                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[18%]">
+                <th className="text-center py-2 sm:py-3 px-1 sm:px-4 text-[11px] sm:text-sm font-bold text-slate-800 border-l border-slate-200 w-[24%] sm:w-[18%]">
                   Status
                 </th>
               </tr>
@@ -568,7 +569,7 @@ const Dashboard = () => {
                     <span className="text-xs sm:text-lg font-black text-slate-900 break-all">₹{order.pricing?.total || 0}</span>
                   </td>
                   <td className="py-2.5 sm:py-3.5 px-1 sm:px-4 align-middle text-center border-l border-slate-200">
-                    <Badge variant={getStatusColor(order.status)} className="capitalize text-[9px] sm:text-xs px-1.5 sm:px-2.5 max-w-full truncate">
+                    <Badge variant={getStatusColor(order.status)} className="capitalize text-[8px] min-[400px]:text-[9px] sm:text-xs px-1 sm:px-2.5 whitespace-nowrap">
                       {order.status}
                     </Badge>
                   </td>
@@ -579,9 +580,10 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {createPortal(
       <AnimatePresence>
         {isOrderModalOpen && selectedOrder && (
-          <div className="fixed inset-0 z-[100] flex items-stretch sm:items-center justify-center p-3 sm:p-6 lg:p-12">
+          <div className="fixed inset-0 z-[300] flex items-center justify-center p-3 sm:p-6">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -593,7 +595,7 @@ const Dashboard = () => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="w-full max-w-lg sm:max-w-2xl relative z-10 bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+              className="w-full max-w-lg sm:max-w-2xl relative z-10 bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh]"
             >
               {/* Modal Header - same as Orders */}
               <div className="flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100">
@@ -867,7 +869,9 @@ const Dashboard = () => {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body,
+      )}
     </div>
   );
 };
