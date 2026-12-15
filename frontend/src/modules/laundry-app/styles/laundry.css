@@ -499,6 +499,7 @@
   border-radius: 28px 28px 0 0;
   background: #fff;
   color: var(--ink);
+  overflow-y: auto;
 }
 
 .laundry-app .sheet[open] {
@@ -537,7 +538,7 @@
   gap: 14px;
 }
 
-.laundry-app .form label {
+.laundry-app .form label:not(.method) {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -545,7 +546,8 @@
   font-weight: 700;
 }
 
-.laundry-app .form input,
+.laundry-app .form input:not([type='radio']):not([type='checkbox']),
+.laundry-app .form select,
 .laundry-app .form textarea {
   width: 100%;
   min-height: 50px;
@@ -555,6 +557,7 @@
   border-radius: 16px;
   font-size: 16px;
   font-weight: 600;
+  color: var(--ink);
   resize: vertical;
 }
 
@@ -3081,15 +3084,15 @@
 }
 
 /* Pickup and return choices */
-.methods { display: flex; flex-direction: column; gap: 8px; }
-.method { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid #e3e6ee; border-radius: 14px; background: #fff; cursor: pointer; }
-.method:has(input:checked) { border-color: #1750d6; box-shadow: 0 0 0 1px #1750d6; background: #f3f6ff; }
-.method--off { opacity: 0.55; cursor: not-allowed; }
-.method input { margin-top: 3px; }
-.method span { display: flex; flex-direction: column; gap: 2px; }
-.method strong { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
-.method em { font-style: normal; color: #0b8a66; font-weight: 700; white-space: nowrap; }
-.method small { color: #5f6573; font-size: 13px; }
+.laundry-app .methods { display: flex; flex-direction: column; gap: 10px; }
+.laundry-app .method { display: flex; flex-direction: row; gap: 12px; align-items: flex-start; padding: 13px 14px; border: 1px solid #e3e6ee; border-radius: 16px; background: #fff; cursor: pointer; text-align: left; }
+.laundry-app .method:has(input:checked) { border-color: #1750d6; box-shadow: 0 0 0 1px #1750d6; background: #f3f6ff; }
+.laundry-app .method--off { opacity: 0.55; cursor: not-allowed; }
+.laundry-app .method input[type='radio'] { width: 18px; height: 18px; min-height: 0; margin: 2px 0 0; padding: 0; flex-shrink: 0; accent-color: #1750d6; }
+.laundry-app .method span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.laundry-app .method strong { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.laundry-app .method em { font-style: normal; color: #0b8a66; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.laundry-app .method small { color: #5f6573; font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .laundry-app .shop-place {
   display: flex;
   flex-direction: column;

@@ -18,9 +18,10 @@ import { Order, STAGE } from '../models/Order.js';
 import { Shop } from '../models/Shop.js';
 import { getSettings } from '../models/Settings.js';
 import { activeZones, placeIn, rulesFor } from './zones.js';
+import { hasPoint } from './distance.js';
 import * as L from './logistics.js';
 import { round2 } from './billing.js';
-import { atTime, addDays } from '../utils/time.js';
+import { atTime, addDays, dayKey } from '../utils/time.js';
 import { HttpError, text } from '../utils/http.js';
 import * as __orders from './orders.js';
 import * as __assignment from './assignment.js';
@@ -74,6 +75,9 @@ function whyLocked(order, leg, settings) {
   if (order.stage === STAGE.OUT_FOR_DELIVERY || order.shopHandedAt) {
     return 'The clothes are already on their way back';
   }
+  if (leg === 'return' && order.stage === STAGE.READY && order.returnDetails?.choicePending) {
+    return 'Choose driver delivery or self-collection first';
+  }
   if (order.stage >= STAGE.PICKED_UP && !settings.logistics.returnChangeAfterHandover) {
     return 'The return can no longer be changed for this booking';
   }
@@ -85,6 +89,99 @@ function whyLocked(order, leg, settings) {
  * before the shop has done anything may change without asking.
  */
 const needsApproval = (order, actor) => actor !== 'customer' || L.sellerEngaged(order);
+
+/**
+ * Resolves the target address/zone, day, slot and fees for switching or confirming one leg.
+ * Keeps checkout, change-requests and ready-time return choices on one fee & zone source of truth.
+ */
+async function planMethodForLeg(
+  order,
+  leg,
+  toMethod,
+  { settings, shop, zones, customer, addressId, dayInput, slotInput, allowOpenSlotFallback = false },
+) {
+  const current = L.methodsOf(order);
+  const kinds = leg === 'pickup' ? Object.values(L.PICKUP) : Object.values(L.RETURN);
+  const fromMethod = leg === 'pickup' ? current.pickup : current.ret;
+  if (!kinds.includes(toMethod)) throw new HttpError(400, 'Choose a pickup or return method');
+
+  const option = L.optionsFor(settings, shop, zones)[toMethod];
+  if ((toMethod !== fromMethod || allowOpenSlotFallback) && !option.enabled) {
+    throw new HttpError(409, `${L.LABELS[toMethod]} is not available: ${option.reason}.`);
+  }
+
+  // A driver leg needs an address the shop serves: a saved one the customer
+  // chooses, or the booking's own for a shop's proposal.
+  const self = toMethod === L.PICKUP.SELF || toMethod === L.RETURN.SELF;
+  let address = null;
+  let zone = null;
+  if (!self) {
+    const saved =
+      customer && addressId
+        ? customer.addresses.id(mongoose.isValidObjectId(addressId) ? addressId : null)
+        : null;
+    if (customer && addressId && !saved) throw new HttpError(400, 'Choose one of your addresses');
+    const place = saved
+      ? { line: saved.line, area: saved.area, location: saved.location }
+      : (() => {
+          const p = L.legPlace(order, TRIP[leg]);
+          return { line: p.address, area: p.area, location: p.location };
+        })();
+    const where = placeIn(zones, place.location);
+    if (where.outside || !where.zone) throw new HttpError(409, 'That address is outside our service zones');
+    L.assertServesLeg(settings, shop, zones, where.zone, leg);
+    address = place;
+    zone = where.zone;
+  }
+
+  // The time: a new one if asked, else the current one if it still fits the new method.
+  const rules = rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
+  const slots = L.legSlots(toMethod, { settings, shop, zoneSlots: rules.slots });
+  const details = leg === 'pickup' ? order.pickupDetails : order.returnDetails;
+  let day = leg === 'pickup' ? (dayInput || order.pickupDay) : (dayInput || order.deliveryDay || dayKey());
+  if (leg === 'return' && toMethod === L.RETURN.SELF) day = L.nextOpenDay(shop, day, slots);
+  const currentSlot = leg === 'pickup' ? order.pickupSlot : (order.returnSlot ?? details?.slotId);
+  const asked = text(slotInput);
+  let slot = slots.find((s) => s.id === (asked || currentSlot)) ?? (asked ? null : slots[0]);
+  if (!asked && allowOpenSlotFallback && toMethod === L.RETURN.SELF && slot && !L.shopOpen(shop, day, slot)) {
+    slot = slots.find((s) => L.shopOpen(shop, day, s)) ?? slot;
+  }
+  if (!slot) throw new HttpError(400, 'Choose a time');
+  if (leg === 'pickup') {
+    const why = L.whySlotClosed(toMethod, slot, day, { settings, shop });
+    if (why) throw new HttpError(409, `That time cannot be chosen: ${why.toLowerCase()}`);
+  } else if (toMethod === L.RETURN.SELF && !L.shopOpen(shop, day, slot)) {
+    throw new HttpError(409, 'The shop is closed at that time. Choose another.');
+  }
+
+  // The fee from today's settings; the difference from what this leg costs now.
+  const methods = { ...current, [leg === 'pickup' ? 'pickup' : 'ret']: toMethod };
+  const fees = L.legFees(settings, shop, methods, { pickupBilling: rules.billing, returnBilling: rules.billing });
+  const feeAfter = leg === 'pickup' ? fees.pickupFee : fees.deliveryFee;
+  const feeBefore = details?.fee ?? (leg === 'pickup' ? order.pickupFee : order.deliveryFee) ?? 0;
+  const delta = round2(feeAfter - feeBefore);
+  const rate = order.gst?.enabled ? (order.gst.feeRate ?? 0) : 0;
+  const gst = round2((delta * rate) / 100);
+  const amount = Math.round(delta + gst);
+
+  return {
+    leg,
+    fromMethod,
+    toMethod,
+    slot,
+    day,
+    address,
+    shop,
+    details,
+    currentSlot,
+    self,
+    feeBefore,
+    feeAfter,
+    delta,
+    gst,
+    amount,
+  };
+}
 
 /**
  * Works out the change: the new leg, its time and what it costs, checked against
@@ -107,81 +204,41 @@ async function plan(order, actor, input, { customer } = {}) {
 
   const [shop, zones] = await Promise.all([order.shop?.id ? Shop.findById(order.shop.id) : null, activeZones()]);
   const current = L.methodsOf(order);
-  const kinds = leg === 'pickup' ? Object.values(L.PICKUP) : Object.values(L.RETURN);
   const fromMethod = leg === 'pickup' ? current.pickup : current.ret;
   const toMethod = text(input?.method) || fromMethod;
-  if (!kinds.includes(toMethod)) throw new HttpError(400, 'Choose a pickup or return method');
-  const option = L.optionsFor(settings, shop, zones)[toMethod];
-  if (toMethod !== fromMethod && !option.enabled) {
-    throw new HttpError(409, `${L.LABELS[toMethod]} is not available: ${option.reason}.`);
-  }
+  const resolved = await planMethodForLeg(order, leg, toMethod, {
+    settings,
+    shop,
+    zones,
+    customer,
+    addressId: text(input?.addressId),
+    dayInput: text(input?.day),
+    slotInput: text(input?.slot),
+  });
 
-  // A driver leg needs an address the shop serves: a saved one the customer
-  // chooses, or the booking's own for a shop's proposal.
-  const self = toMethod === L.PICKUP.SELF || toMethod === L.RETURN.SELF;
-  let address = null;
-  let zone = null;
-  if (!self) {
-    const saved = customer && text(input?.addressId) ? customer.addresses.id(mongoose.isValidObjectId(input.addressId) ? input.addressId : null) : null;
-    if (customer && text(input?.addressId) && !saved) throw new HttpError(400, 'Choose one of your addresses');
-    const place = saved
-      ? { line: saved.line, area: saved.area, location: saved.location }
-      : (() => {
-          const p = L.legPlace(order, TRIP[leg]);
-          return { line: p.address, area: p.area, location: p.location };
-        })();
-    const where = placeIn(zones, place.location);
-    if (where.outside || !where.zone) throw new HttpError(409, 'That address is outside our service zones');
-    L.assertServesLeg(settings, shop, zones, where.zone, leg);
-    address = place;
-    zone = where.zone;
-  }
-
-  // The time: a new one if asked, else the current one if it still fits the new method.
-  const rules = rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
-  const slots = L.legSlots(toMethod, { settings, shop, zoneSlots: rules.slots });
-  const details = leg === 'pickup' ? order.pickupDetails : order.returnDetails;
-  let day = leg === 'pickup' ? (text(input?.day) || order.pickupDay) : order.deliveryDay;
-  if (leg === 'return' && toMethod === L.RETURN.SELF) day = L.nextOpenDay(shop, day, slots);
-  const currentSlot = leg === 'pickup' ? order.pickupSlot : (order.returnSlot ?? details?.slotId);
-  const asked = text(input?.slot);
-  const slot = slots.find((s) => s.id === (asked || currentSlot)) ?? (asked ? null : slots[0]);
-  if (!slot) throw new HttpError(400, 'Choose a time');
-  if (leg === 'pickup') {
-    const why = L.whySlotClosed(toMethod, slot, day, { settings, shop });
-    if (why) throw new HttpError(409, `That time cannot be chosen: ${why.toLowerCase()}`);
-  } else if (toMethod === L.RETURN.SELF && !L.shopOpen(shop, day, slot)) {
-    throw new HttpError(409, 'The shop is closed at that time. Choose another.');
-  }
-
-  const sameAddress = (address?.line ?? null) === (self ? null : (details?.address ?? order.address));
-  if (toMethod === fromMethod && slot.id === currentSlot && day === (details?.day ?? day) && (self || sameAddress)) {
+  const sameAddress = (resolved.address?.line ?? null) === (resolved.self ? null : (resolved.details?.address ?? order.address));
+  if (
+    resolved.toMethod === resolved.fromMethod &&
+    resolved.slot.id === resolved.currentSlot &&
+    resolved.day === (resolved.details?.day ?? resolved.day) &&
+    (resolved.self || sameAddress)
+  ) {
     throw new HttpError(400, 'Nothing would change');
   }
 
-  // The fee from today's settings; the difference from what this leg costs now.
-  const methods = { ...current, [leg === 'pickup' ? 'pickup' : 'ret']: toMethod };
-  const fees = L.legFees(settings, shop, methods, { pickupBilling: rules.billing, returnBilling: rules.billing });
-  const feeAfter = leg === 'pickup' ? fees.pickupFee : fees.deliveryFee;
-  const feeBefore = details?.fee ?? (leg === 'pickup' ? order.pickupFee : order.deliveryFee) ?? 0;
-  const delta = round2(feeAfter - feeBefore);
-  const rate = order.gst?.enabled ? (order.gst.feeRate ?? 0) : 0;
-  const gst = round2((delta * rate) / 100);
-  const amount = Math.round(delta + gst);
-
   return {
-    leg,
-    fromMethod,
-    toMethod,
-    slot,
-    day,
-    address,
-    shop,
-    feeBefore,
-    feeAfter,
-    delta,
-    gst,
-    amount,
+    leg: resolved.leg,
+    fromMethod: resolved.fromMethod,
+    toMethod: resolved.toMethod,
+    slot: resolved.slot,
+    day: resolved.day,
+    address: resolved.address,
+    shop: resolved.shop,
+    feeBefore: resolved.feeBefore,
+    feeAfter: resolved.feeAfter,
+    delta: resolved.delta,
+    gst: resolved.gst,
+    amount: resolved.amount,
     needsApproval: needsApproval(order, actor),
     approver: needsApproval(order, actor) ? PARTIES[actor] : null,
   };
@@ -227,12 +284,43 @@ function newDetails(order, p) {
   };
 }
 
+/** Computes fee adjustment / refund inside an active transaction, shared between changes and return choice. */
+async function settleFeeAdjustment(fresh, p, { now, reason, session }) {
+  const { refundOrder, collectedAmount } = __orders;
+  let balance = 0;
+  let settledBy = null;
+  if (p.amount > 0) {
+    balance = p.amount;
+    settledBy = 'cash_due';
+  } else if (p.amount < 0) {
+    const paidLeft = Math.max(collectedAmount(fresh) - (fresh.refunded ?? 0), 0);
+    const refund = Math.min(-p.amount, Math.floor(paidLeft));
+    if (refund > 0) {
+      await refundOrder(fresh, refund, `#${fresh.code}: ${L.LABELS[p.toMethod]} costs less`, { session });
+      settledBy = 'wallet_refund';
+    }
+    balance = -(-p.amount - refund);
+    if (balance) settledBy = settledBy ?? 'cash_credit';
+  }
+  const adjustment = p.amount
+    ? {
+        leg: p.leg,
+        reason: reason || `Changed to ${L.LABELS[p.toMethod]}`,
+        fee: p.delta,
+        gst: p.gst,
+        amount: p.amount,
+        settledBy,
+        at: now,
+      }
+    : null;
+  return { balance, adjustment };
+}
+
 /**
  * Saves the change and settles its money in one transaction. `changeId` is a
  * pending request being approved; without it the change is new and applies now.
  */
 async function apply(order, p, { actor, changeId, reason }) {
-  const { refundOrder, collectedAmount } = __orders;
   const methods = L.methodsOf(order);
   const now = new Date();
   const session = await mongoose.startSession();
@@ -259,36 +347,10 @@ async function apply(order, p, { actor, changeId, reason }) {
         update.deliveryDay = p.day;
       }
 
-      // Money: a refund to the wallet of what was paid, else a change to the cash due.
-      let balance = 0;
-      let settledBy = null;
-      if (p.amount > 0) {
-        balance = p.amount;
-        settledBy = 'cash_due';
-      } else if (p.amount < 0) {
-        const paidLeft = Math.max(collectedAmount(fresh) - (fresh.refunded ?? 0), 0);
-        const refund = Math.min(-p.amount, Math.floor(paidLeft));
-        if (refund > 0) {
-          await refundOrder(fresh, refund, `#${fresh.code}: ${L.LABELS[p.toMethod]} costs less`, { session });
-          settledBy = 'wallet_refund';
-        }
-        balance = -(-p.amount - refund);
-        if (balance) settledBy = settledBy ?? 'cash_credit';
-      }
-
+      const { balance, adjustment } = await settleFeeAdjustment(fresh, p, { now, reason, session });
       const filter = { _id: order._id, cancelled: false, stage: fresh.stage };
       const push = {};
-      if (p.amount) {
-        push.adjustments = {
-          leg: p.leg,
-          reason: reason || `Changed to ${L.LABELS[p.toMethod]}`,
-          fee: p.delta,
-          gst: p.gst,
-          amount: p.amount,
-          settledBy,
-          at: now,
-        };
-      }
+      if (adjustment) push.adjustments = adjustment;
       const decided = { status: 'applied', decidedAt: now, decidedBy: actor };
       if (changeId) {
         filter.changes = { $elemMatch: { _id: changeId, status: 'pending' } };
@@ -493,4 +555,201 @@ async function preview(order, actor, input, context) {
   return planView(await plan(order, actor, input, context));
 }
 
-export { pendingView, historyView, preview, request, decide, withdraw, whyLocked };
+/**
+ * Live options for the customer popup when laundry processing finishes:
+ * driver delivery vs self-collection from the shop, with exact availability & fee delta.
+ */
+async function returnChoiceView(order, { customer, addressId } = {}) {
+  const awaiting = !order.cancelled && order.stage === STAGE.READY && Boolean(order.returnDetails?.choicePending);
+  const [settings, shop, zones] = await Promise.all([
+    getSettings(),
+    order.shop?.id ? Shop.findById(order.shop.id) : null,
+    activeZones(),
+  ]);
+  const shopOptions = L.optionsFor(settings, shop, zones);
+  const options = {};
+
+  for (const method of [L.RETURN.SELLER, L.RETURN.SELF]) {
+    const base = shopOptions[method];
+    if (!base?.enabled) {
+      options[method] = {
+        method,
+        label: L.LABELS[method],
+        enabled: false,
+        reason: base?.reason ?? 'Not available right now',
+        fee: 0,
+        amount: 0,
+        day: null,
+        slot: null,
+        address: null,
+        shopAddress: shop?.address ?? order.shop?.address ?? null,
+      };
+      continue;
+    }
+    try {
+      const p = await planMethodForLeg(order, 'return', method, {
+        settings,
+        shop,
+        zones,
+        customer,
+        addressId,
+        allowOpenSlotFallback: true,
+      });
+      options[method] = {
+        method,
+        label: L.LABELS[method],
+        enabled: true,
+        reason: null,
+        fee: p.feeAfter,
+        feeBefore: p.feeBefore,
+        amount: p.amount,
+        day: p.day,
+        slot: L.slotView(p.slot),
+        address: p.address?.line ?? null,
+        shopAddress: shop?.address ?? order.shop?.address ?? null,
+      };
+    } catch (err) {
+      options[method] = {
+        method,
+        label: L.LABELS[method],
+        enabled: false,
+        reason: err.message,
+        fee: 0,
+        amount: 0,
+        day: null,
+        slot: null,
+        address: null,
+        shopAddress: shop?.address ?? order.shop?.address ?? null,
+      };
+    }
+  }
+
+  return {
+    code: order.code,
+    awaiting,
+    preferredMethod: L.methodsOf(order).ret,
+    shop: shop
+      ? {
+          id: shop.id,
+          name: shop.name,
+          address: shop.address,
+          location: hasPoint(shop.location) ? { lat: shop.location.lat, lng: shop.location.lng } : null,
+          open: shop.open && shop.status === 'approved',
+          hours: L.hoursView(shop),
+        }
+      : order.shop?.name
+        ? { id: order.shop.id ? String(order.shop.id) : null, name: order.shop.name, address: order.shop.address ?? null }
+        : null,
+    options,
+  };
+}
+
+/**
+ * Customer confirms either driver delivery or self-collection after the shop finishes washing.
+ * Starts the corresponding flow (return driver assignment vs counter collection OTP + handback).
+ */
+async function confirmReturnChoice(order, customer, input = {}) {
+  if (order.cancelled) throw new HttpError(409, 'This booking is cancelled');
+  if (order.stage !== STAGE.READY) throw new HttpError(409, 'Return option can only be selected once laundry is ready');
+  if (!order.returnDetails?.choicePending) {
+    throw new HttpError(409, 'You have already selected how to receive this order.');
+  }
+
+  const method = text(input?.method);
+  if (![L.RETURN.SELLER, L.RETURN.SELF].includes(method)) {
+    throw new HttpError(400, 'Choose driver delivery or self-collection');
+  }
+
+  const [settings, shop, zones] = await Promise.all([
+    getSettings(),
+    order.shop?.id ? Shop.findById(order.shop.id) : null,
+    activeZones(),
+  ]);
+  const p = await planMethodForLeg(order, 'return', method, {
+    settings,
+    shop,
+    zones,
+    customer,
+    addressId: text(input?.addressId),
+    slotInput: text(input?.slot),
+    allowOpenSlotFallback: true,
+  });
+
+  if (p.amount > 0 && Number(input?.confirmAmount) !== p.amount) {
+    throw Object.assign(new HttpError(409, `This option costs ₹${p.amount} more. Confirm the amount to go ahead.`), {
+      details: planView({ ...p, needsApproval: false, approver: null }),
+    });
+  }
+
+  const { cancelJobs, newOtp } = __orders;
+  const methods = L.methodsOf(order);
+  const now = new Date();
+  const session = await mongoose.startSession();
+  let saved;
+  try {
+    await session.withTransaction(async () => {
+      const fresh = await Order.findById(order._id).session(session);
+      const nextDetails = {
+        ...newDetails(fresh, p),
+        choicePending: false,
+        choiceRequestedAt: fresh.returnDetails?.choiceRequestedAt ?? now,
+        choiceConfirmedAt: now,
+        ...(method === L.RETURN.SELF && { readyAt: now, reminderAt: undefined, missedAt: undefined }),
+      };
+
+      const set = {
+        pickupMethod: methods.pickup,
+        returnMethod: method,
+        returnDetails: nextDetails,
+        returnSlot: p.slot.id,
+        deliveryDay: p.day,
+        shopDelivers: false,
+      };
+      const unset = {};
+      if (method === L.RETURN.SELF) {
+        set.deliveryOtp = newOtp();
+        unset.returnAssignment = 1;
+      } else if (fresh.shop?.id) {
+        set.returnAssignment = { state: 'AWAITING_ESTIMATE', broadcastCount: 0 };
+      }
+
+      const { balance, adjustment } = await settleFeeAdjustment(fresh, p, {
+        now,
+        reason: `Customer selected ${L.LABELS[method]}`,
+        session,
+      });
+
+      const updateDoc = {
+        $set: set,
+        ...(Object.keys(unset).length && { $unset: unset }),
+        ...(adjustment && { $push: { adjustments: adjustment } }),
+        ...(balance && { $inc: { balanceDue: balance } }),
+      };
+
+      saved = await Order.findOneAndUpdate(
+        { _id: order._id, cancelled: false, stage: STAGE.READY, 'returnDetails.choicePending': true },
+        updateDoc,
+        { returnDocument: 'after', session },
+      );
+      if (!saved) throw new HttpError(409, 'This booking has just changed. Refresh and try again.');
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (method === L.RETURN.SELF) {
+    await cancelJobs(saved.code, { type: 'delivery' }, { actor: 'customer', note: 'Customer chose self-collection' });
+    await __assignment.cancelFor(saved.code, 'delivery');
+  }
+
+  await __assignment.logEvent(saved.code, 'logistics_changed', {
+    actorType: 'customer',
+    leg: 'delivery',
+    from: p.fromMethod,
+    to: method,
+    note: 'Return choice selected',
+  });
+  return saved;
+}
+
+export { pendingView, historyView, preview, request, decide, withdraw, whyLocked, returnChoiceView, confirmReturnChoice };

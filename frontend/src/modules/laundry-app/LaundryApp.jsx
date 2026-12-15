@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast.jsx'
 import TabBar, { TABS } from './components/TabBar.jsx'
 import LoadState from './components/LoadState.jsx'
 import DeliveredNotice from './components/DeliveredNotice.jsx'
+import ReturnChoiceNotice from './components/ReturnChoiceNotice.jsx'
 import Shops from './pages/Shops.jsx'
 import Home from './pages/Home.jsx'
 import Items from './pages/Items.jsx'
@@ -70,10 +71,13 @@ function Screens() {
 
   // Never on Home, nor while the customer is in the middle of booking.
   const quiet = ['/home', '/items', '/schedule', '/review'].includes(pathname)
+  // Ask the return-choice question on Home and account/order screens, just not mid-booking.
+  const hideChoicePopup = ['/items', '/schedule', '/review', '/location'].includes(pathname)
 
   return (
     <div className="app">
       {!quiet && <DeliveredNotice />}
+      {!hideChoicePopup && <ReturnChoiceNotice />}
       <Page key={pathname} orderId={orderId} />
       {TABS.some((tab) => tab.path === pathname) && <TabBar />}
     </div>

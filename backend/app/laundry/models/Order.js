@@ -132,6 +132,10 @@ const legSchema = new mongoose.Schema(
     customerConfirmedAt: Date,
     // Set when the order became ready for this return leg.
     readyAt: Date,
+    // Set when laundry finishes processing and awaits customer return choice.
+    choicePending: Boolean,
+    choiceRequestedAt: Date,
+    choiceConfirmedAt: Date,
     // The shop's preparation time after ready, as it was when booked.
     prepMinutes: Number,
     // Each reminder or no-show is announced once; these are the claims.

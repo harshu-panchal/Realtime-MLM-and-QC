@@ -14,6 +14,7 @@ import Sheet from '../components/Sheet.jsx'
 import Tracking from '../components/Tracking.jsx'
 import ShopPlace from '../components/ShopPlace.jsx'
 import ChangeLegSheet from '../components/ChangeLegSheet.jsx'
+import ReturnChoiceSheet from '../components/ReturnChoiceSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const OTP_TEXT = {
@@ -52,6 +53,8 @@ function nextStepFor(order) {
     case 'PROCESSING':
     case 'QUALITY_CHECK':
       return `The shop has your clothes.${returnText}`
+    case 'RETURN_CHOICE_PENDING':
+      return 'Your clothes are ready! Choose whether you want a driver to deliver them or to collect from the shop.'
     case 'READY_FOR_COLLECTION':
       return 'Your clothes are ready. Visit the shop and share your Drop-off OTP.'
     case 'READY_FOR_DELIVERY':
@@ -119,12 +122,20 @@ function Order({ order, reload, onBack }) {
   const showToast = useToast()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [changing, setChanging] = useState(null) // 'pickup' | 'return'
+  const [choosingReturn, setChoosingReturn] = useState(false)
   const [busy, setBusy] = useState(false)
   const chose = !order.legacy && Boolean(order.pickupLeg)
   const step = chose ? nextStepFor(order) : nextStep(order)
   const driverLeg =
-    (order.stage < 2 && order.pickupMethod === 'SELLER_PICKUP') || (order.stage >= 4 && order.returnMethod === 'SELLER_DELIVERY')
+    (order.stage < 2 && order.pickupMethod === 'SELLER_PICKUP') ||
+    (order.stage >= 4 && !order.awaitingReturnChoice && order.returnMethod === 'SELLER_DELIVERY')
   const pending = order.pendingChange
+
+  useEffect(() => {
+    const sync = () => reload()
+    window.addEventListener('laundry:orders-updated', sync)
+    return () => window.removeEventListener('laundry:orders-updated', sync)
+  }, [reload])
 
   const isActive = order.status === 'active'
   const isCancelled = order.status === 'cancelled'
@@ -191,6 +202,16 @@ function Order({ order, reload, onBack }) {
               ? `Collected from ${order.shop?.name || 'the shop'}.`
               : 'Delivered to your address.'}
           </p>
+        )}
+
+        {isActive && order.awaitingReturnChoice && (
+          <section className="card change-card" role="status">
+            <h2>Choose how to get your clothes</h2>
+            <p>Your laundry is ready. Do you want a driver to drop it off, or will you collect it from the shop?</p>
+            <button type="button" className="primary-button" onClick={() => setChoosingReturn(true)}>
+              Choose delivery or collection
+            </button>
+          </section>
         )}
 
         {isActive && pending && (
@@ -299,7 +320,12 @@ function Order({ order, reload, onBack }) {
 
         {isActive && order.cashDue > 0 && (
           <p className="note">
-            Pay {formatRupees(order.cashDue)} at {order.returnMethod === 'SELF_COLLECTION' ? 'the shop when you collect' : 'delivery'}.
+            Pay {formatRupees(order.cashDue)} at{' '}
+            {order.awaitingReturnChoice
+              ? 'delivery or shop collection.'
+              : order.returnMethod === 'SELF_COLLECTION'
+                ? 'the shop when you collect.'
+                : 'delivery.'}
           </p>
         )}
 
@@ -419,6 +445,22 @@ function Order({ order, reload, onBack }) {
           Need help with this order?
         </button>
       </div>
+
+      <Sheet
+        open={Boolean(choosingReturn && order.awaitingReturnChoice)}
+        title="Clothes are ready!"
+        onClose={() => setChoosingReturn(false)}
+      >
+        {choosingReturn && order.awaitingReturnChoice && (
+          <ReturnChoiceSheet
+            orderCode={order.code}
+            onDone={async () => {
+              setChoosingReturn(false)
+              await reload()
+            }}
+          />
+        )}
+      </Sheet>
 
       <Sheet
         open={changing !== null}

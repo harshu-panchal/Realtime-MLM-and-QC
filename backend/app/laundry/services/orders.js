@@ -17,7 +17,7 @@ import { driverPay, sellerDriverPay } from './billing.js';
 import { SellerDriverPayout } from '../models/SellerDriverPayout.js';
 import { handleOrderCancellationOffer } from './offerService.js';
 import { tripDistance, hasPoint } from './distance.js';
-import { rulesFor } from './zones.js';
+import { activeZones, rulesFor } from './zones.js';
 import * as trips from './trips.js';
 import { Zone } from '../models/Zone.js';
 import { dayKey, atTime, addDays } from '../utils/time.js';
@@ -59,6 +59,7 @@ function legFor(order) {
   // No driver is wanted for an order the shop is delivering.
   if (order.shopDelivers) return null;
   if (order.stage === STAGE.READY || order.stage === STAGE.OUT_FOR_DELIVERY) {
+    if (order.returnDetails?.choicePending) return null;
     return ret === logistics.RETURN.SELF ? null : 'delivery';
   }
   return null;
@@ -69,6 +70,9 @@ function noDriverReason(order) {
   const { pickup, ret } = logistics.methodsOf(order);
   if (order.stage <= STAGE.PICKUP_ASSIGNED && pickup === logistics.PICKUP.SELF) {
     return 'The customer is dropping the clothes off at the shop. No pickup driver is needed.';
+  }
+  if (order.stage === STAGE.READY && order.returnDetails?.choicePending) {
+    return 'Waiting for the customer to choose driver delivery or self-collection.';
   }
   if (order.stage >= STAGE.READY && ret === logistics.RETURN.SELF) {
     return 'The customer is collecting the clothes from the shop. No delivery driver is needed.';
@@ -83,12 +87,32 @@ const newOtp = () => String(crypto.randomInt(0, 10000)).padStart(4, '0');
  * code, shown to the customer only now; a seller delivery opens the seller's
  * own-driver-first assignment of the return trip.
  */
-function prepareReturn(order) {
+async function prepareReturn(order) {
   if (!order.pickupMethod) return; // older orders keep the old flow
   const now = new Date();
   order.set('returnDetails.readyAt', now);
   order.set('returnDetails.reminderAt', undefined);
   order.set('returnDetails.missedAt', undefined);
+
+  if (order.shop?.id && !order.shopDelivers && !order.returnAssignment?.state && !order.returnDetails?.choiceConfirmedAt) {
+    const [settings, shop, zones] = await Promise.all([
+      getSettings(),
+      Shop.findById(order.shop.id),
+      activeZones(),
+    ]);
+    const options = logistics.optionsFor(settings, shop, zones);
+    if (options.SELF_COLLECTION.enabled && options.SELLER_DELIVERY.enabled) {
+      order.set('returnDetails.choicePending', true);
+      order.set('returnDetails.choiceRequestedAt', now);
+      return;
+    }
+    // Only one return option is available now, so proceed with that one cleanly.
+    const onlyMethod = options.SELF_COLLECTION.enabled ? logistics.RETURN.SELF : logistics.RETURN.SELLER;
+    order.returnMethod = onlyMethod;
+    order.set('returnDetails.method', onlyMethod);
+  }
+
+  order.set('returnDetails.choicePending', false);
   if (logistics.isSelfCollection(order)) {
     order.deliveryOtp = newOtp();
   } else if (order.shop?.id && !order.shopDelivers && !order.returnAssignment?.state) {
@@ -277,8 +301,13 @@ async function setStage(order, stage) {
   const wasReady = order.stage >= STAGE.READY;
   order.stage = stage;
   // Moving an order back undoes the shop's choice to deliver it.
-  if (stage < STAGE.READY) order.shopDelivers = false;
-  if (stage === STAGE.READY && !wasReady) prepareReturn(order);
+  if (stage < STAGE.READY) {
+    order.shopDelivers = false;
+    order.set('returnDetails.choicePending', false);
+    order.set('returnDetails.choiceRequestedAt', undefined);
+    order.set('returnDetails.choiceConfirmedAt', undefined);
+  }
+  if (stage === STAGE.READY && !wasReady) await prepareReturn(order);
   // Moved back before ready: the return trip is not wanted yet.
   const closeReturn = stage < STAGE.READY && order.returnAssignment?.state;
   if (closeReturn) order.returnAssignment = undefined;

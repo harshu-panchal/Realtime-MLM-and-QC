@@ -35,7 +35,7 @@ async function sweep(now = new Date()) {
   const rules = (await getSettings()).logistics;
   const at = (ms) => new Date(now.getTime() + ms);
   const dropOff = { pickupMethod: 'SELF_DROP_OFF', stage: STAGE.BOOKED, shopReceivedAt: null };
-  const ready = { returnMethod: 'SELF_COLLECTION', stage: STAGE.READY };
+  const ready = { returnMethod: 'SELF_COLLECTION', stage: STAGE.READY, 'returnDetails.choicePending': { $ne: true } };
 
   return {
     dropOffReminders: await claimEach(

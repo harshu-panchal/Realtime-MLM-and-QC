@@ -88,6 +88,7 @@ export function orderStatus(order) {
 /** Leg-aware schedule summary for active booking cards across customer views. */
 export function orderTimingLabel(order) {
   if (order.status !== 'active') return ''
+  if (order.awaitingReturnChoice) return 'Ready · Choose delivery or collection'
   if (order.statusKey === 'AWAITING_DROP_OFF' && order.pickupDay) {
     return `Drop-off ${longDate(order.pickupDay)}${order.slotLabel ? `, ${order.slotLabel}` : ''}`
   }

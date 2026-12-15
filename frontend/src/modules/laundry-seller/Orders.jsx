@@ -22,6 +22,7 @@ const LEG_STATUS = {
   PICKED_UP: 'With the driver',
   RECEIVED: 'Received',
   PENDING: 'After processing',
+  AWAITING_CHOICE: 'Awaiting customer choice',
   READY_FOR_COLLECTION: 'Ready for collection',
   UNCOLLECTED: 'Not collected yet',
   COLLECTED: 'Collected',
@@ -218,8 +219,13 @@ export default function Orders({ request, orders, error, load, commissionHold, o
             {order.assignment && !isDone(order) && order.stage < PICKED_UP && (
               <Assignment request={request} order={order} onChange={load} />
             )}
-            {order.returnAssignment && !isDone(order) && order.stage === READY && (
+            {order.returnAssignment && !order.awaitingReturnChoice && !isDone(order) && order.stage === READY && (
               <Assignment request={request} order={order} onChange={load} leg="delivery" />
+            )}
+            {order.awaitingReturnChoice && !isDone(order) && (
+              <p className="ls-note" role="status">
+                Laundry completed · Waiting for customer to choose driver delivery or self-collection.
+              </p>
             )}
             {order.pendingChange && (
               <PendingChange order={order} change={order.pendingChange} send={send} />
@@ -254,7 +260,7 @@ export default function Orders({ request, orders, error, load, commissionHold, o
                 </>
               )
             })()}
-            {!isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && (
+            {!isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && !order.awaitingReturnChoice && (
               <button type="button" className="ls-ghost" onClick={() => setAsking({ type: 'propose', order })}>
                 Offer another option
               </button>

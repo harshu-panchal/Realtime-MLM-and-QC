@@ -126,6 +126,8 @@ const orderOf = (code) => Order.findOne({ code });
 const sellerOrder = async (code) => (await ok('/seller/orders', { token: who.seller })).orders.find((o) => o.code === code);
 const customerOrder = async (code) => (await ok(`/customer/orders/${code}`, { token: who.customer })).order;
 const step = (code, s, extra) => ok(`/seller/orders/${code}/advance`, { token: who.seller, body: { step: s, ...extra } });
+const chooseReturn = (code, method, extra) =>
+  ok(`/customer/orders/${code}/return-choice`, { token: who.customer, body: { method, ...extra } });
 const actions = async (code) => (await sellerOrder(code)).actions.map((a) => a.step);
 
 /** The seller's own driver takes the trip: estimate, assign, driver accepts. */
@@ -351,8 +353,13 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(order.stage, STAGE.READY);
     assert.equal(order.returnAssignment, undefined, 'no return assignment');
     assert.ok(order.returnDetails.readyAt);
+    assert.equal((await customerOrder(code)).awaitingReturnChoice, true);
+    assert.equal((await customerOrder(code)).otp, null, 'OTP waits until return choice is picked');
+    await chooseReturn(code, 'SELF_COLLECTION');
 
+    order = await orderOf(code);
     mine = await customerOrder(code);
+    assert.equal(mine.awaitingReturnChoice, false);
     assert.equal(mine.statusKey, 'READY_FOR_COLLECTION');
     assert.equal(mine.otp.type, 'collection');
     assert.equal(mine.otp.code, order.deliveryOtp);
@@ -392,6 +399,13 @@ describe('Customer-selectable pickup and return', () => {
     await step(code, 'quality');
     await step(code, 'ready');
 
+    order = await orderOf(code);
+    assert.equal(order.returnAssignment, undefined, 'no driver assignment before customer picks');
+    assert.equal((await customerOrder(code)).statusKey, 'RETURN_CHOICE_PENDING');
+    await dispatch.tick();
+    assert.equal(await Job.countDocuments({ orderId: code, type: 'delivery' }), 0);
+
+    await chooseReturn(code, 'SELLER_DELIVERY');
     order = await orderOf(code);
     assert.equal(order.returnAssignment.state, 'AWAITING_ESTIMATE', 'the return opens the seller window');
     assert.equal((await customerOrder(code)).statusKey, 'RETURN_DRIVER_PENDING');
@@ -434,6 +448,7 @@ describe('Customer-selectable pickup and return', () => {
     await step(code, 'dropoff', { otp: order.pickupOtp, pieces: 2 });
     await step(code, 'wash');
     await step(code, 'ready');
+    await chooseReturn(code, 'SELLER_DELIVERY', { addressId: who.office });
     assert.equal((await orderOf(code)).returnAssignment.state, 'AWAITING_ESTIMATE');
 
     const job = await personalTrip(code, 'delivery');
@@ -462,6 +477,7 @@ describe('Customer-selectable pickup and return', () => {
     await step(code, 'dropoff', { otp: (await orderOf(code)).pickupOtp, pieces: 2 });
     await step(code, 'wash');
     await step(code, 'ready');
+    await chooseReturn(code, 'SELLER_DELIVERY');
 
     const early = await call(`/seller/orders/${code}/return-assignment/broadcast`, { token: who.seller, method: 'POST' });
     assert.equal(early.status, 409, 'not before the seller window has ended');
@@ -505,6 +521,7 @@ describe('Customer-selectable pickup and return', () => {
     assert.ok((await pushed()).includes('customer: Clothes received at the shop'));
     await step(code, 'wash');
     await step(code, 'readyCollect');
+    await chooseReturn(code, 'SELF_COLLECTION');
     order = await orderOf(code);
     assert.equal(order.returnAssignment, undefined);
     await dispatch.tick();
@@ -694,6 +711,7 @@ describe('Customer-selectable pickup and return', () => {
     await step(code, 'dropoff', { otp: freshOrder.pickupOtp, pieces: 1 });
     await step(code, 'wash');
     await step(code, 'readyCollect');
+    await chooseReturn(code, 'SELF_COLLECTION');
     await step(code, 'handback', { otp: (await orderOf(code)).deliveryOtp });
 
     sellerView = await sellerOrder(code);
@@ -799,5 +817,86 @@ describe('Customer-selectable pickup and return', () => {
       },
     });
     assert.equal(after_.bill.pickupFee, 0);
+  });
+
+  // ---------------------------------------------------------------- ready-time popup choice
+
+  it('waits at READY for customer choice and switches cleanly to driver delivery or self-collection', async () => {
+    // 1. Placed as self-collection, then switched to driver delivery via the ready popup.
+    const toDriver = await place('SELF_DROP_OFF', 'SELF_COLLECTION');
+    await step(toDriver, 'dropoff', { otp: (await orderOf(toDriver)).pickupOtp, pieces: 2 });
+    await step(toDriver, 'wash');
+    await step(toDriver, 'quality');
+    await step(toDriver, 'readyCollect');
+
+    let sellerView = await sellerOrder(toDriver);
+    assert.equal(sellerView.awaitingReturnChoice, true);
+    assert.deepEqual(sellerView.actions, [], 'seller waits until customer answers the popup');
+    const choices = await ok(`/customer/orders/${toDriver}/return-choice`, { token: who.customer });
+    assert.equal(choices.awaiting, true);
+    assert.equal(choices.options.SELLER_DELIVERY.enabled, true);
+    assert.equal(choices.options.SELF_COLLECTION.enabled, true);
+
+    await chooseReturn(toDriver, 'SELLER_DELIVERY', { addressId: who.office });
+    const dup = await call(`/customer/orders/${toDriver}/return-choice`, {
+      token: who.customer,
+      body: { method: 'SELF_COLLECTION' },
+    });
+    assert.equal(dup.status, 409, 'cannot re-submit once confirmed');
+
+    const updatedDriverOrder = await orderOf(toDriver);
+    assert.equal(updatedDriverOrder.returnMethod, 'SELLER_DELIVERY');
+    assert.equal(updatedDriverOrder.returnDetails.address, '9 Office Road');
+    assert.equal(updatedDriverOrder.returnAssignment.state, 'AWAITING_ESTIMATE');
+
+    const job = await personalTrip(toDriver, 'delivery');
+    await step(toDriver, 'handover');
+    await ok(`/driver/jobs/${job.id}/complete`, {
+      token: who.driver,
+      body: completion({ otp: (await orderOf(toDriver)).deliveryOtp, cashStatus: 'collected' }),
+    });
+    assert.equal((await orderOf(toDriver)).stage, STAGE.DELIVERED);
+
+    // 2. Placed as driver delivery, then switched to self-collection via the ready popup.
+    const toSelf = await place('SELF_DROP_OFF', 'SELLER_DELIVERY');
+    await step(toSelf, 'dropoff', { otp: (await orderOf(toSelf)).pickupOtp, pieces: 2 });
+    await step(toSelf, 'wash');
+    await step(toSelf, 'quality');
+    await step(toSelf, 'ready');
+
+    assert.equal((await customerOrder(toSelf)).awaitingReturnChoice, true);
+    await chooseReturn(toSelf, 'SELF_COLLECTION');
+    sellerView = await sellerOrder(toSelf);
+    assert.equal(sellerView.awaitingReturnChoice, false);
+    assert.deepEqual(
+      sellerView.actions.map((a) => a.step),
+      ['handback'],
+      'self-collection enables counter handback',
+    );
+    await dispatch.tick();
+    assert.equal(await Job.countDocuments({ orderId: toSelf, type: 'delivery' }), 0);
+
+    await step(toSelf, 'handback', { otp: (await orderOf(toSelf)).deliveryOtp });
+    const finished = await orderOf(toSelf);
+    assert.equal(finished.stage, STAGE.DELIVERED);
+    assert.equal(finished.shopCash, 200);
+
+    // 3. When only one return option is offered, READY proceeds without waiting.
+    await ok('/admin/logistics/settings', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: { selfCollectionEnabled: false },
+    });
+    const direct = await place('SELF_DROP_OFF', 'SELLER_DELIVERY');
+    await step(direct, 'dropoff', { otp: (await orderOf(direct)).pickupOtp, pieces: 1 });
+    await step(direct, 'wash');
+    await step(direct, 'ready');
+    assert.equal((await customerOrder(direct)).awaitingReturnChoice, false);
+    assert.equal((await orderOf(direct)).returnAssignment.state, 'AWAITING_ESTIMATE');
+    await ok('/admin/logistics/settings', {
+      method: 'PUT',
+      headers: ADMIN,
+      body: { selfCollectionEnabled: true },
+    });
   });
 });

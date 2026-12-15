@@ -182,6 +182,7 @@ function nextOtp(order) {
   if (order.stage < STAGE.PICKED_UP) {
     return { type: pickup === logistics.PICKUP.SELF ? 'dropoff' : 'pickup', code: order.pickupOtp };
   }
+  if (order.stage === STAGE.READY && order.returnDetails?.choicePending) return null;
   if (ret === logistics.RETURN.SELF) {
     return order.stage === STAGE.READY ? { type: 'collection', code: order.deliveryOtp } : null;
   }
@@ -246,10 +247,16 @@ function view(order, slots) {
     changeHistory: changes.historyView(order),
     balanceDue: order.balanceDue ?? 0,
     cashDue: order.cancelled || delivered ? 0 : logistics.cashDue(order),
+    awaitingReturnChoice: Boolean(!order.cancelled && order.stage === STAGE.READY && order.returnDetails?.choicePending),
+    returnChoiceRequestedAt: order.returnDetails?.choiceRequestedAt ?? null,
     canConfirmReceipt: delivered && !order.cancelled && !order.returnDetails?.customerConfirmedAt,
     canChangePickup: !order.cancelled && order.stage <= STAGE.PICKUP_ASSIGNED && !order.shopReceivedAt,
     canChangeReturn:
-      !order.cancelled && order.stage < STAGE.OUT_FOR_DELIVERY && !order.shopHandedAt && !delivered,
+      !order.cancelled &&
+      order.stage < STAGE.OUT_FOR_DELIVERY &&
+      !order.shopHandedAt &&
+      !delivered &&
+      !order.returnDetails?.choicePending,
     sellerAccepted: logistics.sellerEngaged(order),
     hasInvoice: Boolean(order.invoice?.number),
     canCancel: canCancel(order),
@@ -289,7 +296,7 @@ router.get('/orders/:code', async (req, res) => {
   // The booking keeps the shop's address as it was; if the shop has since moved,
   // a customer who is going there sees where it is now.
   const going = !order.cancelled && order.stage < STAGE.DELIVERED && order.shop?.id;
-  if (going && (body.pickupLeg.self || body.returnLeg.self)) {
+  if (going && (body.pickupLeg.self || body.returnLeg.self || body.awaitingReturnChoice)) {
     const shop = await Shop.findById(order.shop.id).select('address location open status');
     if (shop) {
       body.shopNow = {
@@ -318,6 +325,16 @@ router.post('/orders/:code/confirm-receipt', async (req, res) => {
 });
 
 // ---------------------------------------------------------------- pickup and return changes
+
+router.get('/orders/:code/return-choice', async (req, res) => {
+  const order = await findOrder(req);
+  res.json(await changes.returnChoiceView(order, { customer: req.customer, addressId: text(req.query.addressId) }));
+});
+
+router.post('/orders/:code/return-choice', async (req, res) => {
+  const order = await changes.confirmReturnChoice(await findOrder(req), req.customer, req.body);
+  await respond(res, order);
+});
 
 router.get('/orders/:code/changes', async (req, res) => {
   const order = await findOrder(req);

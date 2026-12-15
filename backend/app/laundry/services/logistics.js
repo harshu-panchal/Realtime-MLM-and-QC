@@ -293,6 +293,7 @@ function legStatus(order, leg) {
     return 'AWAITING_DRIVER';
   }
   if (order.stage < STAGE.READY) return 'PENDING';
+  if (order.stage === STAGE.READY && order.returnDetails?.choicePending) return 'AWAITING_CHOICE';
   if (ret === RETURN.SELF) {
     if (order.stage === STAGE.DELIVERED) return 'COLLECTED';
     return order.returnDetails?.missedAt ? 'UNCOLLECTED' : 'READY_FOR_COLLECTION';
@@ -313,6 +314,7 @@ const STATUS = {
   RECEIVED_AT_STORE: 'Clothes received at store',
   PROCESSING: 'Laundry processing',
   QUALITY_CHECK: 'Quality check',
+  RETURN_CHOICE_PENDING: 'Ready — choose delivery or collection',
   READY_FOR_COLLECTION: 'Ready for collection',
   READY_FOR_DELIVERY: 'Ready for delivery',
   RETURN_DRIVER_PENDING: 'Return driver assignment pending',
@@ -331,6 +333,7 @@ const SELF_SERVICE_STATUS = {
   RECEIVED_AT_STORE: 'Clothes received',
   PROCESSING: 'In process',
   QUALITY_CHECK: 'In process',
+  RETURN_CHOICE_PENDING: 'Ready — choose delivery or collection',
   READY_FOR_COLLECTION: 'Waiting for clothes to be collected',
   COLLECTED: 'Completed',
   COMPLETED: 'Completed',
@@ -362,6 +365,7 @@ function statusOf(order) {
       case STAGE.PROCESSING:
         return order.qualityCheckedAt ? 'QUALITY_CHECK' : 'PROCESSING';
       case STAGE.READY:
+        if (order.returnDetails?.choicePending) return 'RETURN_CHOICE_PENDING';
         if (ret === RETURN.SELF) return 'READY_FOR_COLLECTION';
         if (order.shopDelivers || !order.returnAssignment?.state) return 'READY_FOR_DELIVERY';
         return assignedStates.includes(order.returnAssignment.state) ? 'RETURN_DRIVER_ASSIGNED' : 'RETURN_DRIVER_PENDING';

@@ -606,6 +606,7 @@ function stepsFor(order, trips) {
     }
     case STAGE.READY:
     case STAGE.OUT_FOR_DELIVERY:
+      if (order.returnDetails?.choicePending) return [];
       if (ret === logistics.RETURN.SELF) return order.stage === STAGE.READY ? ['handback'] : [];
       if (order.shopDelivers) return ['deliver'];
       if (driverHas('delivery')) return order.shopHandedAt ? [] : ['handover'];
@@ -948,10 +949,11 @@ router.get('/orders', async (req, res) => {
       returnLeg: logistics.legView(order, 'return'),
       actions: stepsFor(order, trips).map((step) => ({
         step,
-        label: STEPS[step].label,
+        label: (step === 'ready' || step === 'readyCollect') && !legacy && order.shop?.id ? 'Complete laundry process' : STEPS[step].label,
         needsOtp: Boolean(STEPS[step].otp),
         needsPieces: Boolean(STEPS[step].pieces),
       })),
+      awaitingReturnChoice: Boolean(!order.cancelled && order.stage === STAGE.READY && order.returnDetails?.choicePending),
       // Needed to collect, deliver or check who is at the counter, and only while the order is open.
       ...(open && { phone: order.phone, address: order.address }),
       cashToCollect: open ? logistics.cashDue(order) : 0,

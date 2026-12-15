@@ -46,6 +46,12 @@ export default function Home() {
     }
   }, [])
 
+  useEffect(() => {
+    const sync = () => orders.reload()
+    window.addEventListener('laundry:orders-updated', sync)
+    return () => window.removeEventListener('laundry:orders-updated', sync)
+  }, [orders.reload])
+
   const active = orders.data?.orders.filter((o) => o.status === 'active') ?? []
   const order = active[0]
   const basket = priceCart(booking.cart, catalog.services)
@@ -108,8 +114,8 @@ export default function Home() {
                   <span>Track ›</span>
                 </span>
                 <strong>
-                  {STAGES[order.stage]}
-                  {order.deliveryDay && `, delivery on ${shortDate(order.deliveryDay)}`}
+                  {order.awaitingReturnChoice ? 'Ready · Choose delivery or collection' : STAGES[order.stage]}
+                  {!order.awaitingReturnChoice && order.deliveryDay && `, delivery on ${shortDate(order.deliveryDay)}`}
                 </strong>
                 <span
                   className="order-banner__progress"
@@ -138,6 +144,16 @@ export default function Home() {
             </Link>
           )}
         </div>
+
+        {order?.awaitingReturnChoice && (
+          <Link to={`/orders/${order.code}`} className="resume-card">
+            <span>
+              <strong>Clothes ready · Order #{order.code}</strong>
+              <small>Choose driver delivery or collect from seller</small>
+            </span>
+            <span>Choose ›</span>
+          </Link>
+        )}
 
         {active.length > 1 && (
           <Link to="/orders" className="more-orders">

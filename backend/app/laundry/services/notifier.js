@@ -36,6 +36,7 @@ const STATE = {
     { $cond: [{ $ifNull: ['$sellerAcceptedAt', false] }, '1', '0'] },
     ':',
     { $cond: [{ $ifNull: ['$returnDetails.customerConfirmedAt', false] }, '1', '0'] },
+    { $cond: [{ $ifNull: ['$returnDetails.choicePending', false] }, ':wait', ''] },
   ],
 };
 
@@ -62,7 +63,8 @@ async function orders(auto) {
     const before = order.pushedState ?? null;
     const accepted = order.sellerAcceptedAt ? '1' : '0';
     const confirmed = order.returnDetails?.customerConfirmedAt ? '1' : '0';
-    const state = `${order.stage}:${order.cancelled}:${accepted}:${confirmed}`;
+    const wait = order.returnDetails?.choicePending ? ':wait' : '';
+    const state = `${order.stage}:${order.cancelled}:${accepted}:${confirmed}${wait}`;
     if (!(await claim(Order, { _id: order._id, pushedState: before }, { pushedState: state }))) continue;
 
     const tag = `${order.code}:${state}`;
