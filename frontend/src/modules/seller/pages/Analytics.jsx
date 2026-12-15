@@ -16,6 +16,15 @@ import {
   HiOutlineMapPin,
   HiOutlineClock,
   HiOutlineDevicePhoneMobile,
+  HiOutlineCircleStack,
+  HiOutlineTag,
+  HiOutlineReceiptPercent,
+  HiOutlineTrophy,
+  HiOutlineSquare3Stack3D,
+  HiOutlineCube,
+  HiOutlinePresentationChartLine,
+  HiOutlineArrowUp,
+  HiOutlineArrowDown,
 } from "react-icons/hi2";
 import {
   AreaChart,
@@ -106,33 +115,33 @@ const Analytics = () => {
       label: "Total Sales",
       value: statsData?.overview?.totalSales || "₹0",
       trend: statsData?.overview?.salesTrend || "0%",
-      icon: HiOutlineArrowTrendingUp,
-      color: "text-brand-600",
-      bg: "bg-brand-50",
+      icon: HiOutlineCircleStack,
+      color: "text-sky-600",
+      bg: "bg-sky-100",
     },
     {
       label: "Total Orders",
       value: statsData?.overview?.totalOrders || "0",
       trend: statsData?.overview?.ordersTrend || "0%",
       icon: HiOutlineShoppingBag,
-      color: "text-brand-600",
-      bg: "bg-brand-50",
+      color: "text-rose-500",
+      bg: "bg-rose-100",
     },
     {
       label: "Avg Order Value",
       value: statsData?.overview?.avgOrderValue || "₹0",
       trend: "0%", // Trend for AOV can be added later
-      icon: HiOutlineUsers,
-      color: "text-amber-600",
-      bg: "bg-amber-50",
+      icon: HiOutlineTag,
+      color: "text-sky-600",
+      bg: "bg-sky-100",
     },
     {
       label: "Conversion Rate",
       value: statsData?.overview?.conversionRate || "0%",
       trend: "0%",
-      icon: HiOutlineChartBar,
-      color: "text-rose-600",
-      bg: "bg-rose-50",
+      icon: HiOutlineReceiptPercent,
+      color: "text-rose-500",
+      bg: "bg-rose-100",
     },
   ];
 
@@ -221,160 +230,156 @@ const Analytics = () => {
     return <div className="flex items-center justify-center h-screen font-black text-slate-600">LOADING ANALYTICS...</div>;
   }
 
+  const trafficList = statsData?.trafficSources || [];
+  const trafficTotal = trafficList.reduce((a, b) => a + b.value, 0) || 1;
+  const topTraffic = trafficList.reduce((best, s) => (!best || s.value > best.value ? s : best), null);
+  const showSalesBlocks = activeTab === "Overview" || activeTab === "Sales";
+  const showCustomerBlocks = activeTab === "Overview" || activeTab === "Customers";
+  const rankCls = ["bg-amber-100 text-amber-700 border-amber-200", "bg-slate-100 text-slate-600 border-slate-200", "bg-orange-100 text-orange-700 border-orange-200"];
+  const tabIcons = { Overview: HiOutlineChartBar, Sales: HiOutlineShoppingBag, Customers: HiOutlineUsers };
+
   return (
-    <div className="space-y-6 sm:space-y-8 pb-20 sm:pb-16">
+    <div className="space-y-3 sm:space-y-5 pb-20 sm:pb-16">
       <BlurFade delay={0.1}>
         {/* Header */}
-        <div className="flex flex-col gap-4">
+        <div className="space-y-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-3xl font-black text-slate-900 flex flex-wrap items-center gap-2">
+              <HiOutlineChartBar className="h-6 w-6 sm:h-7 sm:w-7 text-primary shrink-0" />
               Advanced Analytics
-              <Badge
-                variant="success"
-                className="text-[9px] px-1.5 py-0 font-bold tracking-wider uppercase bg-brand-100 text-brand-700">
+              <span className="px-2 py-0.5 rounded-full bg-primary text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider">
                 Real-time Insights
-              </Badge>
+              </span>
             </h1>
-            <p className="text-slate-600 text-sm sm:text-base mt-0.5 font-medium">
+            <p className="text-slate-600 text-xs sm:text-base mt-0.5 font-medium">
               Detailed breakdown of your business performance and customer
               behavior.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200 w-full sm:w-auto overflow-x-auto scrollbar-hide min-w-0">
-              {["Overview", "Sales", "Customers"].map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={cn(
-                    "px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm sm:text-xs font-bold transition-all whitespace-nowrap shrink-0",
-                    activeTab === tab
-                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                      : "text-slate-600 hover:text-slate-700",
-                  )}>
-                  {tab}
-                </button>
-              ))}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2 sm:gap-3">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full lg:w-auto lg:min-w-[420px]">
+              {["Overview", "Sales", "Customers"].map((tab) => {
+                const TabIcon = tabIcons[tab];
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setActiveTab(tab)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 px-2 py-2 sm:py-2.5 rounded-lg border text-xs sm:text-sm font-bold transition-all whitespace-nowrap",
+                      activeTab === tab
+                        ? "bg-primary border-primary text-white shadow-sm"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50",
+                    )}>
+                    <TabIcon className="h-4 w-4 shrink-0" />
+                    {tab}
+                  </button>
+                );
+              })}
             </div>
-            <ShimmerButton
+            <button
+              type="button"
               onClick={handleDownloadReport}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:px-5 rounded-lg text-xs sm:text-sm sm:text-xs font-bold text-white shadow-lg disabled:opacity-50 shrink-0"
-              disabled={isExporting}>
+              disabled={isExporting}
+              className="w-full lg:w-auto lg:ml-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs sm:text-sm font-black text-white shadow-md disabled:opacity-50 transition-all">
               <HiOutlineArrowDownTray className="h-4 w-4 shrink-0" />
               <span>{isExporting ? "DOWNLOADING..." : "DOWNLOAD REPORT"}</span>
-            </ShimmerButton>
+            </button>
           </div>
         </div>
       </BlurFade>
 
       {/* Quick Stats Grid - show for all tabs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         {stats
           .filter((_, i) => {
             if (activeTab === "Customers") return i === 0 || i === 1; // Total Sales, Total Orders only
             return true;
           })
           .map((stat, i) => (
-          <BlurFade key={stat.label} delay={0.1 + i * 0.05}>
-            <MagicCard
-              className="border-none shadow-md overflow-hidden group bg-white p-0"
-              gradientColor={
-                stat.bg.includes("emerald")
-                  ? "#ecfdf5"
-                  : stat.bg.includes("indigo")
-                    ? "#eef2ff"
-                    : stat.bg.includes("amber")
-                      ? "#fffbeb"
-                      : "#fff1f2"
-              }>
-              <div className="p-6 relative z-10 flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-black text-slate-600 uppercase tracking-widest">
-                    {stat.label}
-                  </p>
-                  <h4 className="text-2xl font-black text-slate-900 mt-1 tracking-tight">
-                    {stat.value}
-                  </h4>
-                  <div
-                    className={cn(
-                      "flex items-center mt-3 text-xs sm:text-sm font-black px-2 py-0.5 rounded-full w-fit",
-                      stat.trend.startsWith("+")
-                        ? "text-brand-600 bg-brand-50"
-                        : "text-rose-600 bg-rose-50",
-                    )}>
+          <BlurFade key={stat.label} delay={0.1 + i * 0.05} className="h-full">
+            <div className="h-full bg-white rounded-xl border border-slate-200 shadow-sm p-2.5 sm:p-4 flex items-start gap-2 sm:gap-3 min-w-0">
+              <div
+                className={cn(
+                  "h-9 w-9 sm:h-12 sm:w-12 rounded-full flex items-center justify-center shrink-0",
+                  stat.bg,
+                  stat.color,
+                )}>
+                <stat.icon className="h-4 w-4 sm:h-6 sm:w-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] sm:text-sm font-bold text-slate-700 leading-tight">
+                  {stat.label}
+                </p>
+                <h4 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+                  {stat.value}
+                </h4>
+                <div className="flex flex-wrap items-center gap-x-1 text-[10px] sm:text-xs font-black">
+                  <span className={cn("flex items-center", stat.trend.startsWith("+") ? "text-emerald-600" : "text-rose-600")}>
                     {stat.trend.startsWith("+") ? (
-                      <HiOutlineArrowUpRight className="mr-0.5" />
+                      <HiOutlineArrowUp className="h-3 w-3 mr-0.5" />
                     ) : (
-                      <HiOutlineArrowDownRight className="mr-0.5" />
+                      <HiOutlineArrowDown className="h-3 w-3 mr-0.5" />
                     )}
                     {stat.trend}
-                    <span className="text-slate-600 ml-1 font-medium">
-                      vs prev 7d
-                    </span>
-                  </div>
-                </div>
-                <div
-                  className={cn(
-                    "h-12 w-12 rounded-lg flex items-center justify-center shadow-inner",
-                    stat.bg,
-                    stat.color,
-                  )}>
-                  <stat.icon className="h-6 w-6 transition-transform group-hover:scale-125 duration-300" />
+                  </span>
+                  <span className="text-slate-500 font-semibold">vs prev 7d</span>
                 </div>
               </div>
-            </MagicCard>
+            </div>
           </BlurFade>
         ))}
       </div>
 
-      {hasNoData && (activeTab === "Overview" || activeTab === "Sales") && (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-6 py-4 flex items-center gap-3">
+      {hasNoData && showSalesBlocks && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-3">
           <HiOutlineChartBar className="h-6 w-6 text-slate-600 shrink-0" />
-          <p className="text-sm font-semibold text-slate-600">
+          <p className="text-xs sm:text-sm font-semibold text-slate-600">
             Sales report is connected. Data will appear here once you have orders.
           </p>
         </div>
       )}
 
-      {(activeTab === "Overview" || activeTab === "Sales") && (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Sales Performance Chart */}
-        <BlurFade delay={0.4} className="lg:col-span-2">
-          <Card className="border-none shadow-xl shadow-slate-200/50 rounded-3xl p-6 bg-white overflow-hidden group h-full">
-            <div className="flex items-center justify-between mb-8">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">
-                  Revenue & Trends
-                </h3>
-                <p className="text-xs text-slate-600 font-bold uppercase tracking-widest">
-                  Performance Insights
-                </p>
+      {/* Sales Performance Chart */}
+      {showSalesBlocks && (
+        <BlurFade delay={0.4}>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5">
+            <div className="flex items-center justify-between gap-2 mb-2 sm:mb-4">
+              <div className="flex items-center gap-2 min-w-0">
+                <HiOutlinePresentationChartLine className="h-5 w-5 text-primary shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-lg font-black text-slate-900 leading-tight">
+                    Revenue & Trends
+                  </h3>
+                  <p className="hidden sm:block text-[10px] text-slate-600 font-bold uppercase tracking-widest">
+                    Performance Insights
+                  </p>
+                </div>
               </div>
-              <div className="flex bg-slate-50 p-1 rounded-xl border border-slate-100">
+              <div className="flex border border-slate-200 rounded-lg overflow-hidden shrink-0">
                 {["Daily", "Weekly", "Monthly"].map((range) => (
                   <button
                     key={range}
                     onClick={() => setChartRange(range)}
                     className={cn(
-                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                      "px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs font-bold transition-all",
                       chartRange === range
-                        ? "bg-white text-primary shadow-sm"
-                        : "text-slate-600 hover:text-slate-600",
+                        ? "bg-primary text-white"
+                        : "bg-white text-slate-600 hover:bg-slate-50",
                     )}>
                     {range}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="h-[400px] w-full mt-4">
+            <div className="h-[180px] sm:h-[320px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                   data={statsData?.salesTrend || []}
-                  margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient
                       id="colorTraffic"
@@ -389,26 +394,27 @@ const Analytics = () => {
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#f1f5f9"
+                    stroke="#e2e8f0"
                   />
                   <XAxis
                     dataKey="name"
-                    axisLine={false}
+                    axisLine={{ stroke: "#cbd5e1" }}
                     tickLine={false}
-                    tick={{ fill: "#94a3b8", fontSize: 10, fontWeight: 700 }}
-                    dy={10}
+                    tick={{ fill: "#64748b", fontSize: 10, fontWeight: 600 }}
+                    dy={6}
+                    interval="preserveStartEnd"
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#94a3b8", fontSize: 10, fontWeight: 700 }}
-                    dx={-10}
+                    tick={{ fill: "#64748b", fontSize: 10, fontWeight: 600 }}
+                    width={48}
                     tickFormatter={(value) => `₹${value}`}
                   />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: "#fff",
-                      borderRadius: "20px",
+                      borderRadius: "12px",
                       border: "none",
                       boxShadow:
                         "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
@@ -424,9 +430,11 @@ const Analytics = () => {
                     type="monotone"
                     dataKey="sales"
                     stroke="#3b82f6"
-                    strokeWidth={4}
+                    strokeWidth={2.5}
                     fillOpacity={1}
                     fill="url(#colorSales)"
+                    dot={{ r: 3, fill: "#3b82f6", stroke: "#fff", strokeWidth: 1.5 }}
+                    activeDot={{ r: 5 }}
                   />
                   <Area
                     type="monotone"
@@ -440,31 +448,114 @@ const Analytics = () => {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </Card>
+          </div>
         </BlurFade>
+      )}
+
+      {/* New Customers + Category Mix */}
+      <div className="grid grid-cols-2 gap-2 sm:gap-4">
+        {showCustomerBlocks && (
+        <BlurFade delay={0.5} className={cn("h-full min-w-0", !showSalesBlocks && "col-span-2")}>
+          <div className="h-full bg-white rounded-xl border border-slate-200 shadow-sm p-2.5 sm:p-5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 mb-1 sm:mb-3">
+              <HiOutlineUsers className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-lg font-black text-slate-900 leading-tight">
+                  New Customers
+                </h3>
+                <p className="hidden sm:block text-[10px] text-slate-600 font-bold uppercase tracking-widest">
+                  Traffic Origin Analysis
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col min-[420px]:flex-row items-center gap-1 sm:gap-4">
+              <div className="relative h-[110px] sm:h-[200px] w-full min-[420px]:w-[58%]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={trafficList}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius="62%"
+                      outerRadius="90%"
+                      paddingAngle={trafficList.length > 1 ? 4 : 0}
+                      dataKey="value">
+                      {trafficList.map((entry, index) => (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={entry.color}
+                          strokeWidth={0}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "none",
+                        boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
+                      }}
+                      itemStyle={{ fontSize: "10px", fontWeight: 900 }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                {topTraffic && (
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <span className="text-sm sm:text-2xl font-black text-slate-900">
+                      {((topTraffic.value / trafficTotal) * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="w-full min-[420px]:flex-1 space-y-1.5 sm:space-y-3 min-w-0">
+                {trafficList.map((source, i) => (
+                  <div key={i} className="flex items-start gap-1.5 min-w-0">
+                    <div
+                      className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full shrink-0 mt-0.5"
+                      style={{ backgroundColor: source.color }}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[10px] sm:text-xs font-bold text-slate-600 truncate">
+                        {source.name}
+                      </p>
+                      <p className="text-[11px] sm:text-sm font-black text-slate-900">
+                        {((source.value / trafficTotal) * 100).toFixed(0)}%
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </BlurFade>
+        )}
 
         {/* Category Mix (Radar Chart) */}
-        <BlurFade delay={0.5} className="lg:col-span-1">
-          <Card className="border-none shadow-xl shadow-slate-200/50 rounded-lg p-6 bg-white flex flex-col items-center justify-center group h-full">
-            <div className="w-full text-center mb-6">
-              <h3 className="text-lg font-black text-slate-900">
-                Category Mix
-              </h3>
-              <p className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">
-                Inventory Distribution
-              </p>
+        {showSalesBlocks && (
+        <BlurFade delay={0.55} className={cn("h-full min-w-0", !showCustomerBlocks && "col-span-2")}>
+          <div className="h-full bg-white rounded-xl border border-slate-200 shadow-sm p-2.5 sm:p-5 flex flex-col min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 mb-1 sm:mb-3">
+              <HiOutlineSquare3Stack3D className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />
+              <div className="min-w-0">
+                <h3 className="text-xs sm:text-lg font-black text-slate-900 leading-tight">
+                  Category Mix
+                </h3>
+                <p className="hidden sm:block text-[10px] text-slate-600 font-bold uppercase tracking-widest">
+                  Inventory Distribution
+                </p>
+              </div>
             </div>
-            <div className="h-[350px] w-full flex items-center justify-center">
+            <div className="h-[130px] sm:h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <RadarChart
                   cx="50%"
                   cy="50%"
-                  outerRadius="70%"
+                  outerRadius="58%"
                   data={statsData?.categoryMix || []}>
                   <PolarGrid stroke="#e2e8f0" />
                   <PolarAngleAxis
                     dataKey="subject"
-                    tick={{ fill: "#64748b", fontSize: 10, fontWeight: 800 }}
+                    tick={{ fill: "#334155", fontSize: 9, fontWeight: 700 }}
                   />
                   <PolarRadiusAxis
                     angle={30}
@@ -475,47 +566,81 @@ const Analytics = () => {
                   <Radar
                     name="Volume"
                     dataKey="A"
-                    stroke="#10b981"
-                    strokeWidth={3}
-                    fill="#10b981"
-                    fillOpacity={0.15}
+                    stroke="#3b82f6"
+                    strokeWidth={2}
+                    fill="#3b82f6"
+                    fillOpacity={0.25}
+                    dot={{ r: 2.5, fill: "#3b82f6" }}
                   />
                 </RadarChart>
               </ResponsiveContainer>
             </div>
-            <div className="grid grid-cols-3 gap-2 w-full mt-4">
+            <div className="mt-auto space-y-1 w-full">
               {(statsData?.categoryMix || []).slice(0, 3).map((cat, idx) => (
                 <div
                   key={idx}
-                  className="bg-slate-50 p-3 rounded-lg flex flex-col items-center border border-slate-100/50">
-                  <p className="text-[10px] font-black text-slate-900">
-                    {cat.A}
-                  </p>
-                  <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase">
+                  className="flex items-center justify-between gap-2 bg-slate-50 px-2 py-1 rounded-md border border-slate-100 min-w-0">
+                  <p className="text-[9px] sm:text-xs font-bold text-slate-600 uppercase truncate">
                     {cat.subject}
+                  </p>
+                  <p className="text-[10px] sm:text-xs font-black text-slate-900 shrink-0">
+                    {cat.A}
                   </p>
                 </div>
               ))}
             </div>
-          </Card>
+          </div>
         </BlurFade>
+        )}
       </div>
+
+      {/* Customer Insights - Overview & Customers */}
+      {showCustomerBlocks && (
+        <BlurFade delay={0.6}>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-5">
+            <div className="flex items-center gap-2 mb-2 sm:mb-4">
+              <HiOutlineChartBar className="h-5 w-5 text-primary shrink-0" />
+              <h3 className="text-sm sm:text-lg font-black text-slate-900">Customer Insights</h3>
+            </div>
+            <div className="grid grid-cols-3 divide-x divide-slate-200">
+              {[
+                { icon: HiOutlineMapPin, value: statsData?.insights?.topCity || "N/A", label: "Top City" },
+                { icon: HiOutlineClock, value: statsData?.insights?.peakTime || "N/A", label: "Peak Time" },
+                { icon: HiOutlineDevicePhoneMobile, value: statsData?.insights?.topDevice || "N/A", label: "Top Device" },
+              ].map((it) => (
+                <div key={it.label} className="flex flex-col sm:flex-row items-center sm:justify-center gap-1 sm:gap-3 px-1 sm:px-3 text-center sm:text-left min-w-0">
+                  <it.icon className="h-5 w-5 sm:h-7 sm:w-7 text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] sm:text-sm font-black text-slate-900 tracking-tight break-words">
+                      {it.value}
+                    </p>
+                    <p className="text-[9px] sm:text-xs font-bold text-slate-600 uppercase tracking-wide">
+                      {it.label}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </BlurFade>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Top Selling Products - Overview & Sales */}
-        {(activeTab === "Overview" || activeTab === "Sales") && (
-        <BlurFade delay={0.6}>
-          <Card className="border-none shadow-xl shadow-slate-200/50 rounded-lg p-0 overflow-hidden bg-white">
-            <div className="p-6 border-b border-slate-50">
-              <h3 className="text-lg font-black text-slate-900">
-                Top Performing Products
-              </h3>
-              <p className="text-xs text-slate-600 font-medium">
-                Bestsellers by sales volume and revenue generation.
-              </p>
+      {/* Top Selling Products - Overview & Sales */}
+      {showSalesBlocks && (
+        <BlurFade delay={0.65}>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="px-3 sm:px-5 pt-3 sm:pt-5 pb-2 sm:pb-3 flex items-center gap-2">
+              <HiOutlineTrophy className="h-5 w-5 text-primary shrink-0" />
+              <div>
+                <h3 className="text-sm sm:text-lg font-black text-slate-900">
+                  Top Performing Products
+                </h3>
+                <p className="hidden sm:block text-xs text-slate-600 font-medium">
+                  Bestsellers by sales volume and revenue generation.
+                </p>
+              </div>
             </div>
-            <div className="divide-y divide-slate-50">
+            <div className="divide-y divide-slate-100">
               {(statsData?.topProducts || []).map((product, i) => (
                 <div
                   key={i}
@@ -523,156 +648,56 @@ const Analytics = () => {
                     setSelectedProduct(product);
                     setIsProductModalOpen(true);
                   }}
-                  className="px-6 py-5 flex items-center justify-between hover:bg-slate-50/50 transition-colors group cursor-pointer">
-                  <div className="flex items-center gap-4">
-                    <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-600 font-black text-xs group-hover:bg-primary group-hover:text-white transition-all">
+                  className="px-3 sm:px-5 py-2.5 sm:py-3.5 grid grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,1fr)_100px_110px_90px] items-center gap-x-2 sm:gap-x-4 hover:bg-slate-50 transition-colors cursor-pointer">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <span className={cn("h-6 w-6 sm:h-7 sm:w-7 rounded-md border flex items-center justify-center text-[11px] font-black shrink-0", rankCls[i] || "bg-slate-50 text-slate-500 border-slate-200")}>
                       {i + 1}
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-slate-900">
+                    </span>
+                    <span className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                      <HiOutlineCube className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 break-words">
                         {product.name}
                       </h4>
-                      <p className="text-xs sm:text-sm text-slate-600 font-bold">
-                        {product.sales} units sold
+                      <p className="sm:hidden text-[10px] text-slate-500 font-semibold">
+                        {product.sales} units
                       </p>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-black text-slate-900">
-                      {product.revenue}
-                    </p>
-                    <div
-                      className={cn(
-                        "flex items-center justify-end text-[10px] font-black mt-0.5",
-                        product.trend > 0
-                          ? "text-brand-600"
-                          : "text-rose-600",
-                      )}>
-                      {product.trend > 0 ? (
-                        <HiOutlineArrowUpRight className="h-3 w-3 mr-0.5" />
-                      ) : (
-                        <HiOutlineArrowDownRight className="h-3 w-3 mr-0.5" />
-                      )}
-                      {Math.abs(product.trend)}%
-                    </div>
-                  </div>
+                  <p className="text-xs sm:text-sm font-black text-slate-900 text-right">
+                    {product.revenue}
+                  </p>
+                  <p className="hidden sm:block text-xs sm:text-sm text-slate-600 font-semibold text-center">
+                    {product.sales} units
+                  </p>
+                  <span
+                    className={cn(
+                      "flex items-center justify-center text-[10px] sm:text-xs font-black px-1.5 sm:px-2 py-0.5 rounded-md border",
+                      product.trend > 0
+                        ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                        : "text-rose-600 bg-rose-50 border-rose-200",
+                    )}>
+                    {product.trend > 0 ? (
+                      <HiOutlineArrowUp className="h-3 w-3 mr-0.5" />
+                    ) : (
+                      <HiOutlineArrowDown className="h-3 w-3 mr-0.5" />
+                    )}
+                    {product.trend > 0 ? "+" : ""}{Math.abs(product.trend)}%
+                  </span>
                 </div>
               ))}
             </div>
-            <div className="p-4 bg-slate-50/50 border-t border-slate-50 text-center">
+            <div className="p-3 bg-slate-50/60 border-t border-slate-100 text-center">
               <button
                 onClick={() => navigate("/seller/products")}
-                className="text-xs font-black text-primary uppercase tracking-widest hover:underline">
+                className="text-[11px] sm:text-xs font-black text-primary uppercase tracking-widest hover:underline">
                 View All Products Analytics
               </button>
             </div>
-          </Card>
+          </div>
         </BlurFade>
-        )}
-
-        {/* Traffic Sources & Customer Insights - Overview & Customers */}
-        {(activeTab === "Overview" || activeTab === "Customers") && (
-        <BlurFade delay={0.7}>
-          <Card className="border-none shadow-xl shadow-slate-200/50 rounded-3xl p-6 bg-white overflow-hidden group h-full">
-            <div className="mb-8">
-              <h3 className="text-lg font-black text-slate-900">
-                New Customers
-              </h3>
-              <p className="text-xs text-slate-600 font-bold uppercase tracking-widest">
-                Traffic Origin Analysis
-              </p>
-            </div>
-
-            <div className="flex flex-col md:flex-row items-center gap-8">
-              <div className="h-[250px] w-full md:w-1/2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={statsData?.trafficSources || []}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={80}
-                      paddingAngle={8}
-                      dataKey="value">
-                      {(statsData?.trafficSources || []).map((entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={entry.color}
-                          strokeWidth={0}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: "15px",
-                        border: "none",
-                        boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
-                      }}
-                      itemStyle={{ fontSize: "10px", fontWeight: 900 }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="w-full md:w-1/2 space-y-4">
-                {(statsData?.trafficSources || []).map((source, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="h-3 w-3 rounded-full"
-                        style={{ backgroundColor: source.color }}
-                      />
-                      <span className="text-xs font-bold text-slate-600">
-                        {source.name}
-                      </span>
-                    </div>
-                    <span className="text-xs font-black text-slate-900">
-                      {((source.value / (statsData?.trafficSources?.reduce((a, b) => a + b.value, 0) || 1)) * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-8 grid grid-cols-3 gap-4 border-t border-slate-50 pt-8">
-              <div className="text-center">
-                <div className="h-10 w-10 bg-brand-50 text-brand-600 rounded-xl flex items-center justify-center mx-auto mb-2">
-                  <HiOutlineMapPin className="h-5 w-5" />
-                </div>
-                <p className="text-[10px] font-black text-slate-900 tracking-tight">
-                  {statsData?.insights?.topCity || "N/A"}
-                </p>
-                <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest">
-                  Top City
-                </p>
-              </div>
-              <div className="text-center">
-                <div className="h-10 w-10 bg-brand-50 text-brand-600 rounded-xl flex items-center justify-center mx-auto mb-2">
-                  <HiOutlineClock className="h-5 w-5" />
-                </div>
-                <p className="text-[10px] font-black text-slate-900 tracking-tight">
-                  {statsData?.insights?.peakTime || "N/A"}
-                </p>
-                <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest">
-                  Peak Time
-                </p>
-              </div>
-              <div className="text-center">
-                <div className="h-10 w-10 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mx-auto mb-2">
-                  <HiOutlineDevicePhoneMobile className="h-5 w-5" />
-                </div>
-                <p className="text-[10px] font-black text-slate-900 tracking-tight">
-                  {statsData?.insights?.topDevice || "N/A"}
-                </p>
-                <p className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest">
-                  Top Device
-                </p>
-              </div>
-            </div>
-          </Card>
-        </BlurFade>
-        )}
-      </div>
+      )}
       {/* Product Detail Modal */}
       <Modal
         isOpen={isProductModalOpen}

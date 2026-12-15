@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, ArrowDownLeft, ChevronLeft, Wallet, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, ChevronLeft, Wallet, ArrowRight, ShieldCheck, Plus, Gift, TrendingUp } from 'lucide-react';
 import { customerApi } from '../services/customerApi';
 import { useToast } from '@shared/components/ui/Toast';
 import { useSettings } from '@core/context/SettingsContext';
@@ -141,6 +141,9 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const [balance, setBalance] = useState(0);
     const [balanceBreakdown, setBalanceBreakdown] = useState({ main: 0, laundry: 0, reward: 0 });
     const [mlmInfo, setMlmInfo] = useState({ totalEarning: 0, weeklyAccumulatedIncome: 0, hasTreeId: false });
+    // Upgrade Income (not a wallet): real-time MLM pool income, same as admin MLM Pool page
+    const [upgradeIncome, setUpgradeIncome] = useState(0);
+    const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const [transactions, setTransactions] = useState([]);
     const [channelFilter, setChannelFilter] = useState('all');
     const [loading, setLoading] = useState(true);
@@ -263,6 +266,11 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
         }
     };
     useEffect(() => { loadTransferInfo(); }, [reloadKey]);
+    useEffect(() => {
+        customerApi.getUpgradeIncome()
+            .then((res) => setUpgradeIncome(Number(res.data?.result?.upgradeIncome || 0)))
+            .catch(() => setUpgradeIncome(0));
+    }, [reloadKey]);
 
     const findRecipient = async () => {
         if (!/^[6-9]\d{9}$/.test(trPhone)) {
@@ -367,7 +375,8 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                 const mainBal = Number(profile?.walletBalance ?? 0);
                 const laundryBal = Number(laundryWallet?.balance ?? 0);
                 const rewardBal = Number(profile?.rewardWalletBalance ?? 0);
-                const combinedBal = Math.round((mainBal + laundryBal + rewardBal) * 100) / 100;
+                // Reward wallet has its own card, so the main card shows Main + Laundry.
+                const combinedBal = Math.round((mainBal + laundryBal) * 100) / 100;
 
                 setBalanceBreakdown({ main: mainBal, laundry: laundryBal, reward: rewardBal });
                 setBalance(combinedBal);
@@ -418,58 +427,128 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
             </div>
 
             <div className="max-w-2xl mx-auto px-4 pt-1 relative z-20 space-y-4">
-                <div className="bg-white rounded-3xl border border-slate-100 p-5 sm:p-6 shadow-xs flex items-center justify-between gap-2 overflow-hidden relative">
-                    {/* Left Column */}
+                {/* My Wallet Balance */}
+                <div className="rounded-3xl p-5 sm:p-6 shadow-sm flex items-center justify-between gap-2 overflow-hidden relative bg-gradient-to-br from-[#2e7d32] via-[#388e3c] to-[#1b5e20] text-white">
                     <div className="flex flex-col items-start text-left min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-800 tracking-tight">My Wallet</p>
-                        <h2 className="text-3xl sm:text-4xl font-black text-slate-900 mt-1.5 leading-none tracking-tight">
+                        <div className="flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                                <Wallet size={16} />
+                            </span>
+                            <p className="text-sm font-bold tracking-tight">My Wallet Balance</p>
+                        </div>
+                        <h2 className="text-3xl sm:text-4xl font-black mt-2 leading-none tracking-tight break-all">
                             {loading ? '...' : `₹${(balance || 0).toFixed(2)}`}
                         </h2>
-                        <p className="text-xs font-bold text-slate-400 mt-1.5 leading-none">Available Payable Balance</p>
+                        <p className="text-xs font-semibold text-white/80 mt-1.5 leading-none">Available Payable Balance</p>
                         {!loading && (
-                            <div className="flex flex-wrap gap-1.5 mt-2.5">
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
-                                    Quick &amp; Ecom: ₹{balanceBreakdown.main.toFixed(2)}
+                            <div className="flex flex-wrap gap-1.5 mt-3">
+                                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                                    Main: ₹{balanceBreakdown.main.toFixed(2)}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[10px] font-bold text-sky-700 border border-sky-100">
+                                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
                                     Laundry: ₹{balanceBreakdown.laundry.toFixed(2)}
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-[10px] font-bold text-amber-700 border border-amber-100">
-                                    Reward: ₹{Number(balanceBreakdown.reward || 0).toFixed(4)}
                                 </span>
                             </div>
                         )}
-                        
-                        <button 
-                            onClick={() => showToast("Add Money feature coming soon!", "info")}
-                            className="mt-5 h-9 px-5 rounded-full bg-gradient-to-r from-[#2e7d32] to-[#1b5e20] hover:from-[#2e7d32]/95 hover:to-[#1b5e20]/95 text-white font-black text-[11px] flex items-center gap-1.5 shadow-2xs hover:scale-105 active:scale-95 transition-all select-none"
-                        >
-                            <span>Add Money</span>
-                            <ArrowRight size={13} strokeWidth={3} />
-                        </button>
+                    </div>
+                    <div className="w-[96px] sm:w-[140px] h-[90px] sm:h-[120px] flex items-center justify-center shrink-0">
+                        <img
+                            src="/wallet iamge .png"
+                            alt="Wallet Illustration"
+                            className="w-full h-full object-contain drop-shadow"
+                        />
+                    </div>
+                </div>
+
+                {/* Add Money / Withdraw / Transfer */}
+                <div className="grid grid-cols-3 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => scrollToId('wallet-add-money')}
+                        className="h-11 rounded-2xl bg-gradient-to-r from-[#2e7d32] to-[#1b5e20] text-white font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition-all select-none"
+                    >
+                        <Plus size={14} strokeWidth={3} />
+                        <span>Add Money</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setIsWithdrawOpen(true)}
+                        className="h-11 rounded-2xl border-2 border-[#2e7d32] bg-white text-[#2e7d32] font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 hover:bg-emerald-50 active:scale-95 transition-all select-none"
+                    >
+                        <ArrowUpRight size={14} strokeWidth={3} />
+                        <span>Withdraw</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setIsTransferOpen(true)}
+                        className="h-11 rounded-2xl border-2 border-amber-500 bg-white text-amber-700 font-black text-[11px] sm:text-xs flex items-center justify-center gap-1.5 hover:bg-amber-50 active:scale-95 transition-all select-none"
+                    >
+                        <ArrowDownLeft size={14} strokeWidth={3} className="rotate-180" />
+                        <span>Transfer</span>
+                    </button>
+                </div>
+
+                {/* Reward Wallet + Upgrade Income */}
+                <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-3xl p-4 border border-sky-100 bg-gradient-to-br from-sky-50 to-white shadow-xs flex flex-col min-w-0">
+                        <div className="flex items-center gap-2">
+                            <span className="w-9 h-9 rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                                <Gift size={18} />
+                            </span>
+                            <p className="text-xs font-black text-slate-800 leading-tight">Reward Wallet</p>
+                        </div>
+                        <p className="text-xl font-black text-slate-900 mt-2 break-all">₹{Number(balanceBreakdown.reward || 0).toFixed(4)}</p>
+                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">MLM income • use for shopping</p>
                         <button
-                            onClick={() => setIsWithdrawOpen(true)}
-                            className="mt-2 h-9 px-5 rounded-full border-2 border-[#2e7d32] bg-white text-[#2e7d32] font-black text-[11px] flex items-center gap-1.5 hover:bg-emerald-50 active:scale-95 transition-all select-none"
+                            type="button"
+                            onClick={() => scrollToId('wallet-history')}
+                            className="mt-3 h-8 rounded-full bg-sky-600 text-white text-[10px] font-black flex items-center justify-center gap-1 active:scale-95 transition-all"
                         >
-                            <span>Withdraw</span>
-                            <ArrowUpRight size={13} strokeWidth={3} />
-                        </button>
-                        <button
-                            onClick={() => setIsTransferOpen(true)}
-                            className="mt-2 h-9 px-5 rounded-full border-2 border-amber-500 bg-white text-amber-700 font-black text-[11px] flex items-center gap-1.5 hover:bg-amber-50 active:scale-95 transition-all select-none"
-                        >
-                            <span>Transfer</span>
-                            <ArrowDownLeft size={13} strokeWidth={3} className="rotate-180" />
+                            View Details <ArrowRight size={12} strokeWidth={3} />
                         </button>
                     </div>
+                    <div className="rounded-3xl p-4 border border-violet-100 bg-gradient-to-br from-violet-50 to-white shadow-xs flex flex-col min-w-0">
+                        <div className="flex items-center gap-2">
+                            <span className="w-9 h-9 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                                <TrendingUp size={18} />
+                            </span>
+                            <p className="text-xs font-black text-slate-800 leading-tight">Upgrade Income</p>
+                        </div>
+                        <p className="text-xl font-black text-slate-900 mt-2 break-all">₹{Number(upgradeIncome || 0).toFixed(4)}</p>
+                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Real-time MLM pool income</p>
+                        <button
+                            type="button"
+                            onClick={() => scrollToId('wallet-mlm')}
+                            className="mt-3 h-8 rounded-full bg-violet-600 text-white text-[10px] font-black flex items-center justify-center gap-1 active:scale-95 transition-all"
+                        >
+                            View Details <ArrowRight size={12} strokeWidth={3} />
+                        </button>
+                    </div>
+                </div>
 
-                    {/* Right Column */}
-                    <div className="w-[128px] sm:w-[160px] h-[110px] sm:h-[130px] flex items-center justify-center shrink-0">
-                        <img 
-                            src="/wallet iamge .png" 
-                            alt="Wallet Illustration" 
-                            className="w-full h-full object-contain"
-                        />
+                {/* MLM Earnings Breakdown Card */}
+                <div id="wallet-mlm" className="bg-gradient-to-br from-amber-50 to-orange-50/60 rounded-3xl border border-amber-100 p-5 shadow-xs scroll-mt-20">
+                    <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <span className="text-lg">🌿</span>
+                            <h3 className="font-bold text-slate-800 text-sm">MLM Income & Tree Status</h3>
+                        </div>
+                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${mlmInfo.hasTreeId ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                            {mlmInfo.hasTreeId ? 'Active Member' : 'Pending Placement'}
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 mt-2">
+                        <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase">MLM Total Earnings</p>
+                            <p className="text-lg font-black text-slate-900 mt-0.5">₹{(mlmInfo.totalEarning || 0).toFixed(2)}</p>
+                            <p className="text-[9px] text-slate-400 font-medium">From binary pairs & tree</p>
+                        </div>
+                        <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase">Weekly Income</p>
+                            <p className="text-lg font-black text-amber-700 mt-0.5">₹{(mlmInfo.weeklyAccumulatedIncome || 0).toFixed(2)}</p>
+                            <p className="text-[9px] text-slate-400 font-medium">Accumulated this week</p>
+                        </div>
                     </div>
                 </div>
 
@@ -515,32 +594,8 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                 )}
 
                 {/* Add money by bank transfer */}
-                <WalletDepositSection api={depositApi} onCredited={() => setReloadKey((k) => k + 1)} />
-
-                {/* MLM Earnings Breakdown Card */}
-                <div className="bg-gradient-to-br from-amber-50 to-orange-50/60 rounded-3xl border border-amber-100 p-5 shadow-xs">
-                    <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <span className="text-lg">🌿</span>
-                            <h3 className="font-bold text-slate-800 text-sm">MLM Income & Tree Status</h3>
-                        </div>
-                        <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${mlmInfo.hasTreeId ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                            {mlmInfo.hasTreeId ? 'Active Member' : 'Pending Placement'}
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 mt-2">
-                        <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
-                            <p className="text-[10px] font-bold text-slate-500 uppercase">MLM Total Earnings</p>
-                            <p className="text-lg font-black text-slate-900 mt-0.5">₹{(mlmInfo.totalEarning || 0).toFixed(2)}</p>
-                            <p className="text-[9px] text-slate-400 font-medium">From binary pairs & tree</p>
-                        </div>
-                        <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
-                            <p className="text-[10px] font-bold text-slate-500 uppercase">Weekly Income</p>
-                            <p className="text-lg font-black text-amber-700 mt-0.5">₹{(mlmInfo.weeklyAccumulatedIncome || 0).toFixed(2)}</p>
-                            <p className="text-[9px] text-slate-400 font-medium">Accumulated this week</p>
-                        </div>
-                    </div>
+                <div id="wallet-add-money" className="scroll-mt-20">
+                    <WalletDepositSection api={depositApi} onCredited={() => setReloadKey((k) => k + 1)} />
                 </div>
 
                 {/* Wallet to Wallet transfers */}
@@ -590,7 +645,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                     </div>
                 )}
 
-                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div id="wallet-history" className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden scroll-mt-20">
                     <div className="px-4 py-3 border-b border-slate-100 space-y-2.5">
                         <div className="flex items-center justify-between">
                             <h3 className="text-base font-bold text-slate-800">Transaction History</h3>

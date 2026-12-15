@@ -218,6 +218,11 @@ async function computeSellerStats(sellerOid, range) {
         : 0
       : (((currentOrdersCount - prevOrdersCount) / prevOrdersCount) * 100).toFixed(1);
 
+  // Avg order value change: last 7 days vs previous 7 days (in rupees).
+  const currentAvgOrder = currentOrdersCount > 0 ? currentSales / currentOrdersCount : 0;
+  const prevAvgOrder = prevOrdersCount > 0 ? prevSalesVal / prevOrdersCount : 0;
+  const avgOrderDiff = Math.round(currentAvgOrder - prevAvgOrder);
+
   const salesTrend = statsResult.salesTrend;
   let chartData = [];
   if (range === "monthly") {
@@ -338,6 +343,7 @@ async function computeSellerStats(sellerOid, range) {
       conversionRate: totalOrders > 0 ? "4.2%" : "0%",
       salesTrend: `${salesTrendPerc > 0 ? "+" : ""}${salesTrendPerc}%`,
       ordersTrend: `${ordersTrendPerc > 0 ? "+" : ""}${ordersTrendPerc}%`,
+      avgOrderTrend: `${avgOrderDiff < 0 ? "-" : "+"}₹${Math.abs(avgOrderDiff).toLocaleString()}`,
       commissionRate: sellerDoc?.commissionValue != null ? `${sellerDoc.commissionValue}%` : "0%",
       dailySubscriptionFee: sellerDoc?.dailySubscriptionFee != null ? `₹${sellerDoc.dailySubscriptionFee}` : "₹0",
       onboardingFee: sellerDoc?.onboardingPayment?.amount != null ? `₹${sellerDoc.onboardingPayment.amount}` : "₹0",

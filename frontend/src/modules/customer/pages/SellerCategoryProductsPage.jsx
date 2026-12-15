@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { ChevronLeft, Search, X, Flame, Store } from "lucide-react";
+import { ChevronLeft, Search, X, Flame, Store, ArrowLeft, LayoutGrid } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { customerApi } from "../services/customerApi";
 import { useLocation as useAppLocation } from "../context/LocationContext";
@@ -171,23 +171,23 @@ const SellerCategoryProductsPage = () => {
   const isLoading = isLoadingMeta || (isLoadingProducts && rawActiveProducts.length === 0);
 
   return (
-    <div className="bg-white w-full max-w-lg md:max-w-5xl lg:max-w-6xl mx-auto relative font-sans flex flex-col overflow-hidden h-[calc(100dvh-4.5rem-var(--app-safe-bottom,0px))] md:h-[100dvh]">
+    <div className="bg-gradient-to-b from-sky-50 to-blue-50/60 w-full max-w-lg md:max-w-5xl lg:max-w-6xl mx-auto relative font-sans flex flex-col overflow-hidden h-[calc(100dvh-4.5rem-var(--app-safe-bottom,0px))] md:h-[100dvh]">
       {/* Sticky Top Header Bar */}
-      <header className="shrink-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/60 h-14 flex items-center justify-between px-4 transition-all">
+      <header className="shrink-0 z-50 mx-2 sm:mx-3 mt-2 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-sm h-16 flex items-center justify-between gap-2 px-2.5 sm:px-4 transition-all">
         <button
           onClick={() => navigate(-1)}
-          className="p-2 hover:bg-slate-100 rounded-full transition-colors flex items-center justify-center text-slate-800"
+          className="h-10 w-10 shrink-0 bg-white shadow-sm border border-slate-100 hover:bg-slate-50 rounded-full transition-colors flex items-center justify-center text-slate-800"
         >
-          <ChevronLeft size={22} className="stroke-[2.5]" />
+          <ArrowLeft size={20} className="stroke-[2.5]" />
         </button>
 
-        <div className="flex-1 text-center min-w-0 px-2">
-          <h1 className="text-base font-black text-slate-900 tracking-tight truncate">
+        <div className="flex-1 text-left min-w-0 px-1">
+          <h1 className="text-[15px] sm:text-lg font-bold text-slate-900 tracking-tight truncate leading-tight">
             {categoryName || "Category"}
           </h1>
           {shopName && (
-            <p className="text-[10.5px] font-semibold text-slate-400 truncate flex items-center justify-center gap-1">
-              <Store size={10} className="shrink-0" /> {shopName}
+            <p className="text-xs sm:text-[13px] font-medium text-slate-500 truncate flex items-center gap-1.5">
+              <Store size={14} className="shrink-0" /> {shopName}
             </p>
           )}
         </div>
@@ -196,8 +196,8 @@ const SellerCategoryProductsPage = () => {
           <button
             onClick={() => setIsSearching(!isSearching)}
             className={cn(
-              "p-2 rounded-full transition-colors flex items-center justify-center text-slate-700",
-              isSearching ? "bg-slate-100 text-primary" : "hover:bg-slate-100"
+              "h-10 w-10 rounded-full transition-colors flex items-center justify-center text-slate-800 bg-white shadow-sm border border-slate-100",
+              isSearching ? "text-primary bg-slate-50" : "hover:bg-slate-50"
             )}
           >
             <Search size={18} />
@@ -231,29 +231,21 @@ const SellerCategoryProductsPage = () => {
       {/* Sidebar and products scroll independently */}
       <div className="flex flex-1 min-h-0 mt-2">
         {subcategories.length > 0 && (
-          <div className="w-[76px] sm:w-24 md:w-32 shrink-0 h-full overflow-y-auto overscroll-contain bg-white border-r border-slate-100 hide-scrollbar pb-24">
+          <div className="w-[78px] sm:w-24 md:w-32 shrink-0 h-full overflow-y-auto overscroll-contain hide-scrollbar pl-2 pr-1 sm:pl-3 pt-1 pb-24 space-y-2">
             <button
               onClick={() => setActiveSubcategoryId(null)}
               className={cn(
-                "relative w-full flex flex-col items-center gap-1.5 px-1.5 py-3 text-center transition-colors",
-                activeSubcategoryId === null ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
+                "relative w-full flex flex-col items-center gap-1 px-1 py-2.5 text-center transition-colors rounded-2xl shadow-sm",
+                activeSubcategoryId === null ? "bg-blue-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"
               )}
             >
-              {activeSubcategoryId === null && (
-                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary" />
-              )}
-              <div
-                className={cn(
-                  "w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50",
-                  activeSubcategoryId === null ? "border-primary/60 shadow-sm" : "border-slate-100"
-                )}
-              >
-                <span className="text-lg">🛍️</span>
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                <LayoutGrid size={22} className={activeSubcategoryId === null ? "text-white" : "text-slate-700"} />
               </div>
               <span
                 className={cn(
-                  "text-[10px] leading-tight",
-                  activeSubcategoryId === null ? "font-black text-slate-900" : "font-semibold text-slate-500"
+                  "text-[10px] sm:text-[11px] leading-tight",
+                  activeSubcategoryId === null ? "font-bold text-white" : "font-semibold text-slate-600"
                 )}
               >
                 All
@@ -267,19 +259,11 @@ const SellerCategoryProductsPage = () => {
                   key={sub._id}
                   onClick={() => setActiveSubcategoryId(sub._id)}
                   className={cn(
-                    "relative w-full flex flex-col items-center gap-1.5 px-1.5 py-3 text-center transition-colors",
-                    isActive ? "bg-slate-50" : "bg-white hover:bg-slate-50/60"
+                    "relative w-full flex flex-col items-center gap-1 px-1 py-2.5 text-center transition-colors rounded-2xl shadow-sm",
+                    isActive ? "bg-blue-600" : "bg-white hover:bg-sky-50"
                   )}
                 >
-                  {isActive && (
-                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-primary" />
-                  )}
-                  <div
-                    className={cn(
-                      "w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden flex items-center justify-center shrink-0 border bg-slate-50",
-                      isActive ? "border-primary/60 shadow-sm" : "border-slate-100"
-                    )}
-                  >
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
                     {sub.image ? (
                       <img src={sub.image} alt={sub.name} className="w-full h-full object-cover" />
                     ) : (
@@ -288,8 +272,8 @@ const SellerCategoryProductsPage = () => {
                   </div>
                   <span
                     className={cn(
-                      "text-[10px] leading-tight line-clamp-2",
-                      isActive ? "font-black text-slate-900" : "font-semibold text-slate-500"
+                      "text-[10px] sm:text-[11px] leading-tight line-clamp-2 break-words",
+                      isActive ? "font-bold text-white" : "font-semibold text-slate-600"
                     )}
                   >
                     {sub.name}
@@ -301,7 +285,7 @@ const SellerCategoryProductsPage = () => {
         )}
 
         {/* Products List Section */}
-        <div ref={productsPaneRef} className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain hide-scrollbar px-1.5 pt-1 pb-28">
+        <div ref={productsPaneRef} className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain hide-scrollbar px-1.5 sm:px-3 pt-1 pb-28">
           {isLoading ? (
             <div className="grid grid-cols-2 gap-1.5 pt-2">
               {[1, 2, 3, 4].map((i) => (
@@ -338,7 +322,7 @@ const SellerCategoryProductsPage = () => {
             </div>
           ) : (
             <div className="pt-1">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-1 md:gap-x-3 gap-y-3 md:gap-y-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 md:gap-3">
                 {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} layout="storefront" />
                 ))}

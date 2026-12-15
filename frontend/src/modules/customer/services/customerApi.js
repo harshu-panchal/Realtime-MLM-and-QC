@@ -28,6 +28,7 @@ export const customerApi = {
   // Seller's payment details (QR / UPI / bank) for paying the seller directly at checkout
   getSellerPaymentDetails: (sellerId) => axiosInstance.get(`/seller/${sellerId}/payment-details`),
   getWalletTransferSummary: () => axiosInstance.get("/customer/wallet-transfer/summary"),
+  getUpgradeIncome: () => axiosInstance.get("/customer/wallet/upgrade-income"),
   findTransferRecipient: (phone) => axiosInstance.get("/customer/wallet-transfer/recipient", { params: { phone } }),
   walletTransfer: (data) => {
     invalidateCache("/customer/profile");

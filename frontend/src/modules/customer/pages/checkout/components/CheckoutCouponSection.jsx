@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React from "react";
-import { Tag, Check, Search } from "lucide-react";
+import { Tag, Check, Search, Ticket } from "lucide-react";
 import { motion } from "framer-motion";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,22 +39,25 @@ const CheckoutCouponSection = React.memo(function CheckoutCouponSection({
   return (
     <>
       {/* Inline coupon carousel */}
-      <motion.div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <Tag size={20} className="text-orange-500" />
-            <h3 className="font-black text-slate-800">Available Coupons</h3>
+      <motion.div className="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-sky-100">
+        <div className="flex items-center justify-between gap-3 mb-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <Ticket size={22} className="text-blue-600 shrink-0" />
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base">Available Coupons</h3>
           </div>
           <button
             onClick={() => onOpenChange(true)}
-            className="text-primary text-sm font-bold hover:underline">
+            className="text-blue-600 text-xs sm:text-sm font-bold hover:underline shrink-0">
             See All
           </button>
         </div>
         {coupons.length === 0 ? (
-          <p className="text-xs text-slate-400 font-medium py-2">
-            No coupons available right now.
-          </p>
+          <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-sky-50/70 border border-sky-100">
+            <Ticket size={18} className="text-slate-400 shrink-0 -rotate-12" />
+            <p className="text-xs text-slate-600 font-medium">
+              No coupons available right now.
+            </p>
+          </div>
         ) : (
           <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar -mx-4 px-4 snap-x">
             {coupons.map((coupon) => {

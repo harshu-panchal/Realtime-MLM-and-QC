@@ -17,6 +17,8 @@ import {
   HiOutlineArrowUpRight,
   HiOutlineArrowDownLeft,
   HiOutlineCalendarDays,
+  HiOutlineWallet,
+  HiOutlineCircleStack,
 } from "react-icons/hi2";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -41,23 +43,23 @@ const Transactions = () => {
     {
       label: "Settled Balance",
       value: `₹${(data?.balances?.settledBalance || 0).toLocaleString()}`,
-      icon: HiOutlineBanknotes,
-      color: "text-brand-600",
-      bg: "bg-brand-50",
+      icon: HiOutlineWallet,
+      color: "text-sky-600",
+      bg: "bg-sky-100",
     },
     {
       label: "Pending Payouts",
       value: `₹${(data?.balances?.pendingPayouts || 0).toLocaleString()}`,
       icon: HiOutlineClock,
       color: "text-amber-600",
-      bg: "bg-amber-50",
+      bg: "bg-amber-100",
     },
     {
       label: "Total Revenue",
       value: `₹${(data?.balances?.totalRevenue || 0).toLocaleString()}`,
-      icon: HiOutlineCreditCard,
-      color: "text-brand-600",
-      bg: "bg-brand-50",
+      icon: HiOutlineCircleStack,
+      color: "text-emerald-600",
+      bg: "bg-emerald-100",
     },
   ];
 
@@ -141,150 +143,223 @@ const Transactions = () => {
     return <div className="flex items-center justify-center h-screen font-black text-slate-600">LOADING TRANSACTIONS...</div>;
   }
 
+  const txnDate = (txn) =>
+    txn.date ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "—");
+  const txnTime = (txn) =>
+    txn.time ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
+  const statusChipCls = (status) =>
+    status === "Settled"
+      ? "bg-emerald-100 text-emerald-700"
+      : status === "Pending" || status === "Processing"
+        ? "bg-amber-100 text-amber-700"
+        : "bg-slate-100 text-slate-600";
+
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-3 sm:space-y-5 pb-16">
       <BlurFade delay={0.1}>
         {/* Header */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-3xl font-black text-slate-900 flex flex-wrap items-center gap-2">
               Transaction Ledger
               <Badge
                 variant="primary"
-                className="text-[10px] sm:text-xs px-1.5 py-0 font-bold tracking-wider uppercase bg-brand-100 text-brand-700">
+                className="text-[10px] px-1.5 py-0 font-bold tracking-wider uppercase bg-sky-100 text-sky-700">
                 Audit Trail
               </Badge>
             </h1>
-            <p className="text-slate-600 text-sm mt-0.5 font-medium">
+            <p className="text-slate-600 text-xs sm:text-sm mt-0.5 font-medium">
               Keep track of all financial movements, payouts, and settlements.
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <Button
-              onClick={() => {
-                setIsDownloading(true);
-                try {
-                  const exportData = filteredTransactions.map((txn) => ({
-                    id: txn.id ?? txn.ref ?? "",
-                    type: txn.type ?? "",
-                    amount: `₹${Number(txn.amount ?? 0).toLocaleString()}`,
-                    status: txn.status ?? "",
-                    date: txn.date ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ""),
-                    time: txn.time ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""),
-                    customer: txn.customer ?? "",
-                    ref: txn.ref ?? "",
-                  }));
+          <button
+            type="button"
+            onClick={() => {
+              setIsDownloading(true);
+              try {
+                const exportData = filteredTransactions.map((txn) => ({
+                  id: txn.id ?? txn.ref ?? "",
+                  type: txn.type ?? "",
+                  amount: `₹${Number(txn.amount ?? 0).toLocaleString()}`,
+                  status: txn.status ?? "",
+                  date: txn.date ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ""),
+                  time: txn.time ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""),
+                  customer: txn.customer ?? "",
+                  ref: txn.ref ?? "",
+                }));
 
-                  exportToCSV(exportData, "Seller_Transactions", {
-                    id: "Transaction ID",
-                    type: "Type",
-                    amount: "Amount",
-                    status: "Status",
-                    date: "Date",
-                    time: "Time",
-                    customer: "Customer",
-                    ref: "Reference"
-                  });
-                  toast.success("Statement downloaded successfully!");
-                } catch (error) {
-                  console.error("Download Error:", error);
-                  toast.error("Failed to download statement");
-                } finally {
-                  setIsDownloading(false);
-                }
-              }}
-              className="rounded-lg px-4 py-2 shadow-lg shadow-primary/20 disabled:opacity-50"
-              disabled={isDownloading || filteredTransactions.length === 0}>
-              <HiOutlineDocumentText className="h-4 w-4 mr-2" />
-              {isDownloading ? "DOWNLOADING..." : "DOWNLOAD STATEMENTS"}
-            </Button>
-          </div>
+                exportToCSV(exportData, "Seller_Transactions", {
+                  id: "Transaction ID",
+                  type: "Type",
+                  amount: "Amount",
+                  status: "Status",
+                  date: "Date",
+                  time: "Time",
+                  customer: "Customer",
+                  ref: "Reference"
+                });
+                toast.success("Statement downloaded successfully!");
+              } catch (error) {
+                console.error("Download Error:", error);
+                toast.error("Failed to download statement");
+              } finally {
+                setIsDownloading(false);
+              }
+            }}
+            className="w-full lg:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-white text-sm font-bold uppercase tracking-wide shadow-lg shadow-primary/20 hover:opacity-95 transition-opacity disabled:opacity-50"
+            disabled={isDownloading || filteredTransactions.length === 0}>
+            <HiOutlineArrowDownTray className="h-5 w-5" />
+            {isDownloading ? "DOWNLOADING..." : "DOWNLOAD STATEMENTS"}
+          </button>
         </div>
       </BlurFade>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-4">
         {stats.map((stat, i) => (
           <BlurFade key={i} delay={0.1 + i * 0.05}>
-            <MagicCard
-              className="border-none shadow-md overflow-hidden bg-white p-0"
-              gradientColor="#f8fafc">
-              <div className="p-6 relative z-10 flex items-center gap-4">
-                <div
-                  className={cn(
-                    "h-14 w-14 rounded-lg flex items-center justify-center shadow-lg shadow-black/5",
-                    stat.bg,
-                    stat.color,
-                  )}>
-                  <stat.icon className="h-7 w-7" />
-                </div>
-                <div>
-                  <p className="text-xs font-black text-slate-600 uppercase tracking-widest">
-                    {stat.label}
-                  </p>
-                  <h4 className="text-3xl font-black text-slate-900 tracking-tight">
-                    {stat.value}
-                  </h4>
-                </div>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 sm:px-5 py-3 sm:py-4 flex items-center gap-3 sm:gap-4">
+              <div
+                className={cn(
+                  "h-11 w-11 sm:h-12 sm:w-12 rounded-xl flex items-center justify-center shrink-0",
+                  stat.bg,
+                  stat.color,
+                )}>
+                <stat.icon className="h-6 w-6" />
               </div>
-            </MagicCard>
+              <div className="min-w-0 pl-3 sm:pl-4 border-l border-slate-200">
+                <p className="text-[11px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  {stat.label}
+                </p>
+                <h4 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+                  {stat.value}
+                </h4>
+              </div>
+            </div>
           </BlurFade>
         ))}
       </div>
 
       <BlurFade delay={0.4}>
-        <Card className="border-none shadow-xl shadow-slate-200/50 overflow-hidden rounded-lg p-0 bg-white">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           {/* Toolbar */}
-          <div className="p-6 border-b border-slate-50 flex flex-col md:flex-row gap-4 items-center justify-between bg-white">
-            <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0">
+          <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row gap-3 md:items-center justify-between">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 w-full md:w-auto">
               {["All", "Order Payment", "Withdrawal", "Refund"].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
                   className={cn(
-                    "px-4 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap",
+                    "px-1 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap",
                     activeTab === tab
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-700",
+                      ? "bg-primary text-white shadow-sm"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200",
                   )}>
                   {tab === "Order Payment" ? "Payments" : tab}
                 </button>
               ))}
             </div>
             <div className="relative w-full md:w-80">
-              <HiOutlineMagnifyingGlass className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
+              <HiOutlineMagnifyingGlass className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 z-10" />
               <Input
                 placeholder="Search by customer..."
-                className="pl-10 pr-4 py-2.5 rounded-lg border-none ring-1 ring-slate-100 bg-slate-50/50 focus:ring-2 focus:ring-primary/20 transition-all text-xs font-semibold"
+                className="pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-primary/20 transition-all text-xs font-semibold"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
           </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left min-w-[720px]">
+          {/* Mobile list */}
+          <div className="md:hidden">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 px-3 py-2 bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+              <span>Reference</span>
+              <span className="w-[72px] text-center">Status</span>
+              <span className="w-9 text-center">Actions</span>
+            </div>
+            {filteredTransactions.length === 0 ? (
+              <p className="px-4 py-10 text-center text-slate-600 text-sm font-medium">
+                {ledger.length === 0 ? "No transactions yet." : "No matches for your search or filter."}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {paginatedTransactions.map((txn, idx) => (
+                  <div
+                    key={txn.id || txn.ref || txn.reference || `txn-m-${idx}`}
+                    onClick={() => {
+                      setSelectedTxn(txn);
+                      setIsDetailModalOpen(true);
+                    }}
+                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 active:bg-slate-50 cursor-pointer">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={cn(
+                          "h-9 w-9 rounded-lg flex items-center justify-center shrink-0",
+                          Number(txn.amount ?? 0) > 0 ? "bg-sky-50 text-sky-600" : "bg-rose-50 text-rose-600",
+                        )}>
+                        {Number(txn.amount ?? 0) > 0 ? (
+                          <HiOutlineArrowDownLeft className="h-4 w-4" />
+                        ) : (
+                          <HiOutlineArrowUpRight className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-bold text-slate-900 truncate">
+                          {txn.customer ?? txn.type ?? "—"}
+                        </p>
+                        <p className="text-[10px] font-medium text-slate-500 flex items-center gap-1">
+                          <HiOutlineCalendarDays className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{txnDate(txn)}, {txnTime(txn)}</span>
+                        </p>
+                        <p className="text-[10px] font-semibold text-slate-500 truncate">
+                          <span className={cn("font-black", Number(txn.amount ?? 0) > 0 ? "text-emerald-600" : "text-rose-600")}>
+                            {Number(txn.amount ?? 0) > 0 ? "+" : ""}₹{Math.abs(Number(txn.amount ?? 0)).toLocaleString()}
+                          </span>
+                          {" • "}{txn.id ?? txn.ref ?? "—"}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={cn("w-[72px] text-center px-1.5 py-1 rounded-md text-[9px] font-black uppercase tracking-wide truncate", statusChipCls(txn.status))}>
+                      {txn.status ?? "—"}
+                    </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDownloadReceipt(txn);
+                      }}
+                      aria-label="Download receipt"
+                      className="h-9 w-9 rounded-lg flex items-center justify-center bg-sky-50 text-sky-600 border border-sky-100 hover:bg-sky-100 transition-all">
+                      <HiOutlineArrowDownTray className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left">
               <thead>
-                <tr className="bg-slate-50/50 border-b border-slate-100">
-                  <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="px-5 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     Transaction Details
                   </th>
-                  <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">
+                  <th className="px-5 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     Reference
                   </th>
-                  <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">
+                  <th className="px-5 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     Amount
                   </th>
-                  <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest">
+                  <th className="px-5 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                     Status
                   </th>
-                  <th className="px-6 py-4 text-xs font-black text-slate-600 uppercase tracking-widest text-right">
+                  <th className="px-5 py-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider text-right">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-slate-100">
                 <AnimatePresence>
                   {filteredTransactions.length === 0 ? (
                     <tr>
@@ -302,14 +377,14 @@ const Transactions = () => {
                         setSelectedTxn(txn);
                         setIsDetailModalOpen(true);
                       }}
-                      className="group hover:bg-slate-50/50 transition-all cursor-pointer">
-                      <td className="px-6 py-5">
-                        <div className="flex items-center gap-4">
+                      className="group hover:bg-slate-50/60 transition-all cursor-pointer">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={cn(
-                              "h-10 w-10 rounded-lg flex items-center justify-center font-black transition-all group-hover:scale-110",
+                              "h-10 w-10 rounded-lg flex items-center justify-center shrink-0",
                               txn.amount > 0
-                                ? "bg-brand-50 text-brand-600"
+                                ? "bg-sky-50 text-sky-600"
                                 : "bg-rose-50 text-rose-600",
                             )}>
                             {txn.amount > 0 ? (
@@ -318,69 +393,61 @@ const Transactions = () => {
                               <HiOutlineArrowUpRight className="h-5 w-5" />
                             )}
                           </div>
-                          <div>
-                            <p className="text-sm font-black text-slate-900 group-hover:text-primary transition-colors">
+                          <div className="min-w-0 max-w-[260px]">
+                            <p className="text-sm font-bold text-slate-900 group-hover:text-primary transition-colors truncate" title={String(txn.id ?? txn.ref ?? "—")}>
                               {txn.id ?? txn.ref ?? "—"}
                             </p>
-                            <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                               {txn.type ?? "—"}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-5">
+                      <td className="px-5 py-3.5">
                         <p className="text-xs font-bold text-slate-900">
                           {txn.customer ?? "—"}
                         </p>
-                        <div className="flex items-center gap-1.5 mt-1">
-                          <Badge className="text-[10px] sm:text-xs px-1 py-0 bg-slate-100 text-slate-600 font-bold border-none">
-                            {txn.ref ?? "—"}
-                          </Badge>
-                          <span className="text-[10px] sm:text-xs text-slate-600 font-bold uppercase tracking-tighter">
-                            {txn.date ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "—")} • {txn.time ?? (txn.createdAt ? new Date(txn.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—")}
-                          </span>
-                        </div>
+                        <p className="text-[11px] text-slate-500 font-medium mt-0.5 flex items-center gap-1">
+                          <HiOutlineCalendarDays className="h-3 w-3 shrink-0" />
+                          {txnDate(txn)} • {txnTime(txn)}
+                        </p>
+                        <p className="text-[10px] text-slate-500 font-semibold mt-0.5 truncate max-w-[220px]" title={String(txn.ref ?? "—")}>
+                          {txn.ref ?? "—"}
+                        </p>
                       </td>
-                      <td className="px-6 py-5">
+                      <td className="px-5 py-3.5">
                         <p
                           className={cn(
                             "text-sm font-black tracking-tight",
                             Number(txn.amount ?? 0) > 0
-                              ? "text-brand-600"
+                              ? "text-emerald-600"
                               : "text-rose-600",
                           )}>
                           {Number(txn.amount ?? 0) > 0 ? "+" : ""}₹
                           {Math.abs(Number(txn.amount ?? 0)).toLocaleString()}
                         </p>
-                        <p className="text-[10px] sm:text-xs font-bold text-slate-600 mt-0.5">
+                        <p className="text-[10px] sm:text-xs font-bold text-slate-500 mt-0.5">
                           Settlement: {(txn.status ?? "") === "Settled" ? "Complete" : "T+2"}
                         </p>
                       </td>
-                      <td className="px-6 py-5">
-                        <Badge
-                          variant={
-                            txn.status === "Settled"
-                              ? "success"
-                              : txn.status === "Pending" || txn.status === "Processing"
-                                ? "warning"
-                                : "default"
-                          }
-                          className="text-[10px] sm:text-xs font-black uppercase tracking-widest px-2-5 py-0.5 rounded-lg">
+                      <td className="px-5 py-3.5">
+                        <span className={cn("inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wide", statusChipCls(txn.status))}>
                           {txn.status === "Settled" ? (
                             <HiOutlineCheckCircle className="mr-1 h-3 w-3" />
                           ) : (
                             <HiOutlineClock className="mr-1 h-3 w-3" />
                           )}
                           {txn.status}
-                        </Badge>
+                        </span>
                       </td>
-                      <td className="px-6 py-5 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             handleDownloadReceipt(txn);
                           }}
-                          className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all ml-auto">
+                          aria-label="Download receipt"
+                          className="h-9 w-9 rounded-lg flex items-center justify-center bg-sky-50 text-sky-600 border border-sky-100 hover:bg-sky-100 transition-all ml-auto">
                           <HiOutlineArrowDownTray className="h-5 w-5" />
                         </button>
                       </td>
@@ -392,7 +459,7 @@ const Transactions = () => {
           </div>
 
           {filteredTransactions.length > 0 && (
-            <div className="p-4 border-t border-slate-50 bg-slate-50/40">
+            <div className="p-2 sm:p-4 border-t border-slate-100 bg-slate-50/40 overflow-x-auto">
               <Pagination
                 page={page}
                 totalPages={Math.max(1, Math.ceil(filteredTransactions.length / pageSize))}
@@ -407,7 +474,7 @@ const Transactions = () => {
               />
             </div>
           )}
-        </Card>
+        </div>
       </BlurFade>
 
       {/* Transaction Detail Modal */}

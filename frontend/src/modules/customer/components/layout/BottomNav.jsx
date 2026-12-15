@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, LayoutGrid, CalendarCheck, Wallet, User, ShoppingCart } from 'lucide-react';
+import { Home, LayoutGrid, CalendarCheck, User, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '../../context/CartContext';
 import { motion } from 'framer-motion';
@@ -49,8 +49,8 @@ const BottomNav = () => {
     const navItems = [
         { label: 'Home', icon: Home, path: '/' },
         { label: 'Categories', icon: LayoutGrid, path: '/categories' },
+        { label: 'Cart', icon: ShoppingCart, path: '/checkout' },
         { label: 'Orders', icon: CalendarCheck, path: '/orders' },
-        { label: 'Wallet', icon: Wallet, path: '/wallet' },
         { label: 'Account', icon: User, path: '/profile' },
     ];
 

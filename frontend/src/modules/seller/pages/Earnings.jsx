@@ -10,10 +10,17 @@ import {
   Banknote,
   ArrowDownToLine,
   Building2,
+  Wallet,
+  ArrowRight,
+  Coins,
+  Layers,
+  Package,
 } from "lucide-react";
 import {
   BarChart,
   Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -74,14 +81,23 @@ const Earnings = () => {
     return <div className="flex items-center justify-center h-screen font-black text-slate-600">LOADING EARNINGS...</div>;
   }
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-3 sm:space-y-5 pb-16">
       <BlurFade delay={0.1}>
-        <div className="flex justify-between items-center">
-          <h2 className="text-xl font-semibold text-gray-800 hidden md:block">
-            Earnings Overview
-          </h2>
-          <div className="flex space-x-3">
-            <Button
+        <div className="space-y-3 sm:space-y-4">
+          <div className="flex items-center gap-3">
+            <span className="h-11 w-11 sm:h-12 sm:w-12 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+              <Coins className="h-6 w-6" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-3xl font-black text-slate-900 leading-tight">Earnings</h1>
+              <p className="text-xs sm:text-base text-slate-600 font-medium">
+                Track your revenue, withdrawals, and transactions.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:flex sm:justify-end">
+            <button
+              type="button"
               onClick={() => {
                 const ledger = Array.isArray(data?.ledger) ? data.ledger : [];
                 if (ledger.length === 0) {
@@ -108,154 +124,161 @@ const Earnings = () => {
                 });
                 toast.success("Earnings report downloaded successfully!");
               }}
-              variant="outline"
-              className="border-gray-200">
-              <Download className="mr-2 h-5 w-5" />
+              className="flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-xs sm:text-sm font-bold whitespace-nowrap hover:bg-slate-50 transition-colors">
+              <Download className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
               Download Report
-            </Button>
-            <ShimmerButton
+            </button>
+            <button
+              type="button"
               onClick={() => navigate("/seller/withdrawals")}
-              className="px-6 py-2 rounded-xl text-sm font-bold text-white shadow-lg">
-              <span className="text-white">Withdraw Funds</span>
-            </ShimmerButton>
+              className="flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-5 py-2.5 rounded-xl bg-primary text-white text-xs sm:text-sm font-bold whitespace-nowrap shadow-md shadow-primary/20 hover:opacity-95 transition-opacity">
+              <Wallet className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
+              Withdraw Funds
+            </button>
           </div>
         </div>
       </BlurFade>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <BlurFade delay={0.2}>
-          <Card className="bg-gradient-to-br from-brand-600 to-teal-700 text-white border-none shadow-lg h-full">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-brand-100 font-medium">Total Revenue</p>
-                <h3 className="text-4xl font-bold mt-2">₹{Number(data?.balances?.totalRevenue ?? 0).toLocaleString()}</h3>
-              </div>
-              <div className="p-3 bg-white/20 rounded-xl">
-                <DollarSign className="h-8 w-8 text-white" />
+      <div className="grid grid-cols-2 gap-2 sm:gap-5">
+        <BlurFade delay={0.2} className="h-full">
+          <div className="relative h-full overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-lg p-3 sm:p-5 flex flex-col justify-between">
+            <div className="pointer-events-none absolute -bottom-10 -right-6 h-24 w-40 rounded-[50%] bg-white/10" />
+            <div className="relative flex items-start gap-2 sm:gap-3">
+              <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                <BarChart3 className="h-5 w-5 sm:h-6 sm:w-6 text-white" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-base font-bold text-emerald-50 truncate">Total Revenue</p>
+                <h3 className="text-lg sm:text-3xl font-black leading-tight truncate">₹{Number(data?.balances?.totalRevenue ?? 0).toLocaleString()}</h3>
               </div>
             </div>
-            <div className="mt-8 flex items-center text-brand-100 bg-white/10 w-fit px-3 py-1 rounded-full text-sm">
-              <TrendingUp className="mr-2" />
-              <span>Real-time earnings data</span>
-            </div>
-          </Card>
+            <p className="relative mt-2 sm:mt-4 text-[10px] sm:text-xs font-semibold text-emerald-50">
+              Real-time earnings from orders.
+            </p>
+          </div>
         </BlurFade>
 
-        <BlurFade delay={0.3}>
-          <Card className="h-full border-none shadow-md bg-white p-6 flex flex-col justify-between group hover:shadow-xl transition-all duration-300">
-            <div className="flex justify-between items-start">
-              <div>
-                <p className="text-xs font-black text-slate-600 uppercase tracking-widest mb-1">
-                  Total Withdrawn
-                </p>
-                <h2 className="text-3xl font-black text-slate-900 tracking-tight">
+        <BlurFade delay={0.3} className="h-full">
+          <div className="h-full rounded-2xl bg-white border border-slate-200 shadow-sm p-3 sm:p-5 flex flex-col justify-between">
+            <div className="flex items-start gap-2 sm:gap-3">
+              <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-base font-bold text-slate-800 truncate">Total Withdrawn</p>
+                <h3 className="text-lg sm:text-3xl font-black text-slate-900 leading-tight truncate">
                   ₹{Number(data?.balances?.totalWithdrawn ?? 0).toLocaleString()}
-                </h2>
-              </div>
-              <div className="p-3 bg-brand-50 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                <Banknote className="h-6 w-6 text-brand-500" />
+                </h3>
               </div>
             </div>
-            <div className="mt-4">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold text-xs">
-                  <ArrowDownToLine className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-600 uppercase">
-                    Available to Withdraw
-                  </p>
-                  <p className="text-xs font-black text-slate-900">
-                    ₹{Number(data?.balances?.settledBalance ?? 0).toLocaleString()}
-                  </p>
-                </div>
-              </div>
+            <div className="mt-2 sm:mt-4 pt-2 sm:pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              <p className="text-[10px] sm:text-xs font-semibold text-slate-600">Available to Withdraw</p>
+              <p className="text-sm sm:text-lg font-black text-blue-600">
+                ₹{Number(data?.balances?.settledBalance ?? 0).toLocaleString()}
+              </p>
             </div>
-          </Card>
+          </div>
         </BlurFade>
       </div>
 
       <BlurFade delay={0.4}>
-        <Card className="p-6 border-none shadow-md bg-white">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-brand-500" />
-              Monthly Revenue Performance
-            </h3>
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-3 sm:p-5">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+              <BarChart3 className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-lg font-black text-slate-900">Monthly Revenue Performance</h3>
+              <p className="text-[11px] sm:text-sm text-slate-600 font-medium">Your revenue trend over the last 6 months.</p>
+            </div>
           </div>
-          <div className="h-[300px] w-full min-h-[200px] flex items-center justify-center">
+          <div className="h-[170px] sm:h-[260px] w-full mt-3 flex items-center justify-center">
             {(Array.isArray(data?.monthlyChart) ? data.monthlyChart : []).length === 0 ? (
               <p className="text-slate-600 text-sm font-medium">No monthly revenue data yet.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.monthlyChart}>
+                <AreaChart data={data.monthlyChart} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2563eb" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#2563eb" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#f1f5f9"
+                    stroke="#e2e8f0"
                   />
                   <XAxis
                     dataKey="name"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#94a3b8", fontSize: 10, fontWeight: 700 }}
-                    dy={10}
+                    tick={{ fill: "#475569", fontSize: 11, fontWeight: 600 }}
+                    dy={6}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#94a3b8", fontSize: 10, fontWeight: 700 }}
+                    tick={{ fill: "#475569", fontSize: 11, fontWeight: 600 }}
                     tickFormatter={(value) => `₹${value}`}
+                    width={44}
                   />
                   <Tooltip
-                    cursor={{ fill: "#f8fafc" }}
+                    cursor={{ stroke: "#bfdbfe", strokeWidth: 1, strokeDasharray: "4 4" }}
                     contentStyle={{
-                      borderRadius: "12px",
-                      border: "none",
-                      boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)",
+                      borderRadius: "10px",
+                      border: "1px solid #bfdbfe",
+                      backgroundColor: "#eff6ff",
+                      boxShadow: "0 6px 12px -4px rgb(0 0 0 / 0.1)",
                       fontSize: "12px",
                       fontWeight: "700",
                     }}
+                    labelFormatter={(label) => `${label} Revenue`}
                     formatter={(value) => [`₹${value.toLocaleString()}`, "Revenue"]}
                   />
-                  <Bar
+                  <Area
+                    type="monotone"
                     dataKey="revenue"
+                    stroke="#2563eb"
+                    strokeWidth={2.5}
                     fill="url(#colorRevenue)"
-                    radius={[6, 6, 0, 0]}
-                    barSize={40}
+                    dot={{ r: 3.5, fill: "#ffffff", stroke: "#2563eb", strokeWidth: 2 }}
+                    activeDot={{ r: 5.5, fill: "#2563eb", stroke: "#ffffff", strokeWidth: 2 }}
                   />
-                  <defs>
-                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#6366f1" stopOpacity={1} />
-                      <stop offset="95%" stopColor="#818cf8" stopOpacity={1} />
-                    </linearGradient>
-                  </defs>
-                </BarChart>
+                </AreaChart>
               </ResponsiveContainer>
             )}
           </div>
-        </Card>
+        </div>
       </BlurFade>
 
       <BlurFade delay={0.5}>
-        <Card className="p-6 border-none shadow-md bg-white">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
-              <Banknote className="h-5 w-5 text-brand-500" />
-              Recent Per-Order Earnings
-            </h3>
-            <Button variant="ghost" onClick={() => navigate("/seller/transactions")} className="text-sm font-bold text-brand-600">
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-3 sm:p-5">
+          <div className="flex justify-between items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <span className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                <Layers className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-lg font-black text-slate-900 truncate">Recent Per-Order Earnings</h3>
+                <p className="text-[11px] sm:text-sm text-slate-600 font-medium truncate">Your latest order-wise earnings.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/seller/transactions")}
+              className="flex items-center gap-1 text-xs sm:text-sm font-bold text-primary hover:underline shrink-0 whitespace-nowrap">
               View All
-            </Button>
+              <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="rounded-xl border border-slate-100 overflow-hidden">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Order ID</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Earning</th>
+                <tr className="bg-slate-50 text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider">
+                  <th className="py-2.5 pl-2 sm:pl-4 pr-1 w-[42%]">Order ID</th>
+                  <th className="py-2.5 px-1 sm:px-4">Date / Status</th>
+                  <th className="py-2.5 pr-2 sm:pr-4 pl-1 text-right w-[22%] sm:w-[18%]">Earning</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -264,33 +287,40 @@ const Earnings = () => {
                   .slice(0, 5)
                   .map((txn, i) => (
                     <tr key={txn.id || i} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3 px-4 text-sm font-bold text-slate-900">
-                        {txn.ref || txn.id || "N/A"}
+                      <td className="py-2.5 pl-2 sm:pl-4 pr-1">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                          <Package className="h-4 w-4 text-sky-600 shrink-0" />
+                          <span className="text-[11px] sm:text-sm font-bold text-slate-900 truncate" title={String(txn.ref || txn.id || "N/A")}>
+                            {txn.ref || txn.id || "N/A"}
+                          </span>
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-sm font-medium text-slate-500">
-                        {txn.date || (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString() : "-")}
+                      <td className="py-2.5 px-1 sm:px-4">
+                        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+                          <span className="text-[11px] sm:text-sm font-medium text-slate-700 whitespace-nowrap">
+                            {txn.date || (txn.createdAt ? new Date(txn.createdAt).toLocaleDateString() : "-")}
+                          </span>
+                          <Badge
+                            variant="secondary"
+                            className={cn(
+                              "px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wide uppercase",
+                              txn.status === "Settled"
+                                ? "bg-green-100 text-green-700"
+                                : "bg-amber-100 text-amber-700"
+                            )}
+                          >
+                            {txn.status || "Pending"}
+                          </Badge>
+                        </div>
                       </td>
-                      <td className="py-3 px-4">
-                        <Badge
-                          variant="secondary"
-                          className={cn(
-                            "px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase",
-                            txn.status === "Settled"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-amber-100 text-amber-700"
-                          )}
-                        >
-                          {txn.status || "Pending"}
-                        </Badge>
-                      </td>
-                      <td className="py-3 px-4 text-sm font-black text-slate-900 text-right">
+                      <td className="py-2.5 pr-2 sm:pr-4 pl-1 text-xs sm:text-base font-black text-emerald-600 text-right whitespace-nowrap">
                         ₹{Number(txn.amount || 0).toLocaleString()}
                       </td>
                     </tr>
                   ))}
                 {(Array.isArray(data?.ledger) ? data.ledger : []).filter(txn => txn.type === "Order Payment" || (txn.amount > 0 && txn.type !== "Withdrawal")).length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-sm font-medium text-slate-500">
+                    <td colSpan={3} className="py-8 text-center text-sm font-medium text-slate-500">
                       No order earnings found.
                     </td>
                   </tr>
@@ -298,7 +328,7 @@ const Earnings = () => {
               </tbody>
             </table>
           </div>
-        </Card>
+        </div>
       </BlurFade>
 
       {/* Withdrawal Modal */}
