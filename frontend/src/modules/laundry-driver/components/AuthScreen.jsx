@@ -29,6 +29,10 @@ export default function AuthScreen({ register = false }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState(() => (register ? '' : lastPhone()))
   const [otp, setOtp] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  // A driver a shop created directly logs in with a password instead of an OTP.
+  const [usePassword, setUsePassword] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const otpRef = useRef(null)
@@ -39,10 +43,39 @@ export default function AuthScreen({ register = false }) {
     setError('')
   }
 
+  const afterLogin = (session) => {
+    const number = phoneDigits(phone)
+    try {
+      window.localStorage.setItem(PHONE_KEY, number)
+    } catch {
+      // Storage can be blocked.
+    }
+    const next = session.driver.status === 'approved' ? '/jobs' : '/verification'
+    navigate(next, { replace: true, onUpdate: () => signIn(session) })
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (register && name.trim().length < 2) return setError('Enter your full name')
     if (!isValidPhone(phone)) return setError('Enter a valid 10-digit mobile number')
+
+    if (!register && usePassword) {
+      if (!password) return setError('Enter the password your shop gave you')
+      setBusy(true)
+      setError('')
+      try {
+        const session = await api('/auth/password-login', {
+          method: 'POST',
+          body: { phone: phoneDigits(phone), password },
+        })
+        afterLogin(session)
+      } catch (err) {
+        setError(err.message)
+        setBusy(false)
+      }
+      return undefined
+    }
+
     if (otp.length < 4) {
       if (otpRequest.isSent) setError('Enter the 4-digit OTP')
       // Focusing the box sends the code; if it already has focus, send it here.
@@ -59,13 +92,7 @@ export default function AuthScreen({ register = false }) {
         method: 'POST',
         body: { phone: number, otp, name: name.trim() },
       })
-      try {
-        window.localStorage.setItem(PHONE_KEY, number)
-      } catch {
-        // Storage can be blocked.
-      }
-      const next = session.driver.status === 'approved' ? '/jobs' : '/verification'
-      navigate(next, { replace: true, onUpdate: () => signIn(session) })
+      afterLogin(session)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -117,7 +144,32 @@ export default function AuthScreen({ register = false }) {
             onChange={(e) => edit(setPhone)(e.target.value.replace(/[^\d\s+]/g, ''))}
           />
         </label>
-        <OtpFields otp={otp} onChange={edit(setOtp)} request={otpRequest} inputRef={otpRef} />
+        {!register && usePassword ? (
+          <label className="field">
+            Password from your shop
+            <div className="field__input-wrap">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                maxLength={40}
+                placeholder="Password your shop gave you"
+                value={password}
+                onChange={(e) => edit(setPassword)(e.target.value)}
+              />
+              <button
+                type="button"
+                className="field__toggle"
+                tabIndex={-1}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                <Icon name={showPassword ? 'eyeOff' : 'eye'} size={19} strokeWidth={2} />
+              </button>
+            </div>
+          </label>
+        ) : (
+          <OtpFields otp={otp} onChange={edit(setOtp)} request={otpRequest} inputRef={otpRef} />
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -126,6 +178,18 @@ export default function AuthScreen({ register = false }) {
         <button type="submit" className="button button--primary" disabled={busy}>
           {busy ? <span className="spinner" aria-label="Please wait" /> : register ? 'Register' : 'Log in'}
         </button>
+        {!register && (
+          <button
+            type="button"
+            className="auth__switch"
+            onClick={() => {
+              setUsePassword((v) => !v)
+              setError('')
+            }}
+          >
+            {usePassword ? 'Log in with OTP instead' : 'Log in with a password from your shop instead'}
+          </button>
+        )}
         <button
           type="button"
           className="auth__switch"

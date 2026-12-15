@@ -18,6 +18,10 @@ const sellerDriverLinkSchema = new mongoose.Schema(
     // What the seller typed, shown to the driver in the invitation.
     name: { type: String, required: true, trim: true, maxlength: 60 },
     email: { type: String, trim: true, maxlength: 120, default: '' },
+    // Set only when the seller created this driver's login directly (phone +
+    // password, no OTP). Kept in the clear so the seller can look it up again
+    // to give to the driver; never shown to anyone but this seller.
+    password: { type: String, default: '' },
     vehicle: {
       type: { type: String, default: '' },
       plate: { type: String, default: '' },

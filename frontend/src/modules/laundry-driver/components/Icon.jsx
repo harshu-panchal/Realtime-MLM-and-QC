@@ -1,4 +1,4 @@
-import { Truck, Package, Receipt, User, Bell, Wallet, MapPin, Navigation, Phone, Camera, FileText, ShieldCheck, Check, ArrowLeft, ChevronRight } from 'lucide-react'
+import { Truck, Package, Receipt, User, Bell, Wallet, MapPin, Navigation, Phone, Camera, FileText, ShieldCheck, Check, ArrowLeft, ChevronRight, Eye, EyeOff } from 'lucide-react'
 
 const ICONS = {
   truck: Truck,
@@ -16,6 +16,8 @@ const ICONS = {
   check: Check,
   back: ArrowLeft,
   chevron: ChevronRight,
+  eye: Eye,
+  eyeOff: EyeOff,
 }
 
 export default function Icon({ name, size = 22, strokeWidth = 2 }) {

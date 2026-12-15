@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
 import { DOCUMENT_TYPES, ID_TYPES, STATES, view } from '../services/verification.js';
 
 const VEHICLE_TYPES = ['two_wheeler', 'three_wheeler', 'four_wheeler', 'van'];
@@ -53,6 +54,10 @@ const driverSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
     phone: { type: String, required: true, unique: true },
+    // Set only for a driver a seller created directly with a password, instead
+    // of the driver registering themselves by OTP. Never sent to any client.
+    password: { type: String, select: false },
+    loginMethod: { type: String, enum: ['otp', 'password'], default: 'otp' },
     vehicle: {
       type: { type: String, enum: VEHICLE_TYPES, default: 'two_wheeler' },
       plate: { type: String, default: '' },
@@ -114,6 +119,15 @@ const driverSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+driverSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password') || !this.password) return;
+  this.password = await bcrypt.hash(this.password, await bcrypt.genSalt(10));
+});
+
+driverSchema.methods.comparePassword = function comparePassword(candidate) {
+  return this.password ? bcrypt.compare(candidate, this.password) : Promise.resolve(false);
+};
 
 /** The driver as the app sees it. Stored file paths are never sent out. */
 driverSchema.methods.toClient = function toClient() {

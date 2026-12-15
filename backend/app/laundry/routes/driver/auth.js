@@ -30,6 +30,10 @@ const parseOtp = (value) => {
 
 router.post('/otp', async (req, res) => {
   const phone = parsePhone(req.body?.phone);
+  const existing = await Driver.findOne({ phone }).select('loginMethod');
+  if (existing?.loginMethod === 'password') {
+    throw new HttpError(403, 'This number logs in with a password given by your shop, not an OTP.');
+  }
   res.json({ sent: true, ...(await sendOtp(phone)) });
 });
 
@@ -40,6 +44,25 @@ router.post('/login', async (req, res) => {
   const driver = await Driver.findOne({ phone });
   if (!driver) {
     throw new HttpError(404, 'This number is not registered. Register as a new driver.');
+  }
+  if (driver.loginMethod === 'password') {
+    throw new HttpError(403, 'This number logs in with a password given by your shop, not an OTP.');
+  }
+  if (driver.status === 'blocked') {
+    throw new HttpError(403, 'This account is blocked. Contact support.');
+  }
+  res.json(await startSession(driver));
+});
+
+/** For a driver a seller created directly: phone + the password the seller gave them, no OTP. */
+router.post('/password-login', async (req, res) => {
+  const phone = parsePhone(req.body?.phone);
+  const password = text(req.body?.password);
+  if (!password) throw new HttpError(400, 'Enter the password');
+
+  const driver = await Driver.findOne({ phone, loginMethod: 'password' }).select('+password');
+  if (!driver || !(await driver.comparePassword(password))) {
+    throw new HttpError(401, 'Wrong phone number or password');
   }
   if (driver.status === 'blocked') {
     throw new HttpError(403, 'This account is blocked. Contact support.');

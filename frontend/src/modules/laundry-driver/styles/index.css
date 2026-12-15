@@ -530,6 +530,30 @@ html[data-nav='fade']::view-transition-new(screen) {
   color: var(--muted);
 }
 
+:where(.driver-app) .field__input-wrap {
+  position: relative;
+}
+
+:where(.driver-app) .field__input-wrap input {
+  padding-right: 48px;
+}
+
+:where(.driver-app) .field__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--subtle);
+  cursor: pointer;
+}
+
 :where(.driver-app) .field input[readonly],
 :where(.driver-app) .field input:disabled,
 :where(.driver-app) .field textarea:disabled,

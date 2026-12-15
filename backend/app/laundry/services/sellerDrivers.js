@@ -1,7 +1,10 @@
 /**
- * A seller's own drivers. A seller can only invite a phone number; the driver
- * proves the number by OTP login, accepts the invitation, and an admin verifies
- * their documents. A seller never creates or verifies a driver account.
+ * A seller's own drivers, added either of two ways: inviting a phone number,
+ * which the driver proves by OTP and accepts themselves, or the seller
+ * creating the driver's login directly with a phone and a password the seller
+ * chooses (and can look up again later) — no OTP step for that driver at all.
+ * Either way an admin still verifies the driver's documents before they can
+ * be assigned a booking.
  */
 import mongoose from 'mongoose';
 import { SellerDriverLink } from '../models/SellerDriverLink.js';
@@ -34,8 +37,22 @@ function readVehicle(body) {
   return { type, plate };
 }
 
-/** Sends an invitation, or revives one the driver declined or the seller removed. */
-async function invite(shop, body) {
+/** Random, easy to read aloud over a phone call: no 0/O/1/I/l mix-ups. */
+const PASSWORD_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function generatePassword(length = 8) {
+  let out = '';
+  for (let i = 0; i < length; i += 1) out += PASSWORD_CHARS[Math.floor(Math.random() * PASSWORD_CHARS.length)];
+  return out;
+}
+
+function readPassword(body) {
+  const given = text(body?.password);
+  if (!given) return generatePassword();
+  if (given.length < 6 || given.length > 40) throw new HttpError(400, 'The password must be 6-40 characters');
+  return given;
+}
+
+async function assertMayAdd(shop) {
   const settings = await getSettings();
   if (!settings.assignment.personalDriversEnabled) {
     throw new HttpError(403, 'Personal drivers are switched off right now.');
@@ -43,13 +60,22 @@ async function invite(shop, body) {
   if (shop.status !== 'approved') {
     throw new HttpError(403, 'You can add drivers once your shop is approved.');
   }
+  return settings;
+}
 
-  const phone = parsePhone(body?.phone);
+function readProfile(body) {
   const name = text(body?.name);
   if (name.length < 2 || name.length > 60) throw new HttpError(400, 'Enter the driver’s full name');
   const email = text(body?.email).toLowerCase();
   if (email && !/^\S+@\S+\.\S+$/.test(email)) throw new HttpError(400, 'Enter a valid email');
-  const vehicle = readVehicle(body);
+  return { name, email, vehicle: readVehicle(body) };
+}
+
+/** Sends an invitation, or revives one the driver declined or the seller removed. */
+async function invite(shop, body) {
+  const settings = await assertMayAdd(shop);
+  const phone = parsePhone(body?.phone);
+  const { name, email, vehicle } = readProfile(body);
   const zones = await readZones(body?.zones);
 
   const driver = await Driver.findOne({ phone }).select('_id status');
@@ -81,13 +107,81 @@ async function invite(shop, body) {
   }
 }
 
+/**
+ * Creates the driver's account directly, with a password the seller sets (or
+ * a generated one if left blank), and links it as active right away: no OTP,
+ * no waiting for the driver to register. The password is returned once here
+ * and kept on the link for the seller to look up again later.
+ */
+async function createDriver(shop, body) {
+  await assertMayAdd(shop);
+  const phone = parsePhone(body?.phone);
+  const { name, email, vehicle } = readProfile(body);
+  const zones = await readZones(body?.zones);
+  const password = readPassword(body);
+
+  if (await Driver.exists({ phone })) {
+    throw new HttpError(409, 'This number is already registered to a driver.');
+  }
+
+  let driver;
+  try {
+    driver = await Driver.create({
+      name,
+      phone,
+      password,
+      loginMethod: 'password',
+      ...(vehicle.type && { vehicle }),
+    });
+  } catch (err) {
+    if (err.code === 11000) throw new HttpError(409, 'This number is already registered to a driver.');
+    throw err;
+  }
+
+  try {
+    const link = await SellerDriverLink.create({
+      shop: shop._id,
+      driver: driver._id,
+      phone,
+      name,
+      email,
+      vehicle,
+      zones,
+      password,
+      status: 'active',
+      acceptedAt: new Date(),
+    });
+    return { link, driver, password };
+  } catch (err) {
+    await Driver.deleteOne({ _id: driver._id });
+    if (err.code === 11000) throw new HttpError(409, 'This driver is already added or invited.');
+    throw err;
+  }
+}
+
+/** Sets a new password for a driver the seller created this way, and updates what's shown for it. */
+async function resetPassword(shopId, linkId, body) {
+  if (!mongoose.isValidObjectId(linkId)) throw new HttpError(404, 'Driver not found');
+  const link = await SellerDriverLink.findOne({ _id: linkId, shop: shopId, status: 'active' });
+  if (!link?.driver) throw new HttpError(404, 'Driver not found');
+  const driver = await Driver.findOne({ _id: link.driver, loginMethod: 'password' });
+  if (!driver) throw new HttpError(409, 'This driver does not use password login.');
+
+  const password = readPassword(body);
+  driver.password = password;
+  await driver.save();
+  link.password = password;
+  await link.save();
+  return { link, password };
+}
+
 /** What a seller sees of each of their drivers. Nothing about unrelated drivers. */
 async function listForShop(shopId) {
   const links = await SellerDriverLink.find({ shop: shopId, status: { $in: ['invited', 'active'] } }).sort({
     createdAt: -1,
   });
   const drivers = await Driver.find({ phone: { $in: links.map((l) => l.phone) } }).select(
-    'name phone status online vehicle',
+    'name phone status online vehicle loginMethod',
   );
   const byPhone = new Map(drivers.map((d) => [d.phone, d]));
   const open = await Job.aggregate([
@@ -112,6 +206,9 @@ async function listForShop(shopId) {
       zones: link.zones.map(String),
       invitedAt: link.invitedAt,
       acceptedAt: link.acceptedAt ?? null,
+      // Only set for a driver this seller created directly with a password.
+      loginMethod: driver?.loginMethod ?? null,
+      password: driver?.loginMethod === 'password' ? link.password : null,
     };
   });
 }
@@ -205,4 +302,17 @@ async function assertMayRegister(phone) {
   if (!invited) throw new HttpError(403, 'Driver registration is by invitation only right now.');
 }
 
-export { invite, listForShop, remove, listForDriver, answer, leave, activeShopIds, activeLink, assertMayRegister, isUsable };
+export {
+  invite,
+  createDriver,
+  resetPassword,
+  listForShop,
+  remove,
+  listForDriver,
+  answer,
+  leave,
+  activeShopIds,
+  activeLink,
+  assertMayRegister,
+  isUsable,
+};

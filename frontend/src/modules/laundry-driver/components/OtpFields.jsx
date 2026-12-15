@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { api } from '../api/api.js'
 import { isValidPhone, phoneDigits } from '../utils/utils.js'
+import Icon from './Icon.jsx'
 
 /** Sends the login OTP and remembers which number it went to. */
 export function useOtpRequest(phone, setError) {
@@ -31,21 +32,34 @@ export function useOtpRequest(phone, setError) {
 }
 
 export default function OtpFields({ otp, onChange, request, inputRef }) {
+  const [reveal, setReveal] = useState(false)
   return (
     <>
       <label className="field">
         OTP
-        <input
-          ref={inputRef}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={4}
-          placeholder="4-digit code"
-          value={otp}
-          // Asking for the code as soon as the driver reaches this box.
-          onFocus={() => !request.isSent && request.send()}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
-        />
+        <div className="field__input-wrap">
+          <input
+            ref={inputRef}
+            type={reveal ? 'text' : 'password'}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={4}
+            placeholder="4-digit code"
+            value={otp}
+            // Asking for the code as soon as the driver reaches this box.
+            onFocus={() => !request.isSent && request.send()}
+            onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+          />
+          <button
+            type="button"
+            className="field__toggle"
+            tabIndex={-1}
+            aria-label={reveal ? 'Hide OTP' : 'Show OTP'}
+            onClick={() => setReveal((v) => !v)}
+          >
+            <Icon name={reveal ? 'eyeOff' : 'eye'} size={19} strokeWidth={2} />
+          </button>
+        </div>
       </label>
       {request.isSent && (
         <p className="auth__notice" role="status">
