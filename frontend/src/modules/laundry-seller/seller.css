@@ -175,6 +175,9 @@ section.ls-card,
 .ls-cta { min-height: 50px; font-size: 15px; }
 .ls-link { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; color: var(--blue); font-size: 13px; font-weight: 700; }
 
+.ls-credentials { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #f3f4f8; margin: 6px 0; }
+.ls-credentials__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+
 .ls-segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: #e9ecf3; }
 .ls-segment button { min-height: 38px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 700; transition: background-color 0.15s, color 0.15s, box-shadow 0.15s; }
 .ls-segment button[aria-pressed='true'] { background: #fff; color: var(--ink); box-shadow: var(--shadow-xs); }

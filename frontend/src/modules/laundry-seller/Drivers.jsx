@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { UserPlus, Users } from 'lucide-react'
+import { KeyRound, UserPlus, Users } from 'lucide-react'
 import Dialog from './Dialog.jsx'
 import Select from './Select.jsx'
 
@@ -21,7 +21,9 @@ const VERIFICATION = {
 export default function Drivers({ request }) {
   const [state, setState] = useState({ drivers: null, error: '' })
   const [adding, setAdding] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState(null)
+  const [resetting, setResetting] = useState(null)
   const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
@@ -46,9 +48,14 @@ export default function Drivers({ request }) {
   return (
     <>
       <DriverSettings request={request} />
-      <button type="button" className="ls-primary" onClick={() => setAdding(true)}>
-        <UserPlus size={18} /> Invite a driver
-      </button>
+      <div className="ls-card__secondary">
+        <button type="button" className="ls-primary" onClick={() => setAdding(true)}>
+          <UserPlus size={18} /> Invite a driver
+        </button>
+        <button type="button" className="ls-ghost" onClick={() => setCreating(true)}>
+          <KeyRound size={18} /> Create a driver login
+        </button>
+      </div>
       {notice && <p className="ls-info">{notice}</p>}
       {error && <p className="ls-alert">{error}</p>}
       {!drivers && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
@@ -57,16 +64,19 @@ export default function Drivers({ request }) {
           <span className="ls-empty__icon">
             <Users size={26} />
           </span>
-          <p>You have no drivers of your own yet. Invite one by mobile number. When you have none, you can still ask drivers in your zone.</p>
+          <p>
+            You have no drivers of your own yet. Invite one by mobile number, or create a login with a password for
+            them yourself. When you have none, you can still ask drivers in your zone.
+          </p>
         </div>
       )}
       {waiting.length > 0 && <h2 className="ls-section">Invitations sent</h2>}
       {waiting.map((driver) => (
-        <DriverCard key={driver.id} driver={driver} onRemove={() => setRemoving(driver)} />
+        <DriverCard key={driver.id} driver={driver} onRemove={() => setRemoving(driver)} onResetPassword={() => setResetting(driver)} />
       ))}
       {accepted.length > 0 && <h2 className="ls-section">My drivers</h2>}
       {accepted.map((driver) => (
-        <DriverCard key={driver.id} driver={driver} onRemove={() => setRemoving(driver)} />
+        <DriverCard key={driver.id} driver={driver} onRemove={() => setRemoving(driver)} onResetPassword={() => setResetting(driver)} />
       ))}
       {adding && (
         <InviteDialog
@@ -75,6 +85,27 @@ export default function Drivers({ request }) {
             const result = await request('/drivers', { method: 'POST', body })
             setNotice(result.message)
             await load()
+          }}
+        />
+      )}
+      {creating && (
+        <CreateLoginDialog
+          onClose={() => setCreating(false)}
+          onCreate={async (body) => {
+            const result = await request('/drivers/credentials', { method: 'POST', body })
+            await load()
+            return result
+          }}
+        />
+      )}
+      {resetting && (
+        <ResetPasswordDialog
+          driver={resetting}
+          onClose={() => setResetting(null)}
+          onReset={async (body) => {
+            const result = await request(`/drivers/${resetting.id}/password`, { method: 'PUT', body })
+            await load()
+            return result
           }}
         />
       )}
@@ -206,8 +237,10 @@ function DriverSettings({ request }) {
   )
 }
 
-function DriverCard({ driver, onRemove }) {
+function DriverCard({ driver, onRemove, onResetPassword }) {
   const [tone, label] = VERIFICATION[driver.verification] ?? VERIFICATION.pending
+  const [showPassword, setShowPassword] = useState(false)
+  const hasLogin = driver.loginMethod === 'password' && driver.password
   return (
     <section className="ls-card">
       <div className="ls-line">
@@ -236,9 +269,32 @@ function DriverCard({ driver, onRemove }) {
           {!driver.usable && ' · cannot be assigned until verified'}
         </p>
       )}
-      <button type="button" className="ls-ghost ls-reject" onClick={onRemove}>
-        Remove
-      </button>
+      {hasLogin && (
+        <div className="ls-credentials">
+          <span className="ls-muted">Driver app login</span>
+          <div className="ls-credentials__row">
+            <span>
+              Phone: <strong>+91 {driver.phone}</strong>
+            </span>
+            <span>
+              Password: <strong>{showPassword ? driver.password : '••••••••'}</strong>
+            </span>
+            <button type="button" className="ls-link" onClick={() => setShowPassword((v) => !v)}>
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="ls-card__secondary">
+        {hasLogin && (
+          <button type="button" className="ls-ghost" onClick={onResetPassword}>
+            Reset password
+          </button>
+        )}
+        <button type="button" className="ls-ghost ls-reject" onClick={onRemove}>
+          Remove
+        </button>
+      </div>
     </section>
   )
 }
@@ -275,6 +331,110 @@ function InviteDialog({ onSend, onClose }) {
         onChange={(vehicleType) => setForm((f) => ({ ...f, vehicleType }))}
       />
       <input maxLength={20} placeholder="Vehicle number (optional)" aria-label="Vehicle number" {...bind('vehiclePlate')} />
+    </Dialog>
+  )
+}
+
+const PASSWORD_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const generatePassword = () =>
+  Array.from({ length: 8 }, () => PASSWORD_CHARS[Math.floor(Math.random() * PASSWORD_CHARS.length)]).join('')
+
+/** Creates a driver's login directly: phone + a password the seller sets, no OTP. */
+function CreateLoginDialog({ onCreate, onClose }) {
+  const [form, setForm] = useState({ name: '', phone: '', password: generatePassword() })
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+  const bind = (name) => ({ value: form[name], onChange: (e) => setForm((f) => ({ ...f, [name]: e.target.value })) })
+  const valid = form.name.trim().length >= 2 && form.phone.replace(/\D/g, '').length >= 10 && form.password.length >= 6
+
+  if (result) {
+    return (
+      <Dialog title="Driver login created" message="" submitLabel="Done" onSubmit={async () => {}} onClose={onClose}>
+        <p className="ls-info">Give these to the driver. They log in with them, under “Log in with a password from your shop instead”.</p>
+        <p>
+          Phone: <strong>+91 {form.phone.replace(/\D/g, '').slice(-10)}</strong>
+        </p>
+        <p>
+          Password: <strong>{result.password}</strong>
+        </p>
+        <p className="ls-muted">You can see this again any time on this driver's card, or reset it if needed.</p>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog
+      title="Create a driver login"
+      message="You set the phone number and password yourself; the driver logs in with them directly, no OTP needed. An admin still has to verify them before they can take bookings."
+      submitLabel="Create login"
+      disabled={!valid}
+      onSubmit={async () => {
+        setError('')
+        try {
+          const res = await onCreate({ ...form, name: form.name.trim(), phone: form.phone.replace(/\D/g, '').slice(-10) })
+          setResult(res)
+        } catch (err) {
+          setError(err.message)
+        }
+      }}
+      onClose={onClose}
+    >
+      <input required minLength={2} maxLength={60} placeholder="Driver's full name" aria-label="Name" autoFocus {...bind('name')} />
+      <input required inputMode="numeric" maxLength={15} placeholder="Mobile number" aria-label="Mobile number" {...bind('phone')} />
+      <div className="ls-line">
+        <input required minLength={6} maxLength={40} placeholder="Password" aria-label="Password" {...bind('password')} />
+        <button type="button" className="ls-link" onClick={() => setForm((f) => ({ ...f, password: generatePassword() }))}>
+          Generate
+        </button>
+      </div>
+      {error && <p className="ls-alert">{error}</p>}
+    </Dialog>
+  )
+}
+
+/** Resets the password for a driver login the seller created. */
+function ResetPasswordDialog({ driver, onReset, onClose }) {
+  const [password, setPassword] = useState(generatePassword())
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+
+  if (result) {
+    return (
+      <Dialog title="Password reset" message="" submitLabel="Done" onSubmit={async () => {}} onClose={onClose}>
+        <p className="ls-info">{driver.name}'s old password no longer works.</p>
+        <p>
+          Phone: <strong>+91 {driver.phone}</strong>
+        </p>
+        <p>
+          New password: <strong>{result.password}</strong>
+        </p>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog
+      title={`Reset ${driver.name}'s password`}
+      message="The old password stops working as soon as you set this one."
+      submitLabel="Reset password"
+      disabled={password.length < 6}
+      onSubmit={async () => {
+        setError('')
+        try {
+          setResult(await onReset({ password }))
+        } catch (err) {
+          setError(err.message)
+        }
+      }}
+      onClose={onClose}
+    >
+      <div className="ls-line">
+        <input required minLength={6} maxLength={40} placeholder="New password" aria-label="New password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <button type="button" className="ls-link" onClick={() => setPassword(generatePassword())}>
+          Generate
+        </button>
+      </div>
+      {error && <p className="ls-alert">{error}</p>}
     </Dialog>
   )
 }
