@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from '../routes/router.jsx'
+import { useDriverLocation } from '../context/location.jsx'
 import { useZoneRequests } from '../context/requests.jsx'
 import { useSession } from '../context/session.jsx'
-import { formatRupees, jobWindow } from '../utils/utils.js'
+import { formatRupees, jobWindow, roadDistanceKm } from '../utils/utils.js'
 import Countdown from '../components/Countdown.jsx'
 import LiveStatus from '../components/LiveStatus.jsx'
 import LoadState from '../components/LoadState.jsx'
@@ -15,6 +16,7 @@ import { useToast } from '../components/Toast.jsx'
  */
 export default function Requests() {
   const { driver } = useSession()
+  const { position } = useDriverLocation() ?? {}
   const {
     requests: list,
     invitations,
@@ -104,46 +106,57 @@ export default function Requests() {
               <p className="banner">No requests right now. Stay online and new pickups and return deliveries in your zone show up here.</p>
             )}
 
-            {list.map((item) => (
-              <section key={item.id} className="card req">
-                <h2>
-                  {item.tripType === 'RETURN' ? 'Return delivery to' : 'Pickup in'} {item.locality || item.zone}
-                </h2>
-                <p>
-                  {jobWindow({
-                    day: item.pickup?.day,
-                    slotLabel: item.pickup?.slotLabel,
-                    startAt: item.pickup?.startAt,
-                    dueAt: item.pickup?.dueAt,
-                    type: item.tripType === 'RETURN' ? 'delivery' : 'pickup',
-                  })}
-                  {item.distanceKm != null && ` · ${item.distanceKm} km away`}
-                </p>
-                <p>Zone: {item.zone} · Booking #{item.booking}</p>
-                {item.estimatedEarning != null && (
-                  <strong className="req__pay">About {formatRupees(item.estimatedEarning)}</strong>
-                )}
-                <Countdown until={item.expiresAt} serverNow={serverNow} />
-                <div className="req__actions">
-                  <button
-                    type="button"
-                    className="button button--outline"
-                    disabled={busy === item.id}
-                    onClick={() => run(item.id, () => rejectRequest(item.id), 'Request declined')}
-                  >
-                    Decline
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--primary"
-                    disabled={busy === item.id}
-                    onClick={() => accept(item)}
-                  >
-                    Accept
-                  </button>
-                </div>
-              </section>
-            ))}
+            {list.map((item) => {
+              const shopKm = roadDistanceKm(position, item.shopLocation) ?? item.shopDistanceKm
+              const isReturn = item.tripType === 'RETURN'
+              return (
+                <section key={item.id} className="card req">
+                  <h2>
+                    {isReturn ? 'Return delivery to' : 'Pickup in'} {item.locality || item.zone}
+                  </h2>
+                  <p>
+                    {jobWindow({
+                      day: item.pickup?.day,
+                      slotLabel: item.pickup?.slotLabel,
+                      startAt: item.pickup?.startAt,
+                      dueAt: item.pickup?.dueAt,
+                      type: isReturn ? 'delivery' : 'pickup',
+                    })}
+                    {!isReturn && item.distanceKm != null && ` · Pickup ${item.distanceKm} km away`}
+                  </p>
+                  {(item.shopName || shopKm != null || item.tripDistanceKm != null) && (
+                    <p>
+                      {item.shopName ? `Shop: ${item.shopName}` : 'Shop'}
+                      {shopKm != null && ` · ${shopKm} km away`}
+                      {item.tripDistanceKm != null && ` · Trip ${item.tripDistanceKm} km`}
+                    </p>
+                  )}
+                  <p>Zone: {item.zone} · Booking #{item.booking}</p>
+                  {item.estimatedEarning != null && (
+                    <strong className="req__pay">About {formatRupees(item.estimatedEarning)}</strong>
+                  )}
+                  <Countdown until={item.expiresAt} serverNow={serverNow} />
+                  <div className="req__actions">
+                    <button
+                      type="button"
+                      className="button button--outline"
+                      disabled={busy === item.id}
+                      onClick={() => run(item.id, () => rejectRequest(item.id), 'Request declined')}
+                    >
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy === item.id}
+                      onClick={() => accept(item)}
+                    >
+                      Accept
+                    </button>
+                  </div>
+                </section>
+              )
+            })}
           </>
         )}
 

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
+import { useDriverLocation } from '../context/location.jsx'
 import { useZoneRequests } from '../context/requests.jsx'
-import { formatRupees, jobWindow } from '../utils/utils.js'
+import { formatRupees, jobWindow, roadDistanceKm } from '../utils/utils.js'
 import Countdown from './Countdown.jsx'
 import Icon from './Icon.jsx'
 import { useToast } from './Toast.jsx'
@@ -12,11 +13,13 @@ import { useToast } from './Toast.jsx'
  */
 export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismiss, onAccepted }) {
   const { navigate } = useRouter()
+  const { position } = useDriverLocation() ?? {}
   const { acceptRequest, rejectRequest } = useZoneRequests()
   const showToast = useToast()
   const [busy, setBusy] = useState(false)
 
   const isReturn = item.tripType === 'RETURN'
+  const shopDistanceKm = roadDistanceKm(position, item.shopLocation) ?? item.shopDistanceKm
   const rows = [
     [
       'When',
@@ -28,8 +31,11 @@ export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismis
         type: isReturn ? 'delivery' : 'pickup',
       }),
     ],
+    ['Shop', item.shopName],
+    ['Shop distance', shopDistanceKm != null && `${shopDistanceKm} km away`],
     ['Zone', item.zone],
-    ['Distance', item.distanceKm != null && `${item.distanceKm} km away`],
+    ['Pickup distance', !isReturn && item.distanceKm != null && `${item.distanceKm} km away`],
+    ['Trip distance', item.tripDistanceKm != null && `${item.tripDistanceKm} km`],
     ['Booking', `#${item.booking}`],
     ['Earning', item.estimatedEarning != null && `About ${formatRupees(item.estimatedEarning)}`],
   ].filter(([, value]) => value)

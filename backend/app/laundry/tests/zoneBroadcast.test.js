@@ -299,6 +299,10 @@ describe('Zone broadcast', () => {
     const [r] = data.requests;
     assert.equal(r.booking, order.code);
     assert.equal(r.locality, 'Vijay Nagar');
+    assert.equal(r.shopName, who.shop.name);
+    assert.deepEqual(r.shopLocation, { lat: PIN.lat + 0.01, lng: PIN.lng });
+    assert.ok(r.shopDistanceKm > 0, `expected positive shopDistanceKm, got ${r.shopDistanceKm}`);
+    assert.ok(r.tripDistanceKm > 0, `expected positive tripDistanceKm, got ${r.tripDistanceKm}`);
     assert.ok(r.estimatedEarning > 0 && r.distanceKm !== undefined && r.expiresAt && data.serverNow);
     const text = JSON.stringify(data);
     for (const secret of ['Secret Customer', '9123456789', '42 Private Lane']) assert.ok(!text.includes(secret));

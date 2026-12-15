@@ -55,6 +55,12 @@ async function roadKm(from, destination) {
   return (route.distanceMeters ?? 0) / 1000;
 }
 
+/** Estimated road distance in km between two pinned points, or null if either is unpinned. */
+function estimateRoadKm(from, to) {
+  if (!hasPoint(from) || !hasPoint(to)) return null;
+  return oneDecimal(straightLineKm(from, to) * ROAD_FACTOR);
+}
+
 /**
  * Returns { km, source: 'road' | 'estimate' }, or null if the distance cannot be
  * worked out. `customer` has an address, an area and, if pinned, a location.
@@ -91,4 +97,4 @@ function readShop(input) {
   return { address, ...point };
 }
 
-export { tripDistance, straightLineKm, readShop, hasPoint, hasRoadKey, MAX_TRIP_KM, ROAD_FACTOR };
+export { tripDistance, straightLineKm, estimateRoadKm, readShop, hasPoint, hasRoadKey, MAX_TRIP_KM, ROAD_FACTOR };

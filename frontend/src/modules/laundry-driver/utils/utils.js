@@ -81,11 +81,27 @@ export function jobWindow(job, today = dayKey(Date.now())) {
 }
 
 /** A customer's address as one searchable line. */
+const EARTH_RADIUS_KM = 6371
+const ROAD_FACTOR = 1.3
+
 export const hasCoords = (point) =>
   Boolean(point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng)))
 
 export const toCoord = (point) =>
   hasCoords(point) ? { lat: Number(point.lat), lng: Number(point.lng) } : null
+
+/** Estimated road distance in km between two map points, or null if either lacks coordinates. */
+export function roadDistanceKm(from, to) {
+  const a = toCoord(from)
+  const b = toCoord(to)
+  if (!a || !b) return null
+  const rad = (degrees) => (degrees * Math.PI) / 180
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2
+  const km = 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(h)) * ROAD_FACTOR
+  return Math.round(km * 10) / 10
+}
 
 export const destinationOf = ({ address = '', area = '' } = {}) => {
   if (!address) return area

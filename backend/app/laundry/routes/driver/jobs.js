@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { Job } from '../../models/Job.js';
 import { Order } from '../../models/Order.js';
 import { isFresh } from '../../services/location.js';
+import { estimateRoadKm } from '../../services/distance.js';
 import { upload } from '../../middleware/upload.js';
 import { syncFromJob } from '../../services/orders.js';
 import * as trips from '../../services/trips.js';
@@ -58,12 +59,14 @@ router.get('/dashboard', async (req, res) => {
   ]);
 
   const ofType = (type) => open.filter((job) => job.type === type).map((job) => job.toClient());
+  const withShopDistance = (job) =>
+    job ? { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop) } : null;
 
   res.json({
     driver: req.driver.toClient(),
     today,
     stats: { assigned: open.length + done + missed, pending: open.length, done },
-    offer: offer?.toClient() ?? null,
+    offer: withShopDistance(offer),
     pickups: ofType('pickup'),
     deliveries: ofType('delivery'),
     toShop: carrying.map((job) => job.toClient()),
@@ -88,7 +91,11 @@ router.get('/:id', async (req, res) => {
     const { lat, lng, at } = order.liveLocation;
     customerLive = { lat, lng, at };
   }
-  res.json({ job: job.toClient(), customerLive, items });
+  res.json({
+    job: { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop) },
+    customerLive,
+    items,
+  });
 });
 
 async function answerOffer(req, update) {

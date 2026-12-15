@@ -1,5 +1,6 @@
+import { useDriverLocation } from '../context/location.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { destinationOf, formatRupees, jobTitle, jobWindow, plural } from '../utils/utils.js'
+import { destinationOf, formatRupees, jobTitle, jobWindow, plural, roadDistanceKm } from '../utils/utils.js'
 import Countdown from './Countdown.jsx'
 import Icon from './Icon.jsx'
 import OrderLocationMap from './OrderLocationMap.jsx'
@@ -11,11 +12,14 @@ const PAID_BY = { online: 'Paid online', wallet: 'Paid by wallet' }
 export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) {
   // The booked items only come with the job's own details.
   const { data } = useResource(`/jobs/${offer.id}`)
+  const { position } = useDriverLocation() ?? {}
   const { customer, shop, payment } = offer
+  const shopDistanceKm = roadDistanceKm(position, shop) ?? offer.shopDistanceKm
 
   const rows = [
     ['When', jobWindow(offer, today)],
-    ['Distance', offer.distanceKm != null && `${offer.distanceKm} km`],
+    ['Shop distance', shopDistanceKm != null && `${shopDistanceKm} km away`],
+    ['Trip distance', offer.distanceKm != null && `${offer.distanceKm} km`],
     ['Zone', offer.zoneName],
     ['Customer', customer.name],
     ['Address', destinationOf(customer)],

@@ -15,7 +15,7 @@ import { ZoneBroadcast as Broadcast, ZoneBroadcastResponse as BroadcastResponse 
 import { AssignmentTask } from '../models/AssignmentTask.js';
 import { getSettings } from '../models/Settings.js';
 import { HttpError } from '../utils/http.js';
-import { straightLineKm, tripDistance, hasPoint } from './distance.js';
+import { straightLineKm, estimateRoadKm, tripDistance, hasPoint } from './distance.js';
 import { rulesFor } from './zones.js';
 import { driverPay } from './billing.js';
 import { openJobsByDriver, whyNot } from './driverEligibility.js';
@@ -26,7 +26,6 @@ import { legFor, assignDriver, syncFromJob } from './orders.js';
 import * as __notifier from './notifier.js';
 
 const STARTABLE = ['PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED'];
-const ROAD_FACTOR = 1.3;
 const STUCK_CLAIM_MS = 60_000;
 // Slightly wider than live map tracking so backgrounded tabs do not drop online zone drivers mid-flow.
 const BROADCAST_LOCATION_MS = 15 * 60 * 1000;
@@ -291,6 +290,17 @@ async function listForDriver(driver) {
   );
   const orders = await Order.find({ code: { $in: open.map((b) => b.orderCode) } });
   const byCode = new Map(orders.map((o) => [o.code, o]));
+  const missingShopIds = [
+    ...new Set(
+      open
+        .filter((b) => b.shop && !hasPoint(byCode.get(b.orderCode)?.shop))
+        .map((b) => String(b.shop)),
+    ),
+  ];
+  const shopDocs = missingShopIds.length
+    ? await Shop.find({ _id: { $in: missingShopIds } }).select('name location')
+    : [];
+  const shopById = new Map(shopDocs.map((s) => [String(s._id), s]));
   const mine = (await openJobsByDriver([driver._id])).get(driver.id) ?? [];
 
   const requests = [];
@@ -301,7 +311,14 @@ async function listForDriver(driver) {
     const window = assignment.tripWindow(order, settings, leg);
     const maxActive = settings.assignment.maxActiveBookings;
     if (whyNot(driver, { open: mine, day: window.day, slotLabel: window.slotLabel, maxActive, leg })) continue;
-    const start = startPoint(order, leg);
+    const fallbackShop = !hasPoint(order.shop) && b.shop ? shopById.get(String(b.shop)) : null;
+    const shopName = order.shop?.name || fallbackShop?.name || '';
+    const shopLocation = hasPoint(order.shop)
+      ? { lat: order.shop.lat, lng: order.shop.lng }
+      : hasPoint(fallbackShop?.location)
+        ? { lat: fallbackShop.location.lat, lng: fallbackShop.location.lng }
+        : null;
+    const start = leg === 'pickup' ? legPlace(order, 'pickup').location : (shopLocation ?? startPoint(order, leg));
     const when = { day: window.day, slotLabel: window.slotLabel, startAt: window.startAt };
     requests.push({
       id: b.id,
@@ -310,13 +327,14 @@ async function listForDriver(driver) {
       tripLabel: leg === 'pickup' ? 'Pickup' : 'Return delivery',
       locality: legPlace(order, leg).area,
       zone: b.zoneName,
+      shopName: shopName || null,
+      shopLocation,
+      shopDistanceKm: estimateRoadKm(driver.location, shopLocation),
+      tripDistanceKm: b.distanceKm ?? null,
       // `pickup` is the trip's time, under the name the app used before return trips.
       pickup: when,
       trip: when,
-      distanceKm:
-        hasPoint(start) && hasPoint(driver.location)
-          ? Math.round(straightLineKm(driver.location, start) * ROAD_FACTOR * 10) / 10
-          : null,
+      distanceKm: estimateRoadKm(driver.location, start),
       estimatedEarning: b.estimatedEarning,
       expiresAt: b.expiresAt,
     });

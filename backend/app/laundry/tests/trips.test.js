@@ -464,4 +464,17 @@ describe('Trip lifecycle', () => {
     assert.equal(done.status, 200);
     assert.equal(done.data.job.status, 'done');
   });
+
+  it('includes shopDistanceKm on offered jobs in dashboard and job details', async () => {
+    const order = await makeOrder();
+    const d = await makeDriver();
+    await orders.assignDriver(await Order.findById(order._id), d.driver, { distanceKm: 3 });
+
+    const dash = await ok('/driver/jobs/dashboard', { token: d.token });
+    assert.ok(dash.offer);
+    assert.ok(dash.offer.shopDistanceKm > 0, `expected positive offer.shopDistanceKm, got ${dash.offer.shopDistanceKm}`);
+
+    const detail = await ok(`/driver/jobs/${dash.offer.id}`, { token: d.token });
+    assert.equal(detail.job.shopDistanceKm, dash.offer.shopDistanceKm);
+  });
 });
