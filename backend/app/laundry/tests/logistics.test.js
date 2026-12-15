@@ -1073,5 +1073,78 @@ describe('Customer-selectable pickup and return', () => {
     const delivDetail = await ok(`/driver/jobs/${delivJob.id}`, { token: who.driver });
     assert.equal(delivDetail.job.payment.method, 'cod');
     assert.equal(delivDetail.job.payment.amount, 100, 'delivery driver collects only add-on balanceDue');
+
+    await step(onlineCode, 'handover');
+    await ok(`/driver/jobs/${delivJob.id}/complete`, {
+      token: who.driver,
+      body: completion({ otp: storedOnline.deliveryOtp, cashStatus: 'collected' }),
+    });
+    assert.equal((await orderOf(onlineCode)).stage, STAGE.DELIVERED);
+  });
+
+  it('prevents dispatch while a driver request/broadcast is open and lets seller undo mistaken self-delivery', async () => {
+    const s = await getSettings();
+    s.billing.driver = { pickupPerKm: 10, deliveryPerKm: 10, commissionRate: 0 };
+    await s.save();
+
+    const zoneDriver = await Driver.create({
+      name: 'Delivery Recovery Zone Driver',
+      phone: '9000000099',
+      status: 'approved',
+      online: true,
+      location: { ...PIN, at: new Date() },
+    });
+    const zoneToken = await login(Session, { driver: zoneDriver._id });
+
+    // Order reaches READY and customer chooses SELLER_DELIVERY.
+    const code = await place('SELF_DROP_OFF', 'SELLER_DELIVERY');
+    await step(code, 'dropoff', { otp: (await orderOf(code)).pickupOtp, pieces: 2 });
+    await step(code, 'wash');
+    await step(code, 'ready');
+    await chooseReturn(code, 'SELLER_DELIVERY');
+
+    // 1. Before asking any driver (`AWAITING_ESTIMATE`), seller accidentally marks `dispatch`.
+    await step(code, 'dispatch');
+    let order = await orderOf(code);
+    assert.equal(order.shopDelivers, true);
+    assert.equal(order.stage, STAGE.OUT_FOR_DELIVERY);
+    assert.deepEqual(await actions(code), ['deliver', 'cancelDispatch']);
+
+    // Seller undoes the mistaken dispatch (`cancelDispatch`) -> order returns cleanly to READY + driver flow.
+    await step(code, 'cancelDispatch');
+    order = await orderOf(code);
+    assert.equal(order.shopDelivers, false);
+    assert.equal(order.stage, STAGE.READY);
+    assert.equal(order.returnAssignment.state, 'AWAITING_ESTIMATE');
+
+    // 2. While personal window, personal offer, or broadcast is active, `dispatch` is blocked.
+    await ok(`/seller/orders/${code}/return-assignment/estimate`, { token: who.seller, body: { minutes: 5 } });
+    assert.ok(!(await actions(code)).includes('dispatch'), 'no dispatch during PERSONAL_WINDOW');
+    const blockedInWindow = await call(`/seller/orders/${code}/advance`, { token: who.seller, body: { step: 'dispatch' } });
+    assert.equal(blockedInWindow.status, 409);
+
+    await ok(`/seller/orders/${code}/return-assignment/personal`, { token: who.seller, body: { linkId: who.linkId } });
+    assert.ok(!(await actions(code)).includes('dispatch'), 'no dispatch while waiting on personal driver');
+    const blockedOnOffer = await call(`/seller/orders/${code}/advance`, { token: who.seller, body: { step: 'dispatch' } });
+    assert.equal(blockedOnOffer.status, 409);
+
+    // Expire window and start zone broadcast -> driver still sees request, and `dispatch` is blocked while broadcasting.
+    const offeredJob = await Job.findOne({ orderId: code, type: 'delivery', status: 'offered' });
+    await ok(`/driver/jobs/${offeredJob.id}/decline`, { token: who.driver, method: 'POST' });
+    await __assignment.expireWindow(code, { force: true, leg: 'delivery' });
+    await ok(`/seller/orders/${code}/return-assignment/broadcast`, { token: who.seller, method: 'POST' });
+    assert.ok(!(await actions(code)).includes('dispatch'), 'no dispatch while zone broadcast is active');
+    const blockedInBroadcast = await call(`/seller/orders/${code}/advance`, { token: who.seller, body: { step: 'dispatch' } });
+    assert.equal(blockedInBroadcast.status, 409);
+
+    // Zone driver receives and accepts the delivery booking properly.
+    const { requests } = await ok('/driver/requests', { token: zoneToken });
+    const reqItem = requests.find((r) => r.booking === code && r.tripType === 'RETURN');
+    assert.ok(reqItem, 'broadcast request is still available to zone driver');
+    await ok(`/driver/requests/${reqItem.id}/accept`, { token: zoneToken, method: 'POST' });
+
+    const assigned = await orderOf(code);
+    assert.equal(assigned.stage, STAGE.OUT_FOR_DELIVERY);
+    assert.equal(assigned.returnAssignment.state, 'DRIVER_ASSIGNED');
   });
 });

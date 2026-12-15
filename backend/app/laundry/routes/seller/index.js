@@ -15,6 +15,7 @@ import * as logistics from '../../services/logistics.js';
 import { cancelFor } from '../../services/assignment.js';
 import * as trips from '../../services/trips.js';
 import { Job } from '../../models/Job.js';
+import { ZoneBroadcast } from '../../models/ZoneBroadcast.js';
 import { orderEarning, totals, owedOrders, outstandingCommission, payShop, requestShopPayout, lifetimeTotals } from '../../services/shopEarnings.js';
 import { owedByShop, confirmCollection } from '../../services/sellerDriverPayout.js';
 import { getSettings } from '../../models/Settings.js';
@@ -572,6 +573,7 @@ const STEPS = {
   handback: { label: 'Hand over to customer', otp: 'deliveryOtp' },
   handover: { label: 'Handed to delivery driver' },
   dispatch: { label: 'Out for delivery by us' },
+  cancelDispatch: { label: 'Send back to driver' },
   deliver: { label: 'Mark delivered', otp: 'deliveryOtp' },
   complete: { label: 'Mark as completed' },
 };
@@ -584,13 +586,26 @@ async function acceptedTrips(codes) {
   return new Set(jobs.map((job) => `${job.orderId}:${job.type}`));
 }
 
+/** Trips currently offered to a driver or actively broadcasting, as "code:type". */
+async function pendingDriverSearches(codes) {
+  const [jobs, broadcasts] = await Promise.all([
+    Job.find({ orderId: { $in: codes }, status: 'offered' }).select('orderId type'),
+    ZoneBroadcast.find({ orderCode: { $in: codes }, status: 'active' }).select('orderCode tripType'),
+  ]);
+  return new Set([
+    ...jobs.map((job) => `${job.orderId}:${job.type}`),
+    ...broadcasts.map((b) => `${b.orderCode}:${b.tripType ?? 'pickup'}`),
+  ]);
+}
+
 /**
  * What the shop can do with an order now. A trip a driver accepted is theirs,
  * and a leg the customer does themselves has its own hand-over at the counter.
  */
-function stepsFor(order, trips) {
+function stepsFor(order, trips, pending = new Set()) {
   if (order.cancelled) return [];
   const driverHas = (type) => trips.has(`${order.code}:${type}`);
+  const searchOpen = (type) => pending.has(`${order.code}:${type}`);
   const { pickup, ret, legacy } = logistics.methodsOf(order);
   const accept = !legacy && !order.sellerAcceptedAt && order.stage === STAGE.BOOKED ? ['accept'] : [];
   switch (order.stage) {
@@ -605,12 +620,18 @@ function stepsFor(order, trips) {
       return legacy || order.qualityCheckedAt ? [ready] : ['quality', ready];
     }
     case STAGE.READY:
-    case STAGE.OUT_FOR_DELIVERY:
+    case STAGE.OUT_FOR_DELIVERY: {
       if (order.returnDetails?.choicePending) return [];
       if (ret === logistics.RETURN.SELF) return order.stage === STAGE.READY ? ['handback'] : [];
-      if (order.shopDelivers) return ['deliver'];
+      if (order.shopDelivers) {
+        return order.returnDetails?.handoverAt ? [] : ['deliver', 'cancelDispatch'];
+      }
       if (driverHas('delivery')) return order.shopHandedAt ? [] : ['handover'];
-      return order.stage === STAGE.READY ? ['dispatch'] : [];
+      const driverAsked =
+        searchOpen('delivery') ||
+        ['PERSONAL_WINDOW', 'PERSONAL_ASSIGNED', 'BROADCASTING'].includes(order.returnAssignment?.state);
+      return order.stage === STAGE.READY && !driverAsked ? ['dispatch'] : [];
+    }
     case STAGE.DELIVERED:
       return !legacy && !order.returnDetails?.customerConfirmedAt ? ['complete'] : [];
     default:
@@ -688,7 +709,21 @@ async function claimHandover(order, filter, update) {
 router.post('/orders/:code/advance', async (req, res) => {
   let order = await findShopOrder(req);
   const step = text(req.body?.step);
-  if (!stepsFor(order, await acceptedTrips([order.code])).includes(step)) throw stale();
+  const [accepted, pending] = await Promise.all([acceptedTrips([order.code]), pendingDriverSearches([order.code])]);
+  const allowed = stepsFor(order, accepted, pending);
+  if (
+    step === 'dispatch' &&
+    !allowed.includes('dispatch') &&
+    order.stage === STAGE.READY &&
+    !order.shopDelivers &&
+    !accepted.has(`${order.code}:delivery`)
+  ) {
+    throw new HttpError(
+      409,
+      'A delivery driver request is already pending. Wait for the driver or cancel the search first.',
+    );
+  }
+  if (!allowed.includes(step)) throw stale();
   // Outstanding commission at or above the admin's threshold: the booking still
   // reaches the shop, but it cannot be accepted until that is paid down.
   if (step === 'accept' && req.shop.commissionHold) {
@@ -757,7 +792,7 @@ router.post('/orders/:code/advance', async (req, res) => {
       await setStage(order, STAGE.READY);
       break;
     case 'dispatch':
-      await cancelJobs(order.code, {}, { actor: 'seller', actorId: req.shop._id, note: 'The shop is delivering' });
+      await cancelJobs(order.code, { type: 'delivery' }, { actor: 'seller', actorId: req.shop._id, note: 'The shop is delivering' });
       // The shop delivers itself, so it is no longer looking for a return driver.
       await cancelFor(order.code, 'delivery');
       order.returnAssignment = undefined;
@@ -766,6 +801,26 @@ router.post('/orders/:code/advance', async (req, res) => {
       order.stage = STAGE.OUT_FOR_DELIVERY;
       await order.save();
       break;
+    case 'cancelDispatch': {
+      order.shopDelivers = false;
+      order.driver = null;
+      order.driverName = '';
+      order.stage = STAGE.READY;
+      if (order.shop?.id && logistics.methodsOf(order).ret === logistics.RETURN.SELLER) {
+        order.returnAssignment = {
+          state: 'AWAITING_ESTIMATE',
+          broadcastCount: order.returnAssignment?.broadcastCount ?? 0,
+        };
+      }
+      await order.save();
+      await __assignment_.logEvent(order.code, 'reopened', {
+        actorType: 'seller',
+        actorId: req.shop._id,
+        leg: 'delivery',
+        note: 'Returned to driver delivery',
+      });
+      break;
+    }
     case 'deliver': {
       // Cash the shop takes at the door is already its money.
       const cash = logistics.cashDue(order);
@@ -925,7 +980,8 @@ router.post('/earnings/payout', async (req, res) => {
 /** Orders booked from this shop. The hand-over codes stay private. */
 router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
-  const trips = await acceptedTrips(orders.map((o) => o.code));
+  const codes = orders.map((o) => o.code);
+  const [accepted, pending] = await Promise.all([acceptedTrips(codes), pendingDriverSearches(codes)]);
   res.json({
     commissionHold: Boolean(req.shop.commissionHold),
     orders: orders.map((order) => {
@@ -947,7 +1003,7 @@ router.get('/orders', async (req, res) => {
       legacy,
       pickupLeg: logistics.legView(order, 'pickup'),
       returnLeg: logistics.legView(order, 'return'),
-      actions: stepsFor(order, trips).map((step) => ({
+      actions: stepsFor(order, accepted, pending).map((step) => ({
         step,
         label: (step === 'ready' || step === 'readyCollect') && !legacy && order.shop?.id ? 'Complete laundry process' : STEPS[step].label,
         needsOtp: Boolean(STEPS[step].otp),

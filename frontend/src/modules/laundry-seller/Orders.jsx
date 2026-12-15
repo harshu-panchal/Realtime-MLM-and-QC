@@ -50,7 +50,8 @@ function primaryAction(order) {
   return (
     actions.find((a) => a.step === 'accept') ??
     actions.find((a) => a.step === 'readyCollect' || a.step === 'ready') ??
-    actions[0]
+    actions.find((a) => a.step !== 'dispatch' && a.step !== 'cancelDispatch') ??
+    null
   )
 }
 
@@ -237,8 +238,9 @@ export default function Orders({ request, orders, error, load, commissionHold, o
             )}
             {(() => {
               const action = primaryAction(order)
-              if (!action) return null
-              const blocked = action.step === 'accept' && commissionHold
+              const dispatchAction = order.actions?.find((a) => a.step === 'dispatch')
+              const cancelDispatchAction = order.actions?.find((a) => a.step === 'cancelDispatch')
+              const blocked = action?.step === 'accept' && commissionHold
               return (
                 <>
                   {blocked && (
@@ -249,14 +251,36 @@ export default function Orders({ request, orders, error, load, commissionHold, o
                       </button>
                     </p>
                   )}
-                  <button
-                    type="button"
-                    className="ls-primary"
-                    disabled={busy === order.code || blocked}
-                    onClick={() => advance(order, action)}
-                  >
-                    {action.label}
-                  </button>
+                  {action && (
+                    <button
+                      type="button"
+                      className="ls-primary"
+                      disabled={busy === order.code || blocked}
+                      onClick={() => advance(order, action)}
+                    >
+                      {action.label}
+                    </button>
+                  )}
+                  {dispatchAction && (
+                    <button
+                      type="button"
+                      className="ls-ghost"
+                      disabled={busy === order.code}
+                      onClick={() => setAsking({ type: 'dispatch', order, action: dispatchAction })}
+                    >
+                      {dispatchAction.label}
+                    </button>
+                  )}
+                  {cancelDispatchAction && (
+                    <button
+                      type="button"
+                      className="ls-ghost"
+                      disabled={busy === order.code}
+                      onClick={() => advance(order, cancelDispatchAction)}
+                    >
+                      {cancelDispatchAction.label}
+                    </button>
+                  )}
                 </>
               )
             })()}
@@ -274,6 +298,15 @@ export default function Orders({ request, orders, error, load, commissionHold, o
         )
       })}
       {asking?.type === 'otp' && <OtpDialog {...asking} send={send} onClose={() => setAsking(null)} />}
+      {asking?.type === 'dispatch' && (
+        <Dialog
+          title={`Deliver #${asking.order.code} yourselves?`}
+          message="Use this only if your shop is delivering directly instead of sending a driver. Pending driver requests will not go out."
+          submitLabel="Yes, deliver ourselves"
+          onSubmit={() => send(asking.order, 'advance', { step: 'dispatch' })}
+          onClose={() => setAsking(null)}
+        />
+      )}
       {asking?.type === 'reject' && <RejectDialog {...asking} send={send} onClose={() => setAsking(null)} />}
       {asking?.type === 'propose' && <ProposeDialog {...asking} send={send} onClose={() => setAsking(null)} />}
     </>
