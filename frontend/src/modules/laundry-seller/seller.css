@@ -602,3 +602,115 @@ img.ls-avatar { object-fit: cover; }
 .ls-leg span { display: block; }
 .ls-change { border: 1px dashed #f0b429; background: #fffbea; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 @media (max-width: 380px) { .ls-legs { grid-template-columns: 1fr; } }
+
+/* Clear visual discrimination between current/new bookings and upcoming regular schedules */
+.ls-badge--violet { background: #f2ecff; color: #5b31c2; }
+
+.ls-filter-rail {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0;
+}
+.ls-filter-rail::-webkit-scrollbar { display: none; }
+
+.ls-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid #dfe3ec;
+  background: #fff;
+  padding: 0 9px 0 13px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s;
+}
+.ls-filter-chip__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ls-filter-chip[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+.ls-filter-chip[aria-pressed='true'] .ls-filter-chip__count {
+  background: var(--blue);
+  color: #fff;
+}
+.ls-filter-chip--regular[aria-pressed='true'] {
+  border-color: #7c5cff;
+  background: #f2ecff;
+  color: #5b31c2;
+}
+.ls-filter-chip--regular[aria-pressed='true'] .ls-filter-chip__count {
+  background: #6a3ee6;
+  color: #fff;
+}
+
+.ls-group-head { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 0; }
+.ls-group-head--scheduled { margin-top: 6px; padding-top: 14px; border-top: 1px dashed #cfd6e4; }
+.ls-group-head__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.ls-group-head__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e1e6f2;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ls-group-head__sub { padding-left: 15px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+.ls-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ls-dot--blue { background: var(--blue); }
+.ls-dot--violet { background: #7c5cff; }
+
+.ls-card--new {
+  border-color: rgb(10 85 240 / 26%);
+  box-shadow: inset 0 3px 0 var(--blue), var(--shadow-sm);
+}
+.ls-card--scheduled {
+  border-color: rgb(124 92 255 / 22%);
+  background: #fbfaff;
+  box-shadow: inset 0 3px 0 #7c5cff, var(--shadow-sm);
+}
+
+.ls-card__head { align-items: flex-start; }
+.ls-card__id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ls-card__code { display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; }
+.ls-card__code h2 { white-space: nowrap; }
+.ls-card__tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.ls-card__secondary { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls-card__secondary > button { flex: 1 1 140px; min-height: 38px; font-size: 13px; }

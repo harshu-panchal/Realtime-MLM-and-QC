@@ -943,6 +943,24 @@ describe('Customer-selectable pickup and return', () => {
     assert.equal(created.orders[1].batchIndex, 2);
     assert.equal(created.orders[1].batchTotal, 2);
 
+    const sellerList = (await ok('/seller/orders', { token: who.seller })).orders;
+    const sellerDay1 = sellerList.find((o) => o.code === created.orders[0].code);
+    const sellerDay2 = sellerList.find((o) => o.code === created.orders[1].code);
+    assert.equal(sellerDay1.batchId, created.orders[0].batchId);
+    assert.equal(sellerDay1.batchIndex, 1);
+    assert.equal(sellerDay1.batchTotal, 2);
+    assert.equal(sellerDay1.isRegularDaily, true);
+    assert.equal(sellerDay2.batchId, created.orders[1].batchId);
+    assert.equal(sellerDay2.batchIndex, 2);
+    assert.equal(sellerDay2.isRegularDaily, true);
+
+    const singleCode = await place('SELLER_PICKUP', 'SELLER_DELIVERY');
+    const sellerSingle = await sellerOrder(singleCode);
+    assert.equal(sellerSingle.batchId, null);
+    assert.equal(sellerSingle.batchIndex, null);
+    assert.equal(sellerSingle.batchTotal, null);
+    assert.equal(sellerSingle.isRegularDaily, false);
+
     // Online multi-day checkout charges once and creates both orders on verification.
     const init = await ok('/customer/payments/initiate', {
       token: who.customer,

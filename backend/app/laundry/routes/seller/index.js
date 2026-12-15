@@ -977,6 +977,12 @@ router.post('/earnings/payout', async (req, res) => {
   res.status(201).json({ id: request.id, amount: request.amount, orders: request.orders });
 });
 
+const isRegularOrder = (order) =>
+  Boolean(order.batchId) ||
+  (order.items ?? []).some((i) =>
+    /\b(regular|daily)\b/i.test([i.categoryName, i.serviceType, i.category].filter(Boolean).join(' ')),
+  );
+
 /** Orders booked from this shop. The hand-over codes stay private. */
 router.get('/orders', async (req, res) => {
   const orders = await Order.find({ 'shop.id': req.shop._id }).sort({ placedAt: -1 }).limit(100);
@@ -1030,6 +1036,10 @@ router.get('/orders', async (req, res) => {
       subtotal: order.subtotal,
       pickupDay: order.pickupDay,
       deliveryDay: order.deliveryDay,
+      batchId: order.batchId ?? null,
+      batchIndex: order.batchIndex ?? null,
+      batchTotal: order.batchTotal ?? null,
+      isRegularDaily: isRegularOrder(order),
       instructions: order.instructions,
       placedAt: order.placedAt,
       };

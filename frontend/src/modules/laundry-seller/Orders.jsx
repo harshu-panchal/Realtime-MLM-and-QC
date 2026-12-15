@@ -60,6 +60,33 @@ const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkat
 /** The day the next hand-over is due: pickup first, then delivery. */
 const dueDay = (order) => (order.stage < PICKED_UP ? order.pickupDay : order.deliveryDay) ?? '9999-99-99'
 
+const isNewOrder = (order) => !order.legacy && !order.accepted && order.stage === 0
+
+const isRegularOrder = (order) => Boolean(order.isRegularDaily || order.batchId)
+
+const isFutureScheduled = (order, today) =>
+  order.stage < PICKED_UP && Boolean(order.pickupDay) && order.pickupDay > today
+
+/** Keep immediate bookings (and Day 1 of a new multi-day batch) in Current & New until accepted. */
+const isCurrentOrder = (order, today) =>
+  !isFutureScheduled(order, today) || (isNewOrder(order) && (!order.batchIndex || order.batchIndex === 1))
+
+function compareCurrent(a, b) {
+  const newDiff = Number(isNewOrder(b)) - Number(isNewOrder(a))
+  if (newDiff !== 0) return newDiff
+  const dayDiff = dueDay(a).localeCompare(dueDay(b))
+  if (dayDiff !== 0) return dayDiff
+  if (a.batchId && a.batchId === b.batchId) return (a.batchIndex ?? 0) - (b.batchIndex ?? 0)
+  return String(b.placedAt ?? '').localeCompare(String(a.placedAt ?? ''))
+}
+
+function compareScheduled(a, b) {
+  const dayDiff = dueDay(a).localeCompare(dueDay(b))
+  if (dayDiff !== 0) return dayDiff
+  if (a.batchId && a.batchId === b.batchId) return (a.batchIndex ?? 0) - (b.batchIndex ?? 0)
+  return String(a.placedAt ?? '').localeCompare(String(b.placedAt ?? ''))
+}
+
 function dueBadge(order) {
   if (isDone(order) || order.stage >= DELIVERED) return null
   const day = dueDay(order)
@@ -69,11 +96,27 @@ function dueBadge(order) {
   const what = order.stage < PICKED_UP ? first : back
   if (day < today) return { tone: 'red', label: `${what} late` }
   if (day === today) return { tone: 'amber', label: `${what} today` }
+  if (order.stage < PICKED_UP && day !== '9999-99-99') return { tone: 'grey', label: `${what} ${dayLabel(day)}` }
   return null
+}
+
+const FILTER_OPTIONS = [
+  ['all', 'All'],
+  ['current', 'Current & New'],
+  ['regular', 'Regular / Daily'],
+  ['upcoming', 'Upcoming'],
+]
+
+const FILTER_EMPTY = {
+  all: 'No active orders right now.',
+  current: 'No current or new bookings right now.',
+  regular: 'No Regular or Daily bookings active right now.',
+  upcoming: 'No bookings scheduled for upcoming days.',
 }
 
 export default function Orders({ request, orders, error, load, commissionHold, onGoToEarnings }) {
   const [done, setDone] = useState(false)
+  const [view, setView] = useState('all')
   const [permission, setPermission] = useState(() => window.Notification?.permission)
   // The step or rejection waiting on the owner, as { type, order, action }.
   const [asking, setAsking] = useState(null)
@@ -101,58 +144,51 @@ export default function Orders({ request, orders, error, load, commissionHold, o
     return undefined
   }
 
-  // Active orders show the most urgent first.
-  const shown = orders?.filter((order) => isDone(order) === done)
-  if (shown && !done) shown.sort((a, b) => dueDay(a).localeCompare(dueDay(b)))
+  const today = todayKey()
+  const activeOrders = orders ? orders.filter((order) => !isDone(order)) : null
+  const completedOrders = orders ? orders.filter((order) => isDone(order)) : null
+  const currentOrders = activeOrders ? activeOrders.filter((o) => isCurrentOrder(o, today)).sort(compareCurrent) : []
+  const scheduledOrders = activeOrders ? activeOrders.filter((o) => !isCurrentOrder(o, today)).sort(compareScheduled) : []
+  const regularOrders = activeOrders ? activeOrders.filter(isRegularOrder).sort(compareScheduled) : []
+  const upcomingOrders = activeOrders ? activeOrders.filter((o) => isFutureScheduled(o, today)).sort(compareScheduled) : []
+  const filteredActive =
+    view === 'current' ? currentOrders : view === 'regular' ? regularOrders : view === 'upcoming' ? upcomingOrders : activeOrders
 
-  return (
-    <>
-      {permission === 'default' && (
-        <button
-          type="button"
-          className="ls-soft"
-          onClick={async () => setPermission(await window.Notification.requestPermission())}
-        >
-          Turn on order notifications
-        </button>
-      )}
-      <div className="ls-segment" role="group" aria-label="Orders">
-        {[
-          [false, 'Active'],
-          [true, 'Completed'],
-        ].map(([value, label]) => (
-          <button key={label} type="button" aria-pressed={done === value} onClick={() => setDone(value)}>
-            {label}
-            {orders && ` (${orders.filter((o) => isDone(o) === value).length})`}
-          </button>
-        ))}
-      </div>
-      {error && <p className="ls-alert">{error}</p>}
-      {!orders && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
-      {shown?.length === 0 && (
-        <div className="ls-card ls-empty">
-          <span className="ls-empty__icon">
-            <ClipboardList size={26} />
-          </span>
-          <p>{done ? 'No completed orders yet.' : 'No active orders right now.'}</p>
-        </div>
-      )}
-      {shown?.map((order) => {
-        const due = dueBadge(order)
-        return (
-          <section key={order.code} className="ls-card">
-            <div className="ls-line">
-              <div>
-                <h2>#{order.code}</h2>
-                <span className="ls-muted">{order.customerName}</span>
-              </div>
-              <div className="ls-badges">
-                {due && <span className={`ls-badge ls-badge--${due.tone}`}>{due.label}</span>}
-                <span className={`ls-badge ls-badge--${order.status === 'Cancelled' ? 'red' : order.stage === DELIVERED ? 'green' : 'blue'}`}>
-                  {order.statusLabel ?? order.status}
-                </span>
-              </div>
+  const renderOrderCard = (order) => {
+    const due = dueBadge(order)
+    const isNew = !isDone(order) && isNewOrder(order)
+    const isRegular = isRegularOrder(order)
+    const isUpcoming = !isDone(order) && isFutureScheduled(order, today)
+    const isFollowUpDay = Boolean(order.batchId && (order.batchIndex ?? 1) > 1 && isUpcoming)
+    const cardTone = isNew && !isFollowUpDay ? 'ls-card--new' : isUpcoming ? 'ls-card--scheduled' : ''
+    const scheduleLabel =
+      order.batchId && order.batchTotal
+        ? `${isRegular ? 'Regular · ' : ''}Day ${order.batchIndex} of ${order.batchTotal}`
+        : isRegular
+          ? 'Regular / Daily'
+          : ''
+    return (
+      <section key={order.code} className={`ls-card ${cardTone}`.trim()}>
+        <div className="ls-line ls-card__head">
+          <div className="ls-card__id">
+            <div className="ls-card__code">
+              <h2>#{order.code}</h2>
+              {isNew && <span className="ls-badge ls-badge--blue">New</span>}
             </div>
+            <span className="ls-muted">{order.customerName}</span>
+          </div>
+          <div className="ls-badges">
+            {due && <span className={`ls-badge ls-badge--${due.tone}`}>{due.label}</span>}
+            <span className={`ls-badge ls-badge--${order.status === 'Cancelled' ? 'red' : order.stage === DELIVERED ? 'green' : 'blue'}`}>
+              {order.statusLabel ?? order.status}
+            </span>
+          </div>
+        </div>
+        {scheduleLabel && (
+          <div className="ls-card__tags">
+            <span className="ls-badge ls-badge--violet">{scheduleLabel}</span>
+          </div>
+        )}
             {order.status !== 'Cancelled' && (
               <div className="ls-progress" aria-hidden="true">
                 {order.timeline?.length
@@ -179,12 +215,14 @@ export default function Orders({ request, orders, error, load, commissionHold, o
               return (
                 <>
                   {!isDone(order) && !order.legacy && order.stage === 0 && (
-                    <p className={order.accepted ? 'ls-muted' : 'ls-note'}>
+                    <p className={order.accepted || isFollowUpDay ? 'ls-muted' : 'ls-note'}>
                       {order.accepted
                         ? selfPickup
                           ? 'Booking accepted · Waiting for customer drop-off'
                           : 'Booking accepted · Assign pickup driver'
-                        : 'New booking · Accept to confirm with customer'}
+                        : isFollowUpDay
+                          ? 'Scheduled day · Accept to confirm pickup slot'
+                          : 'New booking · Accept to confirm with customer'}
                     </p>
                   )}
                   <div className="ls-line ls-divided">
@@ -241,6 +279,9 @@ export default function Orders({ request, orders, error, load, commissionHold, o
               const dispatchAction = order.actions?.find((a) => a.step === 'dispatch')
               const cancelDispatchAction = order.actions?.find((a) => a.step === 'cancelDispatch')
               const blocked = action?.step === 'accept' && commissionHold
+              const canPropose =
+                !isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && !order.awaitingReturnChoice
+              const hasSecondary = Boolean(dispatchAction || cancelDispatchAction || canPropose || order.canReject)
               return (
                 <>
                   {blocked && (
@@ -261,42 +302,145 @@ export default function Orders({ request, orders, error, load, commissionHold, o
                       {action.label}
                     </button>
                   )}
-                  {dispatchAction && (
-                    <button
-                      type="button"
-                      className="ls-ghost"
-                      disabled={busy === order.code}
-                      onClick={() => setAsking({ type: 'dispatch', order, action: dispatchAction })}
-                    >
-                      {dispatchAction.label}
-                    </button>
-                  )}
-                  {cancelDispatchAction && (
-                    <button
-                      type="button"
-                      className="ls-ghost"
-                      disabled={busy === order.code}
-                      onClick={() => advance(order, cancelDispatchAction)}
-                    >
-                      {cancelDispatchAction.label}
-                    </button>
+                  {hasSecondary && (
+                    <div className="ls-card__secondary">
+                      {dispatchAction && (
+                        <button
+                          type="button"
+                          className="ls-ghost"
+                          disabled={busy === order.code}
+                          onClick={() => setAsking({ type: 'dispatch', order, action: dispatchAction })}
+                        >
+                          {dispatchAction.label}
+                        </button>
+                      )}
+                      {cancelDispatchAction && (
+                        <button
+                          type="button"
+                          className="ls-ghost"
+                          disabled={busy === order.code}
+                          onClick={() => advance(order, cancelDispatchAction)}
+                        >
+                          {cancelDispatchAction.label}
+                        </button>
+                      )}
+                      {canPropose && (
+                        <button type="button" className="ls-ghost" onClick={() => setAsking({ type: 'propose', order })}>
+                          Offer another option
+                        </button>
+                      )}
+                      {order.canReject && (
+                        <button type="button" className="ls-ghost ls-reject" onClick={() => setAsking({ type: 'reject', order })}>
+                          Reject order
+                        </button>
+                      )}
+                    </div>
                   )}
                 </>
               )
             })()}
-            {!isDone(order) && order.stage < DELIVERED && !order.pendingChange && !order.legacy && !order.awaitingReturnChoice && (
-              <button type="button" className="ls-ghost" onClick={() => setAsking({ type: 'propose', order })}>
-                Offer another option
+      </section>
+    )
+  }
+
+  return (
+    <>
+      {permission === 'default' && (
+        <button
+          type="button"
+          className="ls-soft"
+          onClick={async () => setPermission(await window.Notification.requestPermission())}
+        >
+          Turn on order notifications
+        </button>
+      )}
+      <div className="ls-segment" role="group" aria-label="Orders">
+        {[
+          [false, 'Active'],
+          [true, 'Completed'],
+        ].map(([value, label]) => (
+          <button key={label} type="button" aria-pressed={done === value} onClick={() => setDone(value)}>
+            {label}
+            {orders && ` (${orders.filter((o) => isDone(o) === value).length})`}
+          </button>
+        ))}
+      </div>
+      {!done && orders && (
+        <div className="ls-filter-rail" role="group" aria-label="Filter active orders">
+          {FILTER_OPTIONS.map(([id, label]) => {
+            const count =
+              id === 'all'
+                ? activeOrders.length
+                : id === 'current'
+                  ? currentOrders.length
+                  : id === 'regular'
+                    ? regularOrders.length
+                    : upcomingOrders.length
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`ls-filter-chip ls-filter-chip--${id}`}
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+              >
+                <span>{label}</span>
+                <span className="ls-filter-chip__count">{count}</span>
               </button>
-            )}
-            {order.canReject && (
-              <button type="button" className="ls-ghost ls-reject" onClick={() => setAsking({ type: 'reject', order })}>
-                Reject order
-              </button>
-            )}
-          </section>
-        )
-      })}
+            )
+          })}
+        </div>
+      )}
+      {error && <p className="ls-alert">{error}</p>}
+      {!orders && !error && <span className="ls-spinner" role="status" aria-label="Loading" />}
+      {!done && orders && filteredActive.length === 0 && (
+        <div className="ls-card ls-empty">
+          <span className="ls-empty__icon">
+            <ClipboardList size={26} />
+          </span>
+          <p>{FILTER_EMPTY[view]}</p>
+        </div>
+      )}
+      {done && completedOrders?.length === 0 && (
+        <div className="ls-card ls-empty">
+          <span className="ls-empty__icon">
+            <ClipboardList size={26} />
+          </span>
+          <p>No completed orders yet.</p>
+        </div>
+      )}
+      {!done && view === 'all' && orders && activeOrders.length > 0 && (
+        <>
+          {currentOrders.length > 0 && (
+            <>
+              <div className="ls-group-head">
+                <div className="ls-group-head__title">
+                  <span className="ls-dot ls-dot--blue" aria-hidden="true" />
+                  <span>Current &amp; New</span>
+                  <span className="ls-group-head__count">{currentOrders.length}</span>
+                </div>
+                <span className="ls-group-head__sub">New requests, today’s pickups &amp; in-shop</span>
+              </div>
+              {currentOrders.map(renderOrderCard)}
+            </>
+          )}
+          {scheduledOrders.length > 0 && (
+            <>
+              <div className="ls-group-head ls-group-head--scheduled">
+                <div className="ls-group-head__title">
+                  <span className="ls-dot ls-dot--violet" aria-hidden="true" />
+                  <span>Scheduled · Upcoming</span>
+                  <span className="ls-group-head__count">{scheduledOrders.length}</span>
+                </div>
+                <span className="ls-group-head__sub">Future pickups &amp; regular multi-day slots</span>
+              </div>
+              {scheduledOrders.map(renderOrderCard)}
+            </>
+          )}
+        </>
+      )}
+      {!done && view !== 'all' && filteredActive?.map(renderOrderCard)}
+      {done && completedOrders?.map(renderOrderCard)}
       {asking?.type === 'otp' && <OtpDialog {...asking} send={send} onClose={() => setAsking(null)} />}
       {asking?.type === 'dispatch' && (
         <Dialog
