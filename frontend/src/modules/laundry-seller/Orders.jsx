@@ -569,16 +569,16 @@ function ProposeDialog({ order, send, onClose }) {
 }
 
 const OTP_MESSAGES = {
-  dropoff: 'Count the clothes with the customer, then ask for the Receive OTP shown in their app.',
+  dropoff: 'Recheck the clothes below with the customer, then ask for the Receive OTP shown in their app.',
   handback: 'Ask the customer for the Drop-off OTP shown in their app before handing over the clothes.',
 }
 
 /** A hand-over: the customer's code where one is needed, and the pieces counted where asked. */
 function OtpDialog({ order, action, send, onClose }) {
   const [otp, setOtp] = useState('')
-  const [pieces, setPieces] = useState('')
-  const cash = ['deliver', 'handback'].includes(action.step) && order.cashToCollect > 0
   const piecesRequired = action.step === 'dropoff'
+  const [pieces, setPieces] = useState(piecesRequired ? String(order.pieces ?? '') : '')
+  const cash = ['deliver', 'handback'].includes(action.step) && order.cashToCollect > 0
   const piecesOk = piecesRequired ? Number(pieces) >= 1 : pieces === '' || Number(pieces) >= 1
 
   return (
@@ -597,13 +597,23 @@ function OtpDialog({ order, action, send, onClose }) {
       onClose={onClose}
     >
       {cash && <p className="ls-note">Collect ₹{order.cashToCollect} in cash first.</p>}
-      {action.needsPieces && (
+      {piecesRequired && order.items?.length > 0 && (
+        <ul className="ls-lines">
+          {order.items.map((item) => (
+            <li key={item.name} className="ls-line">
+              <span>{item.name}</span>
+              <span className="ls-muted">× {item.qty}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {action.needsPieces && !piecesRequired && (
         <input
           inputMode="numeric"
           type="number"
           min={1}
           max={500}
-          placeholder={piecesRequired ? 'Pieces received' : `Pieces received (booked: ${order.pieces})`}
+          placeholder={`Pieces received (booked: ${order.pieces})`}
           aria-label="Pieces received"
           value={pieces}
           onChange={(e) => setPieces(e.target.value.replace(/\D/g, ''))}
