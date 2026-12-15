@@ -899,4 +899,179 @@ describe('Customer-selectable pickup and return', () => {
       body: { selfCollectionEnabled: true },
     });
   });
+
+  // ---------------------------------------------------------------- multi-day & arrival add-ons
+
+  it('books multiple pickup days in one COD or online checkout for regular/daily bookings', async () => {
+    const day2 = addDays(TOMORROW, 1);
+    const quoteRes = await ok('/customer/quote', {
+      token: who.customer,
+      body: {
+        items: [{ id: who.item, qty: 2 }],
+        shopId: who.shopId,
+        addressId: who.home,
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELLER_DELIVERY',
+        pickupDays: [TOMORROW, day2],
+      },
+    });
+    assert.equal(quoteRes.bill.total, 200);
+    assert.equal(quoteRes.multiDay.count, 2);
+    assert.equal(quoteRes.multiDay.finalPayable, 400);
+
+    const created = await ok('/customer/orders', {
+      token: who.customer,
+      body: {
+        addressId: who.home,
+        items: [{ id: who.item, qty: 2 }],
+        shopId: who.shopId,
+        pickupDay: TOMORROW,
+        pickupDays: [TOMORROW, day2],
+        slot: SLOT,
+        payment: 'cod',
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELLER_DELIVERY',
+        expectedTotal: 400,
+      },
+    });
+    assert.equal(created.orders.length, 2);
+    assert.equal(created.orders[0].pickupDay, TOMORROW);
+    assert.equal(created.orders[1].pickupDay, day2);
+    assert.ok(created.orders[0].batchId);
+    assert.equal(created.orders[0].batchId, created.orders[1].batchId);
+    assert.equal(created.orders[0].batchIndex, 1);
+    assert.equal(created.orders[1].batchIndex, 2);
+    assert.equal(created.orders[1].batchTotal, 2);
+
+    // Online multi-day checkout charges once and creates both orders on verification.
+    const init = await ok('/customer/payments/initiate', {
+      token: who.customer,
+      body: {
+        addressId: who.home,
+        items: [{ id: who.item, qty: 2 }],
+        shopId: who.shopId,
+        pickupDay: TOMORROW,
+        pickupDays: [TOMORROW, day2],
+        slot: SLOT,
+        payment: 'online',
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELLER_DELIVERY',
+        expectedTotal: 400,
+      },
+    });
+    assert.equal(init.paymentSession.amount, 400);
+    const verified = await ok('/customer/payments/verify', {
+      token: who.customer,
+      body: {
+        paymentSessionId: init.paymentSession.id,
+        gatewayOrderId: init.paymentSession.gatewayOrderId,
+        gatewayPaymentId: init.paymentSession.demoPaymentId,
+        signature: init.paymentSession.demoSignature,
+      },
+    });
+    assert.equal(verified.orders.length, 2);
+    assert.equal(verified.orders[0].paid, true);
+    assert.equal(verified.orders[1].paid, true);
+    assert.equal(verified.orders[0].batchId, verified.orders[1].batchId);
+  });
+
+  it('allows driver and customer to add extra items only after driver arrives at pickup', async () => {
+    // 1. COD order: blocked before arrival, then driver + customer add items once arrived.
+    const codCode = await place('SELLER_PICKUP', 'SELLER_DELIVERY');
+    const codJob = await personalTrip(codCode, 'pickup');
+
+    const tooEarlyDriver = await call(`/driver/jobs/${codJob.id}/addons`, {
+      token: who.driver,
+      body: { items: [{ id: who.item, qty: 1 }] },
+    });
+    assert.equal(tooEarlyDriver.status, 409, 'driver cannot add items before arriving');
+    const tooEarlyCustomer = await call(`/customer/orders/${codCode}/addons`, {
+      token: who.customer,
+      body: { items: [{ id: who.item, qty: 1 }] },
+    });
+    assert.equal(tooEarlyCustomer.status, 409, 'customer cannot add items before driver arrives');
+
+    await ok(`/driver/jobs/${codJob.id}/trip`, { token: who.driver, body: { status: 'arrived_at_pickup' } });
+
+    const jobDetail = await ok(`/driver/jobs/${codJob.id}`, { token: who.driver });
+    assert.equal(jobDetail.canAddOns, true);
+    assert.equal((await customerOrder(codCode)).canAddOnItems, true);
+
+    const driverAdd = await ok(`/driver/jobs/${codJob.id}/addons`, {
+      token: who.driver,
+      body: { items: [{ id: who.item, qty: 1 }] },
+    });
+    assert.equal(driverAdd.addedDelta, 100);
+    assert.equal(driverAdd.pieces, 3);
+    assert.equal(driverAdd.total, 300);
+
+    const customerAdd = await ok(`/customer/orders/${codCode}/addons`, {
+      token: who.customer,
+      body: { items: [{ id: who.item, qty: 2 }] },
+    });
+    assert.equal(customerAdd.addedDelta, 200);
+    assert.equal(customerAdd.order.pieces, 5);
+    assert.equal(customerAdd.order.bill.total, 500);
+    assert.equal(customerAdd.order.cashDue, 500);
+    assert.equal(customerAdd.order.addOns.length, 2);
+
+    // Complete COD pickup with updated 5 pieces before taking next slot trip.
+    await ok(`/driver/jobs/${codJob.id}/complete`, {
+      token: who.driver,
+      body: completion({ otp: (await orderOf(codCode)).pickupOtp, bags: 1, pieces: 5, weightKg: 2 }),
+    });
+    assert.equal((await orderOf(codCode)).pieces, 5);
+
+    // 2. Prepaid online order: add-ons at arrival add exact balanceDue collected at delivery.
+    const init = await ok('/customer/payments/initiate', {
+      token: who.customer,
+      body: {
+        addressId: who.home,
+        items: [{ id: who.item, qty: 1 }],
+        shopId: who.shopId,
+        pickupDay: TOMORROW,
+        slot: SLOT,
+        payment: 'online',
+        pickupMethod: 'SELLER_PICKUP',
+        returnMethod: 'SELLER_DELIVERY',
+      },
+    });
+    const verified = await ok('/customer/payments/verify', {
+      token: who.customer,
+      body: {
+        paymentSessionId: init.paymentSession.id,
+        gatewayOrderId: init.paymentSession.gatewayOrderId,
+        gatewayPaymentId: init.paymentSession.demoPaymentId,
+        signature: init.paymentSession.demoSignature,
+      },
+    });
+    const onlineCode = verified.order.code;
+    const onlinePickup = await personalTrip(onlineCode, 'pickup');
+    await ok(`/driver/jobs/${onlinePickup.id}/trip`, { token: who.driver, body: { status: 'arrived_at_pickup' } });
+
+    const onSite = await ok(`/driver/jobs/${onlinePickup.id}/addons`, {
+      token: who.driver,
+      body: { items: [{ id: who.item, qty: 1 }] },
+    });
+    assert.equal(onSite.addedDelta, 100);
+    assert.equal(onSite.cashDue, 100, 'online paid order collects only the add-on balance due');
+
+    const storedOnline = await orderOf(onlineCode);
+    assert.equal(storedOnline.total, 200);
+    assert.equal(storedOnline.balanceDue, 100);
+    assert.equal(storedOnline.pieces, 2);
+
+    await ok(`/driver/jobs/${onlinePickup.id}/complete`, {
+      token: who.driver,
+      body: completion({ otp: storedOnline.pickupOtp, bags: 1, pieces: 2, weightKg: 1 }),
+    });
+    await step(onlineCode, 'receive');
+    await step(onlineCode, 'wash');
+    await step(onlineCode, 'ready');
+    await chooseReturn(onlineCode, 'SELLER_DELIVERY');
+    const delivJob = await personalTrip(onlineCode, 'delivery');
+    const delivDetail = await ok(`/driver/jobs/${delivJob.id}`, { token: who.driver });
+    assert.equal(delivDetail.job.payment.method, 'cod');
+    assert.equal(delivDetail.job.payment.amount, 100, 'delivery driver collects only add-on balanceDue');
+  });
 });

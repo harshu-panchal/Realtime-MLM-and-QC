@@ -778,6 +778,7 @@ html:has(.driver-app)::view-transition-new(tabbar) {
   border-radius: 28px 28px 0 0;
   background: #fff;
   color: var(--ink);
+  overflow-y: auto;
 }
 
 :where(.driver-app) .sheet[open] {

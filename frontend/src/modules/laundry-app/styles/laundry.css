@@ -3093,6 +3093,33 @@
 .laundry-app .method strong { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
 .laundry-app .method em { font-style: normal; color: #0b8a66; font-weight: 700; font-size: 14px; white-space: nowrap; }
 .laundry-app .method small { color: #5f6573; font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.laundry-app .addon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 42dvh;
+  overflow-y: auto;
+}
+.laundry-app .addon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--fill);
+  border-radius: 16px;
+}
+.laundry-app .addon-row__info {
+  min-width: 0;
+}
+.laundry-app .addon-row__info strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.laundry-app .addon-row__info p {
+  font-size: 12.5px;
+}
 .laundry-app .shop-place {
   display: flex;
   flex-direction: column;

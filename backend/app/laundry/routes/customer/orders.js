@@ -4,7 +4,7 @@ import { Service, SERVICE_CATEGORIES } from '../../models/Catalog.js';
 import { Job } from '../../models/Job.js';
 import { Driver } from '../../models/Driver.js';
 import { getSettings } from '../../models/Settings.js';
-import { quote, placeOrder, findAddress } from '../../services/checkout.js';
+import { quote, placeOrders, findAddress } from '../../services/checkout.js';
 import { activeZones, placeIn, rulesFor } from '../../services/zones.js';
 import { fullDays } from '../../services/capacity.js';
 import { hasPoint } from '../../services/distance.js';
@@ -13,6 +13,7 @@ import { isFresh, readPoint } from '../../services/location.js';
 import { tripView } from '../../services/trips.js';
 import * as logistics from '../../services/logistics.js';
 import * as changes from '../../services/logisticsChanges.js';
+import { addItemsAtPickup, addOnCatalog, canAddOnPickup } from '../../services/orderAddOns.js';
 import { optionsView } from '../../services/checkoutLogistics.js';
 import { Shop } from '../../models/Shop.js';
 import { inboxRouter } from '../notificationsInbox.js';
@@ -114,7 +115,7 @@ router.get('/zones/check', async (req, res) => {
 
 router.post('/quote', async (req, res) => {
   const address = findAddress(req.customer, req.body?.addressId);
-  const { items, bill, resolvedOffer, couponError, rules, slots, zone, outside, legs } = await quote(
+  const { items, bill, multiDay, resolvedOffer, couponError, rules, slots, zone, outside, legs } = await quote(
     req.customer,
     req.body?.items,
     address,
@@ -129,6 +130,7 @@ router.post('/quote', async (req, res) => {
         pickupMethod: req.body?.pickupMethod,
         returnMethod: req.body?.returnMethod,
         returnAddressId: req.body?.returnAddressId,
+        pickupDays: req.body?.pickupDays,
       },
     },
   );
@@ -145,6 +147,7 @@ router.post('/quote', async (req, res) => {
       isOfferEligible,
     })),
     bill: { ...bill, gst: { ...bill.gst, seller: undefined } },
+    multiDay,
     offer: resolvedOffer
       ? {
           id: String(resolvedOffer.offerId),
@@ -217,6 +220,7 @@ function view(order, slots) {
       amount,
       isOfferEligible,
     })),
+    addOns: order.addOns ?? [],
     bill: billView(order),
     payment: order.payment.method,
     paid: order.payment.paid,
@@ -225,6 +229,9 @@ function view(order, slots) {
     placedAt: order.placedAt,
     pickupDay: order.pickupDay ?? null,
     deliveryDay: order.deliveryDay ?? null,
+    batchId: order.batchId ?? null,
+    batchIndex: order.batchIndex ?? null,
+    batchTotal: order.batchTotal ?? null,
     slotLabel: slots.find((s) => s.id === order.pickupSlot)?.label ?? '',
     address: order.address,
     area: order.area,
@@ -286,7 +293,10 @@ router.get('/orders', async (req, res) => {
 });
 
 router.post('/orders', async (req, res) => {
-  await respond(res, await placeOrder(req.customer, req.body), 201);
+  const created = await placeOrders(req.customer, req.body);
+  const { slots } = await getSettings();
+  const views = created.map((o) => view(o, slots));
+  res.status(201).json({ order: views[0], orders: views });
 });
 
 router.get('/orders/:code', async (req, res) => {
@@ -308,7 +318,35 @@ router.get('/orders/:code', async (req, res) => {
       };
     }
   }
+  const pickupJob =
+    !order.cancelled && order.stage <= STAGE.PICKUP_ASSIGNED
+      ? await Job.findOne({ orderId: order.code, type: 'pickup', status: 'assigned' }).select('type status tripStatus')
+      : null;
+  body.canAddOnItems = canAddOnPickup(order, pickupJob);
   res.json({ order: body });
+});
+
+router.get('/orders/:code/addons/catalog', async (req, res) => {
+  const order = await findOrder(req);
+  const pickupJob = await Job.findOne({ orderId: order.code, type: 'pickup', status: 'assigned' }).select(
+    'type status tripStatus',
+  );
+  if (!canAddOnPickup(order, pickupJob)) {
+    throw new HttpError(409, 'Extra items can be added once the pickup driver has arrived');
+  }
+  res.json({ items: await addOnCatalog(order) });
+});
+
+router.post('/orders/:code/addons', async (req, res) => {
+  const order = await findOrder(req);
+  const { order: updated, delta } = await addItemsAtPickup(order, req.body?.items, {
+    actor: 'customer',
+    actorId: req.customer._id,
+  });
+  const { slots } = await getSettings();
+  const body = view(updated, slots);
+  body.canAddOnItems = true;
+  res.json({ addedDelta: delta, order: body });
 });
 
 /** The customer confirms they have their clothes back. Once only. */

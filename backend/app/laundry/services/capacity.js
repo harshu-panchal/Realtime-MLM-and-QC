@@ -10,23 +10,38 @@ import { dayKey } from '../utils/time.js';
  * in progress. Customers dropping clothes off themselves need no driver and do
  * not count.
  */
-async function booked(match, session) {
-  const orders = await Order.find({ cancelled: false, pickupMethod: { $ne: 'SELF_DROP_OFF' }, ...match('') })
+async function booked({ minDay, day, slotIds }, session) {
+  const dayFilter = day ? day : { $gte: minDay };
+  const orders = await Order.find({
+    cancelled: false,
+    pickupMethod: { $ne: 'SELF_DROP_OFF' },
+    pickupDay: dayFilter,
+    pickupSlot: { $in: slotIds },
+  })
     .select('pickupDay pickupSlot')
     .session(session ?? null);
+
   const paying = await PaymentSession.find({
     status: 'pending',
     expiresAt: { $gt: new Date() },
-    'orderDraft.pickupMethod': { $ne: 'SELF_DROP_OFF' },
-    ...match('orderDraft.'),
+    $or: [{ 'orderDraft.pickupSlot': { $in: slotIds } }, { 'extraOrderDrafts.pickupSlot': { $in: slotIds } }],
   })
-    .select('orderDraft')
+    .select('orderDraft extraOrderDrafts')
     .session(session ?? null);
 
   const counts = new Map();
-  for (const { pickupDay, pickupSlot } of [...orders, ...paying.map((p) => p.orderDraft)]) {
+  const add = (pickupDay, pickupSlot) => {
     const key = `${pickupDay}|${pickupSlot}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
+  for (const { pickupDay, pickupSlot } of orders) add(pickupDay, pickupSlot);
+  for (const p of paying) {
+    for (const draft of [p.orderDraft, ...(p.extraOrderDrafts ?? [])]) {
+      if (!draft || draft.pickupMethod === 'SELF_DROP_OFF') continue;
+      if (!slotIds.includes(draft.pickupSlot)) continue;
+      if (day ? draft.pickupDay !== day : draft.pickupDay < minDay) continue;
+      add(draft.pickupDay, draft.pickupSlot);
+    }
   }
   return counts;
 }
@@ -35,11 +50,7 @@ async function booked(match, session) {
 async function fullDays(slots) {
   const limited = slots.filter((slot) => slot.capacity > 0);
   if (!limited.length) return {};
-  const ids = limited.map((slot) => slot.id);
-  const counts = await booked((prefix) => ({
-    [`${prefix}pickupDay`]: { $gte: dayKey() },
-    [`${prefix}pickupSlot`]: { $in: ids },
-  }));
+  const counts = await booked({ minDay: dayKey(), slotIds: limited.map((slot) => slot.id) });
 
   const full = {};
   for (const [key, count] of counts) {
@@ -62,10 +73,7 @@ async function assertRoom(slot, day, session) {
   // so two of them cannot both take the last place.
   await Counter.updateOne({ _id: lock }, { $inc: { seq: 1 } }, { session });
 
-  const counts = await booked(
-    (prefix) => ({ [`${prefix}pickupDay`]: day, [`${prefix}pickupSlot`]: slot.id }),
-    session,
-  );
+  const counts = await booked({ day, slotIds: [slot.id] }, session);
   if ((counts.get(`${day}|${slot.id}`) ?? 0) >= slot.capacity) {
     throw new HttpError(409, 'That pickup time is full. Choose another.');
   }

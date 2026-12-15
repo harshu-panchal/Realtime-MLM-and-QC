@@ -7,6 +7,8 @@ import { estimateRoadKm } from '../../services/distance.js';
 import { upload } from '../../middleware/upload.js';
 import { syncFromJob } from '../../services/orders.js';
 import * as trips from '../../services/trips.js';
+import * as logistics from '../../services/logistics.js';
+import { addItemsAtPickup, addOnCatalog, canAddOnPickup } from '../../services/orderAddOns.js';
 import { licenceExpiry } from '../../services/verification.js';
 import { checkFile, saveFile, removeFile } from '../../utils/files.js';
 import { dayKey, atTime, addDays } from '../../utils/time.js';
@@ -82,8 +84,9 @@ router.post('/:id/trip', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const job = await Job.findOne(ownJob(req));
   if (!job) throw new HttpError(404, 'Job not found');
-  const order = await Order.findOne({ code: job.orderId }).select('liveLocation items');
-  // What the customer booked, without prices.
+  const order = await Order.findOne({ code: job.orderId }).select(
+    'liveLocation items addOns subtotal total balanceDue finalPayable payment stage cancelled',
+  );
   const items = (order?.items ?? []).map(({ name, qty }) => ({ name, qty }));
   // The customer's live position, only while this driver is on the trip.
   let customerLive = null;
@@ -95,6 +98,46 @@ router.get('/:id', async (req, res) => {
     job: { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop) },
     customerLive,
     items,
+    addOns: order?.addOns ?? [],
+    canAddOns: canAddOnPickup(order, job),
+    total: order?.total ?? 0,
+    cashDue: order ? logistics.cashDue(order) : 0,
+  });
+});
+
+router.get('/:id/addons/catalog', async (req, res) => {
+  const job = await findAssignedJob(req);
+  const order = await Order.findOne({ code: job.orderId });
+  if (!canAddOnPickup(order, job)) {
+    throw new HttpError(409, 'Extra items can be added once you have arrived at the customer');
+  }
+  res.json({ items: await addOnCatalog(order) });
+});
+
+router.post('/:id/addons', async (req, res) => {
+  const job = await findAssignedJob(req);
+  const order = await Order.findOne({ code: job.orderId });
+  if (!order) throw new HttpError(404, 'Order not found');
+  const { order: updated, job: updatedJob, delta } = await addItemsAtPickup(order, req.body?.items, {
+    actor: 'driver',
+    actorId: req.driver._id,
+  });
+  res.json({
+    ok: true,
+    addedDelta: delta,
+    job: { ...updatedJob.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, updatedJob.shop) },
+    items: updated.items.map(({ serviceId, name, qty, price, amount, unit }) => ({
+      id: serviceId,
+      name,
+      qty,
+      price,
+      amount,
+      unit,
+    })),
+    addOns: updated.addOns ?? [],
+    pieces: updated.pieces,
+    total: updated.total,
+    cashDue: logistics.cashDue(updated),
   });
 });
 

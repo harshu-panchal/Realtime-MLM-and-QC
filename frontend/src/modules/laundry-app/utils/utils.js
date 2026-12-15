@@ -103,6 +103,30 @@ export function orderTimingLabel(order) {
 export const turnaroundDays = (cart, services) =>
   Math.max(0, ...services.filter((s) => cart[s.id] > 0).map((s) => s.days ?? DELIVERY_DAYS)) || DELIVERY_DAYS
 
+/** True when any item in the basket comes from a Regular or Daily laundry category. */
+export function hasRegularOrDailyItem(cart, catalog) {
+  if (!cart || !catalog?.services?.length) return false
+  const categories = catalog.shopCategories ?? []
+  return catalog.services.some((s) => {
+    if (!((cart[s.id] ?? 0) > 0)) return false
+    const cat = categories.find((c) => c.id === s.category)
+    const haystack = [s.categoryName, s.serviceType, s.category, cat?.label, cat?.type].filter(Boolean).join(' ')
+    return /\b(regular|daily)\b/i.test(haystack)
+  })
+}
+
+export function resolveSelectedDates({ bookingDates, fallbackDate, validDays, multiDay }) {
+  const validSet = new Set(validDays)
+  const chosen = Array.isArray(bookingDates) ? [...new Set(bookingDates.filter((d) => validSet.has(d)))].sort() : []
+  if (!multiDay) return chosen[0] ? [chosen[0]] : fallbackDate && validSet.has(fallbackDate) ? [fallbackDate] : []
+  if (chosen.length) return chosen
+  return fallbackDate && validSet.has(fallbackDate) ? [fallbackDate] : []
+}
+
+export function toggleMultiDate(list, date) {
+  return list.includes(date) ? list.filter((d) => d !== date) : [...list, date].sort()
+}
+
 export function getSchedule(booking, openSlots, turnaround = DELIVERY_DAYS, now = new Date()) {
   const today = toISODate(now)
   const pad = (n) => String(n).padStart(2, '0')
@@ -121,16 +145,27 @@ export function getSchedule(booking, openSlots, turnaround = DELIVERY_DAYS, now 
   })
 
   const day = days.find((d) => d.date === booking.date && !d.disabled) ?? days.find((d) => !d.disabled)
-  const slots = openSlots.map((slot) => ({ ...slot, disabled: !day || !isOpen(day.date, slot) }))
+  const validDays = days.filter((d) => !d.disabled).map((d) => d.date)
+  const selectedDates = booking.multiDay
+    ? resolveSelectedDates({ bookingDates: booking.dates, fallbackDate: day?.date, validDays, multiDay: true })
+    : day?.date
+      ? [day.date]
+      : []
+  const slots = openSlots.map((slot) => ({
+    ...slot,
+    disabled: !selectedDates.length || !selectedDates.every((d) => isOpen(d, slot)),
+  }))
   const slot =
     slots.find((s) => s.id === booking.slot && !s.disabled) ?? slots.find((s) => !s.disabled)
 
   return {
     days,
+    selectedDates,
+    isOpen,
     slots,
-    date: day?.date,
+    date: selectedDates[0] ?? day?.date,
     slot,
-    deliveryDate: day && addDays(day.date, turnaround),
+    deliveryDate: (selectedDates[0] ?? day?.date) && addDays(selectedDates[0] ?? day?.date, turnaround),
   }
 }
 

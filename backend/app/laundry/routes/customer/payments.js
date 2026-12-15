@@ -55,21 +55,25 @@ router.post('/initiate', async (req, res) => {
   const result = await initiateOnlineOrder(req.customer, req.body);
   if (result.completedImmediately) {
     const { slots } = await getSettings();
+    const views = (result.orders ?? [result.order]).map((o) => orderSummary(o, slots));
     return res.status(201).json({
       completedImmediately: true,
-      order: orderSummary(result.order, slots),
+      order: views[0],
+      orders: views,
     });
   }
   return res.status(201).json(result);
 });
 
 router.post('/verify', async (req, res) => {
-  const { order, duplicate } = await verifyOnlinePayment(req.customer, req.body);
+  const { order, orders, duplicate } = await verifyOnlinePayment(req.customer, req.body);
   const { slots } = await getSettings();
+  const views = (orders ?? [order]).map((o) => orderSummary(o, slots));
   res.status(duplicate ? 200 : 201).json({
     verified: true,
     duplicate,
-    order: orderSummary(order, slots),
+    order: views[0],
+    orders: views,
   });
 });
 

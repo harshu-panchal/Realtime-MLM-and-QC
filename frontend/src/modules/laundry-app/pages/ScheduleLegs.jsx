@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
-import { addDays, formatRupees, longDate, priceCart, turnaroundDays } from '../utils/utils.js'
+import { addDays, formatRupees, hasRegularOrDailyItem, longDate, priceCart, resolveSelectedDates, toggleMultiDate, turnaroundDays } from '../utils/utils.js'
 import AreaNote from '../components/AreaNote.jsx'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -85,8 +85,16 @@ export default function ScheduleLegs() {
     day: dayNumber(day),
     disabled: !firstSlots.some((s) => openOn(s, day)),
   }))
-  const date = days.find((d) => d.date === booking.date && !d.disabled)?.date ?? days.find((d) => !d.disabled)?.date
-  const slot = date && (firstSlots.find((s) => s.id === booking.slot && openOn(s, date)) ?? firstSlots.find((s) => openOn(s, date)))
+  const autoMultiDay = hasRegularOrDailyItem(booking.cart, catalog)
+  const multiDay = booking.multiDay ?? autoMultiDay
+  const validDays = days.filter((d) => !d.disabled).map((d) => d.date)
+  const fallbackDate = days.find((d) => d.date === booking.date && !d.disabled)?.date ?? validDays[0] ?? null
+  const selectedDates = resolveSelectedDates({ bookingDates: booking.dates, fallbackDate, validDays, multiDay })
+  const date = selectedDates[0] ?? fallbackDate
+  const slotOpenAcrossDays = (s) => selectedDates.length > 0 && selectedDates.every((d) => openOn(s, d))
+  const slot =
+    selectedDates.length > 0 &&
+    (firstSlots.find((s) => s.id === booking.slot && slotOpenAcrossDays(s)) ?? firstSlots.find(slotOpenAcrossDays))
 
   // B: the return day follows from the clothes' turnaround; a collection moves to a day the shop is open.
   const turnaround = turnaroundDays(booking.cart, catalog.services)
@@ -108,7 +116,7 @@ export default function ScheduleLegs() {
   const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
   const needsPickupAddress = pickupMethod === 'SELLER_PICKUP'
   const needsReturnAddress = returnMethod === 'SELLER_DELIVERY'
-  const ready = Boolean(address && pickupMethod && returnMethod && slot && returnSlot && short <= 0)
+  const ready = Boolean(address && pickupMethod && returnMethod && selectedDates.length > 0 && slot && returnSlot && short <= 0)
 
   const notes = booking.instructions.split(', ').filter(Boolean)
   const toggleNote = (note) => {
@@ -129,6 +137,8 @@ export default function ScheduleLegs() {
           pickupMethod,
           returnMethod,
           date,
+          dates: selectedDates,
+          multiDay,
           slot: slot.id,
           returnSlot: returnSlot.id,
           addressId: address.id,
@@ -136,6 +146,7 @@ export default function ScheduleLegs() {
           // What the review screen shows; the server checks and prices it again.
           legs: {
             pickupDate: date,
+            pickupDates: selectedDates,
             pickupSlotLabel: slot.label,
             returnDate: returnDay,
             returnSlotLabel: returnSlot.label,
@@ -201,34 +212,84 @@ export default function ScheduleLegs() {
 
         {pickupMethod && (
           <>
-            <h3 className="section-title">{pickupMethod === 'SELF_DROP_OFF' ? 'Drop-off day' : 'Pickup day'}</h3>
+            <label className="card wallet-toggle">
+              <input
+                type="checkbox"
+                checked={multiDay}
+                onChange={(e) => {
+                  const nextMulti = e.target.checked
+                  const nextDates = nextMulti ? selectedDates : date ? [date] : []
+                  actions.setBooking({ multiDay: nextMulti, dates: nextDates, ...(nextDates[0] && { date: nextDates[0] }) })
+                }}
+              />
+              <div>
+                <strong>
+                  Multi-day booking (Regular / Daily)
+                  {multiDay && selectedDates.length > 1 ? ` · ${selectedDates.length} days` : ''}
+                </strong>
+                <small>
+                  {autoMultiDay
+                    ? 'Auto-enabled for Regular / Daily laundry. Tap days below to select multiple.'
+                    : 'Select multiple days at once with the same items and time slot.'}
+                </small>
+              </div>
+            </label>
+            <h3 className="section-title">
+              {pickupMethod === 'SELF_DROP_OFF' ? 'Drop-off day' : 'Pickup day'}
+              {multiDay ? 's (multi-select)' : ''}
+            </h3>
             <div className="days" role="group" aria-label="Day">
-              {days.map((d) => (
-                <button
-                  key={d.date}
-                  type="button"
-                  className="option"
-                  disabled={d.disabled}
-                  aria-pressed={d.date === date}
-                  onClick={() => actions.setBooking({ date: d.date })}
-                >
-                  <small>{d.label}</small>
-                  <strong>{d.day}</strong>
-                </button>
-              ))}
+              {days.map((d) => {
+                const pressed = selectedDates.includes(d.date)
+                return (
+                  <button
+                    key={d.date}
+                    type="button"
+                    className="option"
+                    disabled={d.disabled}
+                    aria-pressed={pressed}
+                    onClick={() => {
+                      if (!multiDay) {
+                        actions.setBooking({ date: d.date, dates: [d.date] })
+                      } else {
+                        const next = toggleMultiDate(selectedDates, d.date)
+                        actions.setBooking({ multiDay: true, dates: next, ...(next[0] && { date: next[0] }) })
+                      }
+                    }}
+                  >
+                    <small>{d.label}</small>
+                    <strong>{d.day}</strong>
+                  </button>
+                )
+              })}
             </div>
+            {multiDay && selectedDates.length > 1 && (
+              <p className="muted">
+                {selectedDates.length} separate bookings will be created: {selectedDates.map(longDate).join(', ')}
+              </p>
+            )}
             <h3 className="section-title">{pickupMethod === 'SELF_DROP_OFF' ? 'Drop-off time' : 'Pickup time'}</h3>
-            {!slot && <p className="muted">No times are open. Try the other option or another day.</p>}
+            {!slot && (
+              <p className="muted">
+                {selectedDates.length === 0
+                  ? 'Select at least 1 day above.'
+                  : 'No common times are open across all selected days. Try adjusting the days.'}
+              </p>
+            )}
             <div className="slots" role="group" aria-label="Time">
               {firstSlots.map((s) => (
                 <button
                   key={s.id}
                   type="button"
                   className="option"
-                  disabled={!date || !openOn(s, date)}
-                  title={date ? (s.closedDays?.[date] ?? '') : ''}
+                  disabled={!slotOpenAcrossDays(s)}
+                  title={
+                    selectedDates.find((d) => s.closedDays?.[d])
+                      ? s.closedDays[selectedDates.find((d) => s.closedDays?.[d])]
+                      : ''
+                  }
                   aria-pressed={s.id === slot?.id}
-                  onClick={() => actions.setBooking({ date, slot: s.id })}
+                  onClick={() => actions.setBooking({ date, dates: selectedDates, slot: s.id })}
                 >
                   {s.label}
                 </button>
@@ -297,9 +358,13 @@ export default function ScheduleLegs() {
                 ? 'Add an address to continue'
                 : short > 0
                   ? `Add ${formatRupees(short)} more for this area`
-                  : !slot || !returnSlot
-                    ? 'Choose a time'
-                    : 'Review order'}
+                  : selectedDates.length === 0
+                    ? 'Choose at least 1 day'
+                    : !slot || !returnSlot
+                      ? 'Choose a time'
+                      : selectedDates.length > 1
+                        ? `Review ${selectedDates.length} orders`
+                        : 'Review order'}
         </button>
       </footer>
 

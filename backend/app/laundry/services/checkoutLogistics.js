@@ -90,11 +90,25 @@ function pricing({ settings, zones, shop, methods, zone, returnZone, address, re
   return { rules, returnRules, fees, billing: L.billingWithFees(rules.billing, fees, methods) };
 }
 
+const MAX_MULTI_DAYS = 14;
+
+/** Parses single `pickupDay` or multi-select `pickupDays` into unique sorted YYYY-MM-DD strings. */
+function normalizePickupDays(body) {
+  if (Array.isArray(body?.pickupDays) && body.pickupDays.length > 0) {
+    const unique = [...new Set(body.pickupDays.map((d) => text(d)).filter(Boolean))].sort();
+    if (!unique.length || unique.length > MAX_MULTI_DAYS) {
+      throw new HttpError(400, `Choose between 1 and ${MAX_MULTI_DAYS} pickup days`);
+    }
+    return unique;
+  }
+  return [text(body?.pickupDay)];
+}
+
 /** The pickup or drop-off time from a request, checked against the leg's own rules. */
-function readFirstLeg(body, methods, context) {
+function readFirstLeg(body, methods, context, dayOverride = null) {
   const self = methods.pickup === L.PICKUP.SELF;
   const what = self ? 'drop-off' : 'pickup';
-  const day = text(body?.pickupDay);
+  const day = dayOverride ?? text(body?.pickupDay);
   const slot = L.legSlots(methods.pickup, context).find((s) => s.id === text(body?.slot));
   if (!L.bookingDays(context.settings).includes(day) || !slot) throw new HttpError(400, `Choose a ${what} day and time`);
   const why = L.whySlotClosed(methods.pickup, slot, day, context);
@@ -139,7 +153,7 @@ const timing = (day, slot) => ({
 
 /**
  * Everything checkout needs about the legs: methods, addresses, zones, times and
- * the billing rules with the right fees. Throws a message the customer can act on.
+ * the billing rules with the right fees. Supports single-day and multi-day bookings.
  */
 function resolveForCheckout({ body, customer, settings, zones, shop, turnaround = DEFAULT_TURNAROUND }) {
   const methods = readMethods(body);
@@ -147,41 +161,51 @@ function resolveForCheckout({ body, customer, settings, zones, shop, turnaround 
   const places = placeLegs({ customer, body, methods, zones, shop, settings });
   const { rules, returnRules, fees, billing } = pricing({ settings, zones, shop, methods, ...places });
 
-  const first = readFirstLeg(body, methods, { settings, shop, zoneSlots: rules.slots });
-  const back = readReturnLeg(body, methods, first.day, first.slot, turnaround, {
-    settings,
-    shop,
-    zoneSlots: returnRules.slots,
+  const requestedDays = normalizePickupDays(body);
+  const perDaySchedules = requestedDays.map((dayInput) => {
+    const first = readFirstLeg(body, methods, { settings, shop, zoneSlots: rules.slots }, dayInput);
+    const back = readReturnLeg(body, methods, first.day, first.slot, turnaround, {
+      settings,
+      shop,
+      zoneSlots: returnRules.slots,
+    });
+    const pickupDetails = {
+      method: methods.pickup,
+      ...(methods.pickup === L.PICKUP.SELF ? shopPlace(shop) : addressPlace(places.address)),
+      ...timing(first.day, first.slot),
+      fee: fees.pickupFee,
+      feeBreakdown: fees.pickupBreakdown ?? undefined,
+    };
+    const returnDetails = {
+      method: methods.ret,
+      ...(methods.ret === L.RETURN.SELF ? shopPlace(shop) : addressPlace(places.returnAddress)),
+      ...timing(back.day, back.slot),
+      fee: fees.deliveryFee,
+      feeBreakdown: fees.deliveryBreakdown ?? undefined,
+      prepMinutes: shop?.logistics?.returnPrepMinutes ?? 0,
+    };
+    return {
+      first,
+      schedule: { pickupDay: first.day, pickupSlot: first.slot.id, deliveryDay: back.day, returnSlot: back.slot.id },
+      pickupDetails,
+      returnDetails,
+    };
   });
 
-  const pickupDetails = {
-    method: methods.pickup,
-    ...(methods.pickup === L.PICKUP.SELF ? shopPlace(shop) : addressPlace(places.address)),
-    ...timing(first.day, first.slot),
-    fee: fees.pickupFee,
-    feeBreakdown: fees.pickupBreakdown ?? undefined,
-  };
-  const returnDetails = {
-    method: methods.ret,
-    ...(methods.ret === L.RETURN.SELF ? shopPlace(shop) : addressPlace(places.returnAddress)),
-    ...timing(back.day, back.slot),
-    fee: fees.deliveryFee,
-    feeBreakdown: fees.deliveryBreakdown ?? undefined,
-    prepMinutes: shop?.logistics?.returnPrepMinutes ?? 0,
-  };
-
+  const lead = perDaySchedules[0];
   return {
     methods,
     ...places,
     rules,
     billing,
     fees,
-    schedule: { pickupDay: first.day, pickupSlot: first.slot.id, deliveryDay: back.day, returnSlot: back.slot.id },
-    firstSlot: first.slot,
+    schedule: lead.schedule,
+    firstSlot: lead.first.slot,
     // Driver pickups are limited per slot; customers walking in are not.
     needsCapacity: methods.pickup === L.PICKUP.SELLER,
-    pickupDetails,
-    returnDetails,
+    pickupDetails: lead.pickupDetails,
+    returnDetails: lead.returnDetails,
+    perDaySchedules,
   };
 }
 
@@ -270,4 +294,4 @@ function optionsView({ settings, zones, shop, customer, query }) {
   };
 }
 
-export { readMethods, resolveForCheckout, resolveForQuote, optionsView, findAddress };
+export { readMethods, resolveForCheckout, resolveForQuote, optionsView, findAddress, normalizePickupDays };

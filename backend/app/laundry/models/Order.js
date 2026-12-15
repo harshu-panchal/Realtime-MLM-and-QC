@@ -42,6 +42,20 @@ const itemSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const addOnSchema = new mongoose.Schema(
+  {
+    serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'LaundryService' },
+    name: String,
+    unit: String,
+    qty: Number,
+    price: Number,
+    amount: Number,
+    addedBy: { type: String, enum: ['driver', 'customer'] },
+    addedAt: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
 const offerSnapshotSchema = new mongoose.Schema(
   {
     offerId: { type: mongoose.Schema.Types.ObjectId, ref: 'LaundryOffer', default: null },
@@ -272,6 +286,10 @@ const orderSchema = new mongoose.Schema({
   service: { type: String, required: true },
   pieces: { type: Number, required: true },
   items: [itemSchema],
+  addOns: { type: [addOnSchema], default: [] },
+  batchId: { type: String, default: undefined, index: true },
+  batchIndex: Number,
+  batchTotal: Number,
   subtotal: { type: Number, required: true },
   eligibleAmount: { type: Number, default: 0 },
   discount: { type: Number, default: 0 },

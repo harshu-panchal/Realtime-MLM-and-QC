@@ -970,6 +970,7 @@ router.get('/orders', async (req, res) => {
       received: Boolean(order.shopReceivedAt),
       customerName: order.customerName,
       items: order.items.map(({ name, qty, unit }) => ({ name, qty, unit })),
+      addOnsCount: (order.addOns ?? []).length,
       subtotal: order.subtotal,
       pickupDay: order.pickupDay,
       deliveryDay: order.deliveryDay,

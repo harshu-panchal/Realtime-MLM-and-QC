@@ -197,4 +197,4 @@ function sellerDriverPay(driverPricing, type, distanceKm) {
   };
 }
 
-export { round2, offerDiscount, bestOffer, computeBill, tieredFee, driverPay, sellerDriverPay };
+export { round2, halfTax, offerDiscount, bestOffer, computeBill, tieredFee, driverPay, sellerDriverPay };

@@ -2026,3 +2026,101 @@
 .req__actions { display: flex; gap: 10px; margin-top: 8px; }
 .req__actions > * { flex: 1; }
 .req__shop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.driver-app .trip-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.driver-app .trip-steps__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.driver-app .trip-steps__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.driver-app .trip-steps__actions .button {
+  flex: 1 1 auto;
+  min-height: 42px;
+}
+
+.driver-app .booked__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.driver-app .booked__head h2 {
+  margin-bottom: 0;
+}
+
+.driver-app .booked__meta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue, #1750d6);
+}
+
+.driver-app .addon-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.driver-app .addon-sheet__search {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--fill, #f4f4f6);
+  border: 1px solid var(--border, #e3e6ee);
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+.driver-app .addon-sheet__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 42dvh;
+  overflow-y: auto;
+}
+
+.driver-app .addon-sheet__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border, #ececef);
+}
+
+.driver-app .addon-sheet__row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.driver-app .addon-sheet__row > div:first-child span {
+  font-size: 12.5px;
+  color: var(--subtle, #62656d);
+}
+
+.driver-app .addon-sheet__row .stepper > span {
+  display: none;
+}
+
+.driver-app .addon-sheet__row .stepper__control {
+  background: var(--fill, #f4f4f6);
+  border: 1px solid var(--border, #e3e6ee);
+}

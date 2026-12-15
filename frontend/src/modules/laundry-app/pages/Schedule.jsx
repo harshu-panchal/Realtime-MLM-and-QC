@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useDefaultAddress, useStore } from '../context/store.jsx'
 import { describePosition, getPosition, metresBetween } from '../api/geo.js'
-import { formatRupees, getSchedule, longDate, priceCart, turnaroundDays } from '../utils/utils.js'
+import { formatRupees, getSchedule, hasRegularOrDailyItem, longDate, priceCart, toggleMultiDate, turnaroundDays } from '../utils/utils.js'
 import AreaNote from '../components/AreaNote.jsx'
 import AddressForm from '../components/AddressForm.jsx'
 import FlowHeader from '../components/FlowHeader.jsx'
@@ -92,8 +92,14 @@ function DriverSchedule() {
 
   if (emptyCart) return <Redirect to="/home" />
 
+  const autoMultiDay = hasRegularOrDailyItem(booking.cart, catalog)
+  const multiDay = booking.multiDay ?? autoMultiDay
   const turnaround = turnaroundDays(booking.cart, catalog.services)
-  const { days, slots, date, slot, deliveryDate } = getSchedule(booking, area.slots, turnaround)
+  const { days, selectedDates, slots, date, slot, deliveryDate } = getSchedule(
+    { ...booking, multiDay },
+    area.slots,
+    turnaround,
+  )
   const short = area.minOrder - priceCart(booking.cart, catalog.services).subtotal
 
   const notes = booking.instructions.split(', ').filter(Boolean)
@@ -107,7 +113,14 @@ function DriverSchedule() {
     // A late detection must not change the address under review.
     chosen.current = true
     navigate('/review', {
-      onUpdate: () => actions.setBooking({ date, slot: slot.id, addressId: address.id }),
+      onUpdate: () =>
+        actions.setBooking({
+          date,
+          dates: selectedDates,
+          multiDay,
+          slot: slot.id,
+          addressId: address.id,
+        }),
     })
   }
 
@@ -144,7 +157,30 @@ function DriverSchedule() {
         )}
         {address && <AreaNote area={area} />}
 
-        <h2 className="section-title">Pickup day</h2>
+        <label className="card wallet-toggle">
+          <input
+            type="checkbox"
+            checked={multiDay}
+            onChange={(e) => {
+              const nextMulti = e.target.checked
+              const nextDates = nextMulti ? selectedDates : date ? [date] : []
+              actions.setBooking({ multiDay: nextMulti, dates: nextDates, ...(nextDates[0] && { date: nextDates[0] }) })
+            }}
+          />
+          <div>
+            <strong>
+              Multi-day booking (Regular / Daily)
+              {multiDay && selectedDates.length > 1 ? ` · ${selectedDates.length} days` : ''}
+            </strong>
+            <small>
+              {autoMultiDay
+                ? 'Auto-enabled for Regular / Daily laundry. Tap days below to select multiple.'
+                : 'Select multiple days at once with the same items and time slot.'}
+            </small>
+          </div>
+        </label>
+
+        <h2 className="section-title">Pickup {multiDay ? 'days (multi-select)' : 'day'}</h2>
         <div className="days" role="group" aria-label="Pickup day">
           {days.map((d) => (
             <button
@@ -152,14 +188,26 @@ function DriverSchedule() {
               type="button"
               className="option"
               disabled={d.disabled}
-              aria-pressed={d.date === date}
-              onClick={() => actions.setBooking({ date: d.date })}
+              aria-pressed={selectedDates.includes(d.date)}
+              onClick={() => {
+                if (!multiDay) {
+                  actions.setBooking({ date: d.date, dates: [d.date] })
+                } else {
+                  const next = toggleMultiDate(selectedDates, d.date)
+                  actions.setBooking({ multiDay: true, dates: next, ...(next[0] && { date: next[0] }) })
+                }
+              }}
             >
               <small>{d.label}</small>
               <strong>{d.day}</strong>
             </button>
           ))}
         </div>
+        {multiDay && selectedDates.length > 1 && (
+          <p className="muted">
+            {selectedDates.length} separate bookings will be created: {selectedDates.map(longDate).join(', ')}
+          </p>
+        )}
 
         <h2 className="section-title">Pickup time</h2>
         {slots.length === 0 && <p className="muted">No pickup times are open right now.</p>}
@@ -210,14 +258,18 @@ function DriverSchedule() {
         <button
           type="button"
           className="primary-button"
-          disabled={!address || !slot || short > 0}
+          disabled={!address || !selectedDates.length || !slot || short > 0}
           onClick={review}
         >
           {!address
             ? 'Add an address to continue'
             : short > 0
               ? `Add ${formatRupees(short)} more for this area`
-              : 'Review order'}
+              : selectedDates.length === 0
+                ? 'Choose at least 1 day'
+                : selectedDates.length > 1
+                  ? `Review ${selectedDates.length} orders`
+                  : 'Review order'}
         </button>
       </footer>
 

@@ -38,6 +38,7 @@ export default function Bill({ items = [], bill }) {
     [walletDeduction > 0 ? 'Bill total' : 'Final payable amount', formatRupees(bill.total), 'bill__total'],
     walletDeduction > 0 && ['Wallet deduction', signed(-walletDeduction), 'bill__offer'],
     walletDeduction > 0 && ['Final payable amount', formatRupees(finalPayable), 'bill__total'],
+    (bill.balanceDue ?? 0) > 0 && ['Balance due at delivery', formatRupees(bill.balanceDue), 'bill__total'],
   ].filter(Boolean)
 
   return (

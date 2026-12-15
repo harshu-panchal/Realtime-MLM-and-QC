@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
@@ -19,6 +19,7 @@ import OrderLocationMap from '../components/OrderLocationMap.jsx'
 import PayBreakdown from '../components/PayBreakdown.jsx'
 import PhotoPicker from '../components/PhotoPicker.jsx'
 import Sheet from '../components/Sheet.jsx'
+import AddExtraItemsSheet from '../components/AddExtraItemsSheet.jsx'
 import Step from '../components/Step.jsx'
 import Stepper from '../components/Stepper.jsx'
 import { useToast } from '../components/Toast.jsx'
@@ -56,7 +57,16 @@ export default function JobDetail({ jobId }) {
     <main className="screen">
       <Header title={jobTitle(job)} subtitle={`${job.tripLabel ? `${job.tripLabel} · #${job.orderId} · ` : ''}${subtitle}`} />
       {job.status === 'assigned' ? (
-        <JobForm job={job} customerLive={data.customerLive} items={data.items} />
+        <JobForm
+          job={job}
+          customerLive={data.customerLive}
+          items={data.items}
+          canAddOns={data.canAddOns}
+          cashDue={data.cashDue}
+          total={data.total}
+          addOns={data.addOns}
+          onReload={reload}
+        />
       ) : (
         <div className="screen__scroll job-detail">
           <TripMap job={job} customerLive={data.customerLive} />
@@ -139,12 +149,20 @@ function ContactCard({ job, customerLive }) {
   )
 }
 
-/** What the customer ordered, to check against what is handed over. */
-function BookedItems({ items }) {
+/** What the customer ordered, with optional arrival add-on trigger. */
+function BookedItems({ items, canAddOns, onOpenAddOns, total, cashDue, addOns }) {
   if (!items?.length) return null
   return (
     <section className="card booked">
-      <h2>Booked by customer</h2>
+      <div className="booked__head">
+        <h2>Booked by customer</h2>
+        {total > 0 && (
+          <span className="booked__meta">
+            Total {formatRupees(total)}
+            {cashDue > 0 ? ` · Collect at delivery: ${formatRupees(cashDue)}` : ''}
+          </span>
+        )}
+      </div>
       <ul>
         {items.map((item, i) => (
           <li key={i}>
@@ -153,11 +171,21 @@ function BookedItems({ items }) {
           </li>
         ))}
       </ul>
+      {addOns?.length > 0 && (
+        <p className="card__text" style={{ marginTop: 8 }}>
+          Includes {addOns.reduce((s, a) => s + (a.qty ?? 0), 0)} add-on item(s) added at pickup.
+        </p>
+      )}
+      {canAddOns && (
+        <button type="button" className="button button--soft" style={{ marginTop: 10, width: '100%' }} onClick={onOpenAddOns}>
+          + Add extra laundry items
+        </button>
+      )}
     </section>
   )
 }
 
-function JobForm({ job, customerLive, items }) {
+function JobForm({ job, customerLive, items, canAddOns, cashDue, total, addOns, onReload }) {
   const isPickup = job.type === 'pickup'
   const isCod = !isPickup && job.payment.method === 'cod'
   const { navigate } = useRouter()
@@ -165,14 +193,35 @@ function JobForm({ job, customerLive, items }) {
   const showToast = useToast()
 
   const [count, setCount] = useState({ bags: job.bags, pieces: job.pieces, weightKg: job.weightKg })
+
+  useEffect(() => {
+    setCount((prev) => ({ ...prev, pieces: Math.max(prev.pieces ?? 0, job.pieces ?? 0) }))
+  }, [job.pieces])
   const [cashStatus, setCashStatus] = useState('collected')
   const [partial, setPartial] = useState('')
   const [photo, setPhoto] = useState(null)
   const [otp, setOtp] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [stepBusy, setStepBusy] = useState('')
+  const [addingItems, setAddingItems] = useState(false)
   const [reporting, setReporting] = useState(false)
   const [givingBack, setGivingBack] = useState(false)
+
+  const moveTrip = async (status, label) => {
+    if (stepBusy) return
+    setStepBusy(status)
+    setError('')
+    try {
+      await request(`/jobs/${job.id}/trip`, { method: 'POST', body: { status } })
+      showToast(label || 'Status updated')
+      await onReload?.()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setStepBusy('')
+    }
+  }
 
   // Any edit clears the last error message.
   const edit = (setter) => (value) => {
@@ -261,8 +310,36 @@ function JobForm({ job, customerLive, items }) {
       <form className="screen__form" onSubmit={handleSubmit} noValidate>
         <div className="screen__scroll job-detail stagger">
           <TripMap job={job} customerLive={customerLive} />
+          {job.trip?.steps?.length > 0 && (
+            <section className="card trip-steps">
+              <div className="trip-steps__head">
+                <strong>Trip status</strong>
+                <span className="badge">{job.trip.label}</span>
+              </div>
+              <div className="trip-steps__actions">
+                {job.trip.steps.map((s) => (
+                  <button
+                    key={s.status}
+                    type="button"
+                    className={`button ${s.status.startsWith('arrived_') ? 'button--primary' : 'button--soft'}`}
+                    disabled={Boolean(stepBusy)}
+                    onClick={() => moveTrip(s.status, s.label)}
+                  >
+                    {stepBusy === s.status ? 'Updating…' : s.status === 'arrived_at_pickup' ? 'Mark arrived at customer' : s.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <ContactCard job={job} customerLive={customerLive} />
-          <BookedItems items={items} />
+          <BookedItems
+            items={items}
+            canAddOns={canAddOns}
+            total={total}
+            cashDue={cashDue}
+            addOns={addOns}
+            onOpenAddOns={() => setAddingItems(true)}
+          />
 
           {isPickup && (
             <section className="card counts">
@@ -375,6 +452,21 @@ function JobForm({ job, customerLive, items }) {
           </button>
         </footer>
       </form>
+
+      <Sheet open={addingItems} title="Add extra laundry items" onClose={() => setAddingItems(false)}>
+        {addingItems && (
+          <AddExtraItemsSheet
+            jobId={job.id}
+            onDone={async (res) => {
+              setAddingItems(false)
+              if (res?.pieces) {
+                setCount((prev) => ({ ...prev, pieces: Math.max(prev.pieces ?? 0, res.pieces) }))
+              }
+              await onReload?.()
+            }}
+          />
+        )}
+      </Sheet>
 
       <Sheet open={givingBack} title={isPickup ? 'Give this pickup back' : 'Give this return delivery back'} onClose={() => setGivingBack(false)}>
         <p>The shop will find another driver. You can give back only a few bookings a day.</p>

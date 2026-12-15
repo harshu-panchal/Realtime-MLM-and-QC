@@ -18,6 +18,8 @@ const EMPTY_BOOKING = {
   // True once the customer picks an address, so it is not detected again.
   addressChosen: false,
   date: null,
+  dates: [],
+  multiDay: null,
   slot: null,
   instructions: '',
   payment: 'cod',

@@ -49,6 +49,7 @@ export default function Review() {
         ...(booking.returnMethod === 'SELLER_DELIVERY' && { returnAddressId: booking.returnAddressId || booking.addressId }),
       }
     : {}
+  const pickupDays = booking.multiDay && booking.dates?.length ? booking.dates : booking.date ? [booking.date] : []
   const returnAddress = customer.addresses.find((a) => a.id === (booking.returnAddressId || booking.addressId))
 
   const balance = wallet.data?.wallet.balance ?? 0
@@ -76,6 +77,7 @@ export default function Review() {
         useWallet: Boolean(booking.useWallet) || selectedMethod === 'wallet',
         payment: selectedMethod,
         ...legs,
+        ...(pickupDays.length > 1 && { pickupDays }),
       }
       const data = await request('/quote', { method: 'POST', body })
       setQuote({ data, error: null })
@@ -96,6 +98,8 @@ export default function Review() {
     booking.pickupMethod,
     booking.returnMethod,
     booking.returnAddressId,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    pickupDays.join(','),
     selectedMethod,
     request,
     actions,
@@ -151,8 +155,10 @@ export default function Review() {
   if (!address || !slot || (booking.shopId && !chosen)) return <Redirect to="/schedule" />
 
   const bill = quote.data?.bill
+  const multiDay = quote.data?.multiDay
   const appliedOffer = quote.data?.offer
-  const walletShort = !bill || balance < bill.total
+  const totalBeforeWallet = multiDay ? multiDay.totalAmount : bill?.total ?? 0
+  const walletShort = !bill || balance < totalBeforeWallet
   const effectivePayment =
     selectedMethod === 'wallet' && walletShort
       ? allowedMethods.online
@@ -198,19 +204,22 @@ export default function Review() {
     actions.setBooking({ couponCode: '', removeOffer: true })
   }
 
-  const openOrder = (order) => {
+  const openOrder = (order, orders = null) => {
     setPlaced(true)
+    if (orders?.length > 1) showToast(`${orders.length} bookings confirmed!`)
     navigate(`/orders/${order.code}?new=1`, { replace: true, onUpdate: actions.clearBooking })
   }
 
   const placeOrder = async () => {
     setPlacing(true)
     setError('')
+    const selectedPickupDays = pickupDays.length ? pickupDays : [date]
     const payload = {
       items: cart.lines.map(({ id, qty }) => ({ id, qty })),
       shopId: booking.shopId,
       addressId: address.id,
-      pickupDay: date,
+      pickupDay: selectedPickupDays[0],
+      ...(selectedPickupDays.length > 1 && { pickupDays: selectedPickupDays }),
       slot: slot.id,
       instructions: booking.instructions,
       payment: effectivePayment,
@@ -219,14 +228,14 @@ export default function Review() {
       couponCode: appliedOffer?.code || booking.couponCode || '',
       removeOffer: Boolean(booking.removeOffer),
       useWallet: Boolean(booking.useWallet) || effectivePayment === 'wallet',
-      expectedTotal: bill.finalPayable ?? bill.total,
+      expectedTotal: multiDay ? multiDay.finalPayable : bill.finalPayable ?? bill.total,
     }
 
     try {
       if (effectivePayment === 'online') {
         const res = await request('/payments/initiate', { method: 'POST', body: payload })
         if (res.completedImmediately && res.order) {
-          openOrder(res.order)
+          openOrder(res.order, res.orders)
           return
         }
         // A real gateway opens its own window; without one the payment is simulated here.
@@ -239,8 +248,8 @@ export default function Review() {
         return
       }
 
-      const { order } = await request('/orders', { method: 'POST', body: payload })
-      openOrder(order)
+      const res = await request('/orders', { method: 'POST', body: payload })
+      openOrder(res.order, res.orders)
     } catch (err) {
       setError(err.message)
       setPlacing(false)
@@ -257,7 +266,7 @@ export default function Review() {
       paid = await payWithRazorpay(session, customer)
       if (paid) {
         const res = await request('/payments/verify', { method: 'POST', body: { ...reference, ...paid } })
-        openOrder(res.order)
+        openOrder(res.order, res.orders)
         return
       }
       await request('/payments/fail', { method: 'POST', body: { ...reference, reason: 'Payment window closed' } })
@@ -288,7 +297,7 @@ export default function Review() {
         },
       })
       setGatewaySession(null)
-      openOrder(res.order)
+      openOrder(res.order, res.orders)
     } catch (err) {
       setError(err.message)
       setPlacing(false)
@@ -322,7 +331,8 @@ export default function Review() {
     }
   }
 
-  const payAmount = bill ? (bill.finalPayable ?? bill.total) : 0
+  const payAmount = multiDay ? multiDay.finalPayable : bill ? (bill.finalPayable ?? bill.total) : 0
+  const displayDays = pickupDays.length > 1 ? pickupDays : [date]
   const collecting = booking.returnMethod === 'SELF_COLLECTION'
   const notes = {
     online: 'UPI, card or netbanking · Secure verification',
@@ -343,12 +353,16 @@ export default function Review() {
           <section className="card summary">
             <h2>{booking.pickupMethod === 'SELF_DROP_OFF' ? 'You drop off at the shop' : 'We pick up from you'}</h2>
             <p>
-              {longDate(date)}, {slot.label} ·{' '}
+              {displayDays.map(longDate).join(' · ')}, {slot.label} ·{' '}
               {booking.pickupMethod === 'SELF_DROP_OFF' ? catalog.shop?.address || catalog.shop?.name : `${address.label}, ${address.area}`}
             </p>
             <h2>{booking.returnMethod === 'SELF_COLLECTION' ? 'You collect from the shop' : 'We deliver to you'}</h2>
             <p>
-              {deliveryDate ? longDate(deliveryDate) : ''}
+              {displayDays.length > 1
+                ? `Each returns after ${turnaroundDays(booking.cart, catalog.services)} day(s)`
+                : deliveryDate
+                  ? longDate(deliveryDate)
+                  : ''}
               {booking.legs?.returnSlotLabel ? `, ${booking.legs.returnSlotLabel}` : ''} ·{' '}
               {booking.returnMethod === 'SELF_COLLECTION'
                 ? catalog.shop?.address || catalog.shop?.name
@@ -358,10 +372,13 @@ export default function Review() {
         ) : (
           <section className="card summary">
             <h2>
-              Pickup: {longDate(date)}, {slot.label}
+              Pickup: {displayDays.map(longDate).join(' · ')}, {slot.label}
             </h2>
             <p>
-              Delivery: {longDate(deliveryDate)} · {address.label}, {address.area}
+              {displayDays.length > 1
+                ? `${displayDays.length} bookings · `
+                : `Delivery: ${longDate(deliveryDate)} · `}
+              {address.label}, {address.area}
             </p>
           </section>
         )}
@@ -449,7 +466,29 @@ export default function Review() {
             )}
           </>
         ) : (
-          <Bill items={quote.data.items} bill={bill} />
+          <>
+            <Bill items={quote.data.items} bill={bill} />
+            {multiDay && (
+              <dl className="card bill">
+                <div>
+                  <dt>
+                    {multiDay.count} scheduled days ({displayDays.map(longDate).join(', ')})
+                  </dt>
+                  <dd>{formatRupees(multiDay.totalAmount)}</dd>
+                </div>
+                {multiDay.totalWalletDeduction > 0 && (
+                  <div className="bill__offer">
+                    <dt>Total wallet deduction</dt>
+                    <dd>− {formatRupees(multiDay.totalWalletDeduction)}</dd>
+                  </div>
+                )}
+                <div className="bill__total">
+                  <dt>Total payable ({multiDay.count} orders)</dt>
+                  <dd>{formatRupees(multiDay.finalPayable)}</dd>
+                </div>
+              </dl>
+            )}
+          </>
         )}
 
         {/* Wallet Deduction Option for COD / Online */}
@@ -464,8 +503,8 @@ export default function Review() {
             <div>
               <strong>Use wallet balance ({formatRupees(balance)} available)</strong>
               <small>
-                {bill?.walletDeduction > 0
-                  ? `${formatRupees(bill.walletDeduction)} will be deducted from your wallet`
+                {(multiDay ? multiDay.totalWalletDeduction : bill?.walletDeduction) > 0
+                  ? `${formatRupees(multiDay ? multiDay.totalWalletDeduction : bill.walletDeduction)} will be deducted from your wallet`
                   : 'Apply wallet credit toward this booking'}
               </small>
             </div>
@@ -518,7 +557,7 @@ export default function Review() {
           ) : effectivePayment === 'online' ? (
             `Proceed to pay · ${formatRupees(payAmount)}`
           ) : (
-            `Place order · ${formatRupees(payAmount)}`
+            `Place ${multiDay ? `${multiDay.count} orders` : 'order'} · ${formatRupees(payAmount)}`
           )}
         </button>
       </footer>

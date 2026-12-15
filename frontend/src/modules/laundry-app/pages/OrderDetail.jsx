@@ -15,6 +15,7 @@ import Tracking from '../components/Tracking.jsx'
 import ShopPlace from '../components/ShopPlace.jsx'
 import ChangeLegSheet from '../components/ChangeLegSheet.jsx'
 import ReturnChoiceSheet from '../components/ReturnChoiceSheet.jsx'
+import AddOnItemsSheet from '../components/AddOnItemsSheet.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 const OTP_TEXT = {
@@ -123,6 +124,7 @@ function Order({ order, reload, onBack }) {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [changing, setChanging] = useState(null) // 'pickup' | 'return'
   const [choosingReturn, setChoosingReturn] = useState(false)
+  const [addingOn, setAddingOn] = useState(false)
   const [busy, setBusy] = useState(false)
   const chose = !order.legacy && Boolean(order.pickupLeg)
   const step = chose ? nextStepFor(order) : nextStep(order)
@@ -277,6 +279,18 @@ function Order({ order, reload, onBack }) {
         )}
 
         {isActive && <Tracking code={order.code} />}
+
+        {isActive && order.canAddOnItems && (
+          <section className="card change-card" role="status">
+            <h2>Driver arrived · Add more clothes?</h2>
+            <p>
+              Want to give more laundry items now? Add them here and the extra amount will be settled on delivery.
+            </p>
+            <button type="button" className="soft-button" onClick={() => setAddingOn(true)}>
+              + Add more laundry items
+            </button>
+          </section>
+        )}
 
         {chose && (
           <section className="card legs">
@@ -445,6 +459,23 @@ function Order({ order, reload, onBack }) {
           Need help with this order?
         </button>
       </div>
+
+      <Sheet
+        open={Boolean(addingOn && order.canAddOnItems)}
+        title="Add extra laundry items"
+        onClose={() => setAddingOn(false)}
+      >
+        {addingOn && order.canAddOnItems && (
+          <AddOnItemsSheet
+            orderCode={order.code}
+            paymentMethod={order.payment}
+            onDone={async () => {
+              setAddingOn(false)
+              await reload()
+            }}
+          />
+        )}
+      </Sheet>
 
       <Sheet
         open={Boolean(choosingReturn && order.awaitingReturnChoice)}

@@ -13,7 +13,7 @@ import { validateAndResolveOffer, reserveOfferRedemptions, confirmOfferRedemptio
 import { activeZones } from './zones.js';
 import { assertRoom } from './capacity.js';
 import { shopServices, openShop } from './shops.js';
-import { resolveForCheckout, resolveForQuote } from './checkoutLogistics.js';
+import { resolveForCheckout, resolveForQuote, normalizePickupDays } from './checkoutLogistics.js';
 import * as razorpay from './razorpay.js';
 import { HttpError, text } from '../utils/http.js';
 
@@ -162,9 +162,45 @@ async function quote(
     deliveryFee: legs.fees.deliveryFee,
   });
 
+  const requestedDays = Array.isArray(logistics?.pickupDays) && logistics.pickupDays.length > 0
+    ? [...new Set(logistics.pickupDays.map((d) => text(d)).filter(Boolean))].sort()
+    : [];
+  let multiDay = null;
+  if (requestedDays.length > 1) {
+    let remainingWallet = Math.max(0, (freshCustomer?.walletBalance ?? customer.walletBalance ?? 0) - bill.walletDeduction);
+    const perDayBills = [bill];
+    for (let i = 1; i < requestedDays.length; i += 1) {
+      const nextBill = computeBill({
+        subtotal,
+        billing: rules.billing,
+        offer: null,
+        walletBalance: remainingWallet,
+        useWallet: Boolean(useWallet),
+        paymentMethod,
+        offerSettings: settings.offerSettings ?? {},
+        pickupFee: legs.fees.pickupFee,
+        deliveryFee: legs.fees.deliveryFee,
+      });
+      remainingWallet = Math.max(0, remainingWallet - nextBill.walletDeduction);
+      perDayBills.push(nextBill);
+    }
+    const sumField = (key) => perDayBills.reduce((sum, b) => sum + (b[key] ?? 0), 0);
+    multiDay = {
+      count: requestedDays.length,
+      days: requestedDays,
+      totalSubtotal: sumField('subtotal'),
+      totalDiscount: sumField('discount'),
+      totalTax: Math.round(sumField('tax') * 100) / 100,
+      totalAmount: sumField('total'),
+      totalWalletDeduction: sumField('walletDeduction'),
+      finalPayable: sumField('finalPayable'),
+    };
+  }
+
   return {
     items: annotatedItems,
     bill,
+    multiDay,
     resolvedOffer,
     couponError,
     rules,
@@ -250,9 +286,13 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     throw new HttpError(409, 'Cash on delivery is not available');
   }
 
-  const { schedule } = legs;
+  const days = legs.perDaySchedules;
   // Driver pickups are limited per slot; customers walking in are not.
-  if (legs.needsCapacity) await assertRoom(legs.firstSlot, schedule.pickupDay, session);
+  if (legs.needsCapacity) {
+    for (const entry of days) {
+      await assertRoom(entry.first.slot, entry.schedule.pickupDay, session);
+    }
+  }
   const couponCode = text(body?.couponCode);
   const removeOffer = body?.removeOffer === true;
   const useWallet = Boolean(body?.useWallet) || method === 'wallet';
@@ -275,26 +315,39 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     throw new HttpError(409, 'Wallet payment cannot be combined with offers');
   }
 
-  const bill = computeBill({
-    subtotal,
-    billing: rules.billing,
-    offer: resolvedOffer,
-    walletBalance: freshCustomer.walletBalance,
-    useWallet,
-    paymentMethod: method,
-    offerSettings: settings.offerSettings ?? {},
-    pickupFee: legs.fees.pickupFee,
-    deliveryFee: legs.fees.deliveryFee,
-  });
+  // Offer applies once (to the first scheduled order) so multi-day checkouts cannot multiply single-use coupons.
+  let remainingWallet = freshCustomer.walletBalance;
+  const bills = [];
+  for (let i = 0; i < days.length; i += 1) {
+    const dayBill = computeBill({
+      subtotal,
+      billing: rules.billing,
+      offer: i === 0 ? resolvedOffer : null,
+      walletBalance: remainingWallet,
+      useWallet,
+      paymentMethod: method,
+      offerSettings: settings.offerSettings ?? {},
+      pickupFee: legs.fees.pickupFee,
+      deliveryFee: legs.fees.deliveryFee,
+    });
+    remainingWallet = Math.max(0, remainingWallet - dayBill.walletDeduction);
+    bills.push(dayBill);
+  }
+
+  const totalAmount = bills.reduce((sum, b) => sum + b.total, 0);
+  const totalWalletDeduction = bills.reduce((sum, b) => sum + b.walletDeduction, 0);
+  const totalFinalPayable = bills.reduce((sum, b) => sum + b.finalPayable, 0);
 
   if (body?.expectedTotal !== undefined && body?.expectedTotal !== null) {
     const expected = Number(body.expectedTotal);
-    if (expected !== bill.total && expected !== bill.finalPayable) {
+    const matchesSingle = days.length === 1 && (expected === bills[0].total || expected === bills[0].finalPayable);
+    const matchesBatch = expected === totalAmount || expected === totalFinalPayable;
+    if (!matchesSingle && !matchesBatch) {
       throw new HttpError(409, 'Prices have changed. Check the new total.');
     }
   }
 
-  if (method === 'wallet' && bill.finalPayable > 0) {
+  if (method === 'wallet' && totalFinalPayable > 0) {
     throw new HttpError(409, 'The wallet balance is too low');
   }
 
@@ -303,25 +356,11 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     ...item,
     isOfferEligible: resolvedOffer ? eligibleSet.has(String(item.serviceId)) : false,
   }));
-
-  const {
-    freeDeliveryAbove: _unused,
-    offerName: _oname,
-    offerId: _oid,
-    offerType: _otype,
-    autoApplied: _auto,
-    appliedOffers: _applied,
-    ...money
-  } = bill;
-
-  const draft = {
-    ...money,
-    ...schedule,
+  const batchId = days.length > 1 ? `MB-${crypto.randomBytes(5).toString('hex').toUpperCase()}` : undefined;
+  const now = new Date();
+  const baseDraft = {
     // An app that did not choose keeps the original flow: see checkoutLogistics.readMethods.
     ...(!legs.methods.legacy && { pickupMethod: legs.methods.pickup, returnMethod: legs.methods.ret }),
-    // Each leg's fee is what was charged for it, after its offer discount.
-    pickupDetails: { ...legs.pickupDetails, fee: bill.pickupFee },
-    returnDetails: { ...legs.returnDetails, fee: bill.deliveryFee },
     customer: freshCustomer._id,
     customerName: freshCustomer.name,
     phone: freshCustomer.phone,
@@ -343,38 +382,73 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
       : undefined,
     service: serviceName(annotatedItems),
     pieces: annotatedItems.reduce((sum, item) => sum + item.qty, 0),
-    items: annotatedItems,
     instructions,
-    pickupOtp: otp(),
-    deliveryOtp: otp(),
-    placedAt: new Date(),
+    placedAt: now,
+    ...(batchId && { batchId, batchTotal: days.length }),
   };
 
-  return { freshCustomer, settings, resolvedOffer, bill, draft, items: annotatedItems };
+  const drafts = days.map((entry, idx) => {
+    const dayBill = bills[idx];
+    const dayOffer = idx === 0 ? resolvedOffer : null;
+    const {
+      freeDeliveryAbove: _unused,
+      offerName: _oname,
+      offerId: _oid,
+      offerType: _otype,
+      autoApplied: _auto,
+      appliedOffers: _applied,
+      ...money
+    } = dayBill;
+    const itemsForDay = dayOffer
+      ? annotatedItems
+      : annotatedItems.map((item) => ({ ...item, isOfferEligible: false, eligibleDiscount: 0 }));
+    return {
+      ...baseDraft,
+      ...money,
+      ...entry.schedule,
+      pickupDetails: { ...entry.pickupDetails, fee: dayBill.pickupFee },
+      returnDetails: { ...entry.returnDetails, fee: dayBill.deliveryFee },
+      items: itemsForDay,
+      pickupOtp: otp(),
+      deliveryOtp: otp(),
+      ...(batchId && { batchIndex: idx + 1 }),
+    };
+  });
+
+  const bill = {
+    ...bills[0],
+    walletDeduction: totalWalletDeduction,
+    finalPayable: totalFinalPayable,
+  };
+
+  return { freshCustomer, settings, resolvedOffer, bill, bills, draft: drafts[0], drafts, items: annotatedItems };
 }
 
-/** Places a COD or Wallet order atomically (with offer reservation + immediate confirmation). */
-async function placeOrder(customer, body) {
+/** Places one or more COD/Wallet orders atomically (supports multi-day bookings). */
+async function placeOrders(customer, body) {
   await expireStaleReservations();
   const method = text(body?.payment);
   if (!['cod', 'wallet'].includes(method)) throw new HttpError(400, 'Choose a payment method');
 
-  const code = await nextOrderCode();
+  const count = normalizePickupDays(body).length;
+  const codes = [];
+  for (let i = 0; i < count; i += 1) codes.push(await nextOrderCode());
+
   const session = await mongoose.startSession();
-  let createdOrder;
+  let createdOrders = [];
 
   try {
     await session.withTransaction(async () => {
-      const { freshCustomer, settings, resolvedOffer, bill, draft, items } =
+      const { freshCustomer, settings, resolvedOffer, bill, bills, drafts, items } =
         await prepareTransactionalCheckout({ customer, body, method, session });
 
       const redemptions = await reserveOfferRedemptions({
         resolvedOffer,
         customer: freshCustomer,
         items,
-        orderCode: code,
+        orderCode: codes[0],
         paymentMethod: method,
-        bill,
+        bill: bills[0],
         settings,
         session,
       });
@@ -384,50 +458,59 @@ async function placeOrder(customer, body) {
           freshCustomer._id,
           {
             type: 'spent',
-            title: 'Order payment',
-            detail: `#${code}`,
+            title: drafts.length > 1 ? `Order payment (${drafts.length} days)` : 'Order payment',
+            detail: drafts.length > 1 ? `#${codes[0]} (+${drafts.length - 1})` : `#${codes[0]}`,
             amount: -bill.walletDeduction,
           },
           { session },
         );
       }
 
-      const fullyWalletPaid = method === 'wallet' || bill.finalPayable === 0;
-      const orderDoc = new Order({
-        ...draft,
-        code,
-        offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, redemptions[0]),
-        payment: {
-          method: fullyWalletPaid && method !== 'cod' ? 'wallet' : method,
-          paid: fullyWalletPaid,
-          walletPaid: bill.walletDeduction,
-          gatewayPaid: 0,
-        },
-      });
-      await orderDoc.save({ session });
+      createdOrders = [];
+      for (let i = 0; i < drafts.length; i += 1) {
+        const dayBill = bills[i];
+        const fullyWalletPaid = method === 'wallet' || dayBill.finalPayable === 0;
+        const orderDoc = new Order({
+          ...drafts[i],
+          code: codes[i],
+          offerSnapshot: i === 0 ? buildOrderOfferSnapshot(resolvedOffer, dayBill, redemptions[0]) : null,
+          payment: {
+            method: fullyWalletPaid && method !== 'cod' ? 'wallet' : method,
+            paid: fullyWalletPaid,
+            walletPaid: dayBill.walletDeduction,
+            gatewayPaid: 0,
+          },
+        });
+        await orderDoc.save({ session });
+        createdOrders.push(orderDoc);
+      }
 
       if (redemptions.length) {
         await confirmOfferRedemptions({
           redemptionIds: redemptions.map((r) => r._id),
-          orderId: orderDoc._id,
-          orderCode: code,
+          orderId: createdOrders[0]._id,
+          orderCode: codes[0],
           session,
         });
       }
-
-      createdOrder = orderDoc;
     });
   } finally {
     await session.endSession();
   }
 
-  return createdOrder;
+  return createdOrders;
+}
+
+/** Places a single COD or Wallet order atomically (returns first Order doc for compatibility). */
+async function placeOrder(customer, body) {
+  const [first] = await placeOrders(customer, body);
+  return first;
 }
 
 /**
- * Initiates an online payment session:
+ * Initiates an online payment session (supports single and multi-day bookings):
  * - Safely reserves coupon usage & optional wallet deduction
- * - Does NOT confirm redemption or create a dispatchable Order until payment verification succeeds
+ * - Does NOT confirm redemption or create dispatchable Order(s) until payment verification succeeds
  */
 async function initiateOnlineOrder(customer, body) {
   const live = razorpay.isConfigured();
@@ -436,55 +519,67 @@ async function initiateOnlineOrder(customer, body) {
   }
   await expireStaleReservations();
 
+  const count = normalizePickupDays(body).length;
   const session = await mongoose.startSession();
   let result;
 
   try {
     await session.withTransaction(async () => {
-      const { freshCustomer, settings, resolvedOffer, bill, draft, items } =
+      const { freshCustomer, settings, resolvedOffer, bill, bills, drafts, items } =
         await prepareTransactionalCheckout({ customer, body, method: 'online', session });
 
-      // If wallet completely covered the bill, finalize immediately as wallet-paid order
+      // If wallet completely covered all orders, finalize immediately as wallet-paid orders.
       if (bill.finalPayable === 0) {
-        const code = await nextOrderCode();
+        const codes = [];
+        for (let i = 0; i < drafts.length; i += 1) codes.push(await nextOrderCode());
         const redemptions = await reserveOfferRedemptions({
           resolvedOffer,
           customer: freshCustomer,
           items,
-          orderCode: code,
+          orderCode: codes[0],
           paymentMethod: 'wallet',
-          bill,
+          bill: bills[0],
           settings,
           session,
         });
         if (bill.walletDeduction > 0) {
           await moveMoney(
             freshCustomer._id,
-            { type: 'spent', title: 'Order payment', detail: `#${code}`, amount: -bill.walletDeduction },
+            {
+              type: 'spent',
+              title: drafts.length > 1 ? `Order payment (${drafts.length} days)` : 'Order payment',
+              detail: drafts.length > 1 ? `#${codes[0]} (+${drafts.length - 1})` : `#${codes[0]}`,
+              amount: -bill.walletDeduction,
+            },
             { session },
           );
         }
-        const orderDoc = new Order({
-          ...draft,
-          code,
-          offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, redemptions[0]),
-          payment: {
-            method: 'wallet',
-            paid: true,
-            walletPaid: bill.walletDeduction,
-            gatewayPaid: 0,
-          },
-        });
-        await orderDoc.save({ session });
+        const createdOrders = [];
+        for (let i = 0; i < drafts.length; i += 1) {
+          const dayBill = bills[i];
+          const orderDoc = new Order({
+            ...drafts[i],
+            code: codes[i],
+            offerSnapshot: i === 0 ? buildOrderOfferSnapshot(resolvedOffer, dayBill, redemptions[0]) : null,
+            payment: {
+              method: 'wallet',
+              paid: true,
+              walletPaid: dayBill.walletDeduction,
+              gatewayPaid: 0,
+            },
+          });
+          await orderDoc.save({ session });
+          createdOrders.push(orderDoc);
+        }
         if (redemptions.length) {
           await confirmOfferRedemptions({
             redemptionIds: redemptions.map((r) => r._id),
-            orderId: orderDoc._id,
-            orderCode: code,
+            orderId: createdOrders[0]._id,
+            orderCode: codes[0],
             session,
           });
         }
-        result = { completedImmediately: true, order: orderDoc };
+        result = { completedImmediately: true, order: createdOrders[0], orders: createdOrders };
         return;
       }
 
@@ -499,9 +594,10 @@ async function initiateOnlineOrder(customer, body) {
         amount: bill.finalPayable,
         walletDeduction: bill.walletDeduction,
         orderDraft: {
-          ...draft,
-          offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bill, null),
+          ...drafts[0],
+          offerSnapshot: buildOrderOfferSnapshot(resolvedOffer, bills[0], null),
         },
+        extraOrderDrafts: drafts.slice(1).map((d) => ({ ...d, offerSnapshot: null })),
         offerId: resolvedOffer?.offerId ?? null,
         offerCode: resolvedOffer?.code ?? '',
         expiresAt,
@@ -513,7 +609,7 @@ async function initiateOnlineOrder(customer, body) {
         items,
         paymentSessionId: ps._id,
         paymentMethod: 'online',
-        bill,
+        bill: bills[0],
         settings,
         session,
       });
@@ -527,7 +623,7 @@ async function initiateOnlineOrder(customer, body) {
           freshCustomer._id,
           {
             type: 'spent',
-            title: 'Checkout wallet hold',
+            title: count > 1 ? `Checkout wallet hold (${count} days)` : 'Checkout wallet hold',
             detail: gatewayOrderId,
             amount: -bill.walletDeduction,
           },
@@ -547,6 +643,7 @@ async function initiateOnlineOrder(customer, body) {
           walletDeduction: ps.walletDeduction,
           currency: ps.currency,
           expiresAt: ps.expiresAt,
+          daysCount: drafts.length,
           // Without a gateway, the app can complete a simulated payment.
           ...(!live && {
             demoPaymentId: samplePaymentId,
@@ -603,8 +700,9 @@ async function verifyOnlinePayment(customer, body) {
 
   // Idempotent return on repeated payment callbacks
   if (existing.status === 'succeeded' && existing.orderCode) {
-    const order = await Order.findOne({ code: existing.orderCode, customer: customer._id });
-    if (order) return { order, duplicate: true };
+    const lookupCodes = existing.orderCodes?.length ? existing.orderCodes : [existing.orderCode];
+    const orders = await Order.find({ code: { $in: lookupCodes }, customer: customer._id }).sort({ batchIndex: 1, placedAt: 1 });
+    if (orders.length) return { order: orders[0], orders, duplicate: true };
   }
   if (live) {
     // Only the gateway's own signature proves that money was paid.
@@ -628,9 +726,12 @@ async function verifyOnlinePayment(customer, body) {
     );
   }
 
-  const code = await nextOrderCode();
+  const totalDrafts = 1 + (existing.extraOrderDrafts?.length ?? 0);
+  const codes = [];
+  for (let i = 0; i < totalDrafts; i += 1) codes.push(await nextOrderCode());
+
   const session = await mongoose.startSession();
-  let finalOrder = null;
+  let finalOrders = [];
   let duplicate = false;
 
   try {
@@ -644,50 +745,56 @@ async function verifyOnlinePayment(customer, body) {
       if (!claimed) {
         const latest = await PaymentSession.findById(existing._id).session(session);
         if (latest?.status === 'succeeded' && latest.orderCode) {
-          finalOrder = await Order.findOne({ code: latest.orderCode }).session(session);
+          const lookupCodes = latest.orderCodes?.length ? latest.orderCodes : [latest.orderCode];
+          finalOrders = await Order.find({ code: { $in: lookupCodes } }).sort({ batchIndex: 1, placedAt: 1 }).session(session);
           duplicate = true;
           return;
         }
         throw new HttpError(409, 'Payment session is no longer pending');
       }
 
-      const orderDoc = new Order({
-        ...claimed.orderDraft,
-        code,
-        placedAt: new Date(),
-        payment: {
-          method: 'online',
-          paid: true,
-          walletPaid: claimed.walletDeduction ?? 0,
-          gatewayPaid: claimed.amount,
-          gatewayOrderId: claimed.gatewayOrderId,
-          gatewayPaymentId,
-        },
-      });
-      await orderDoc.save({ session });
+      const drafts = [claimed.orderDraft, ...(claimed.extraOrderDrafts ?? [])];
+      const now = new Date();
+      finalOrders = [];
+      for (let i = 0; i < drafts.length; i += 1) {
+        const d = drafts[i];
+        const orderDoc = new Order({
+          ...d,
+          code: codes[i],
+          placedAt: now,
+          payment: {
+            method: 'online',
+            paid: true,
+            walletPaid: d.walletDeduction ?? (i === 0 ? claimed.walletDeduction ?? 0 : 0),
+            gatewayPaid: d.finalPayable ?? (i === 0 ? claimed.amount : 0),
+            gatewayOrderId: claimed.gatewayOrderId,
+            gatewayPaymentId,
+          },
+        });
+        await orderDoc.save({ session });
+        finalOrders.push(orderDoc);
+      }
 
       if (claimed.redemptionId) {
         await confirmOfferRedemptions({
           redemptionIds: [claimed.redemptionId],
-          orderId: orderDoc._id,
-          orderCode: code,
+          orderId: finalOrders[0]._id,
+          orderCode: codes[0],
           session,
         });
       }
 
       await PaymentSession.updateOne(
         { _id: claimed._id },
-        { orderId: orderDoc._id, orderCode: code },
+        { orderId: finalOrders[0]._id, orderCode: codes[0], orderCodes: codes },
         { session },
       );
-
-      finalOrder = orderDoc;
     });
   } finally {
     await session.endSession();
   }
 
-  return { order: finalOrder, duplicate };
+  return { order: finalOrders[0], orders: finalOrders, duplicate };
 }
 
 async function refundLatePayment(paymentSession, gatewayPaymentId) {
@@ -775,4 +882,4 @@ async function failOnlinePayment(customer, body) {
   return { ok: true, status: 'failed', alreadyReleased: false };
 }
 
-export { readItems, quote, placeOrder, initiateOnlineOrder, verifyOnlinePayment, failOnlinePayment, signPaymentPayload, findAddress };
+export { readItems, serviceName, quote, placeOrder, placeOrders, initiateOnlineOrder, verifyOnlinePayment, failOnlinePayment, signPaymentPayload, findAddress };
