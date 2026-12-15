@@ -70,6 +70,7 @@ export default function JobDetail({ jobId }) {
       ) : (
         <div className="screen__scroll job-detail">
           <TripMap job={job} customerLive={data.customerLive} />
+          <RouteStops job={job} stops={job.routeStops} />
           <div className="card">
             <h2 className="card__title">
               {job.status === 'offered' ? 'Waiting for your answer' : `Job ${job.status}`}
@@ -89,6 +90,31 @@ export default function JobDetail({ jobId }) {
         </div>
       )}
     </main>
+  )
+}
+
+/** The other bookings in the same bulk-assigned run, in route order, so the
+ * driver sees the whole run and not just this one stop. */
+function RouteStops({ job, stops }) {
+  if (!job.route || !stops?.length) return null
+  return (
+    <section className="card">
+      <div className="card__title" style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <span>This run · {stops.length} bookings</span>
+        <span className="badge">Stop {job.route.seq} of {job.route.total}</span>
+      </div>
+      <ul>
+        {stops.map((s) => (
+          <li key={s.code} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
+            <span>
+              {s.current ? <strong>#{s.code} · this one</strong> : `#${s.code}`}
+              {s.pieces ? ` · ${plural(s.pieces, 'piece')}` : ''}
+            </span>
+            <span className="card__text">{s.status === 'done' ? 'Done' : s.address}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -310,6 +336,7 @@ function JobForm({ job, customerLive, items, canAddOns, cashDue, total, addOns, 
       <form className="screen__form" onSubmit={handleSubmit} noValidate>
         <div className="screen__scroll job-detail stagger">
           <TripMap job={job} customerLive={customerLive} />
+          <RouteStops job={job} stops={job.routeStops} />
           {job.trip?.steps?.length > 0 && (
             <section className="card trip-steps">
               <div className="trip-steps__head">

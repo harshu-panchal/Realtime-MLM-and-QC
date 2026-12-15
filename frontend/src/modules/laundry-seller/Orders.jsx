@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ClipboardList } from 'lucide-react'
 import Dialog from './Dialog.jsx'
 import Assignment from './Assignment.jsx'
@@ -31,6 +31,26 @@ const LEG_STATUS = {
   CANCELLED: 'Cancelled',
 }
 const REJECT_REASONS = ['Shop is too busy', 'We do not clean these items', 'Shop is closed that day']
+const BULK_OK = ['AWAITING_ESTIMATE', 'PERSONAL_WINDOW', 'PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED']
+const BULK_LEGS = {
+  pickup: {
+    label: 'pickup',
+    noun: 'pickups',
+    eligible: (order) =>
+      Boolean(order.assignment) && !isDone(order) && order.stage < PICKED_UP && BULK_OK.includes(order.assignment.state),
+  },
+  delivery: {
+    label: 'return delivery',
+    noun: 'return deliveries',
+    eligible: (order) =>
+      Boolean(order.returnAssignment) &&
+      !order.awaitingReturnChoice &&
+      !isDone(order) &&
+      order.stage === READY &&
+      BULK_OK.includes(order.returnAssignment.state),
+  },
+}
+const isBulkEligible = (order, leg = 'pickup') => BULK_LEGS[leg].eligible(order)
 
 const isDone = (order) =>
   order.status === 'Cancelled' ||
@@ -122,6 +142,28 @@ export default function Orders({ request, orders, error, load, commissionHold, o
   const [asking, setAsking] = useState(null)
   const [busy, setBusy] = useState('')
   const [failed, setFailed] = useState(null)
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkLeg, setBulkLeg] = useState('pickup')
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkAssigning, setBulkAssigning] = useState(false)
+
+  const startBulkMode = (leg) => {
+    setBulkLeg(leg)
+    setBulkMode(true)
+  }
+
+  const toggleSelected = (code) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(code)) next.delete(code)
+      else next.add(code)
+      return next
+    })
+
+  const exitBulkMode = () => {
+    setBulkMode(false)
+    setSelected(new Set())
+  }
 
   const send = async (order, action, body) => {
     try {
@@ -167,9 +209,20 @@ export default function Orders({ request, orders, error, load, commissionHold, o
         : isRegular
           ? 'Regular / Daily'
           : ''
+    const bulkEligible = isBulkEligible(order, bulkLeg)
     return (
       <section key={order.code} className={`ls-card ${cardTone}`.trim()}>
         <div className="ls-line ls-card__head">
+          {bulkMode && (
+            <input
+              type="checkbox"
+              className="ls-checkbox"
+              aria-label={`Select #${order.code} for bulk assign`}
+              disabled={!bulkEligible}
+              checked={selected.has(order.code)}
+              onChange={() => toggleSelected(order.code)}
+            />
+          )}
           <div className="ls-card__id">
             <div className="ls-card__code">
               <h2>#{order.code}</h2>
@@ -366,6 +419,36 @@ export default function Orders({ request, orders, error, load, commissionHold, o
         ))}
       </div>
       {!done && orders && (
+        <div className="ls-bulk-bar">
+          {!bulkMode ? (
+            <>
+              {orders.some((o) => isBulkEligible(o, 'pickup')) && (
+                <button type="button" className="ls-ghost" onClick={() => startBulkMode('pickup')}>
+                  Bulk assign pickups
+                </button>
+              )}
+              {orders.some((o) => isBulkEligible(o, 'delivery')) && (
+                <button type="button" className="ls-ghost" onClick={() => startBulkMode('delivery')}>
+                  Bulk assign returns
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="ls-muted">
+                {selected.size} selected · {BULK_LEGS[bulkLeg].noun}
+              </span>
+              <button type="button" className="ls-primary" disabled={selected.size === 0} onClick={() => setBulkAssigning(true)}>
+                Assign to driver
+              </button>
+              <button type="button" className="ls-ghost" onClick={exitBulkMode}>
+                Cancel
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {!done && orders && (
         <div className="ls-filter-rail" role="group" aria-label="Filter active orders">
           {FILTER_OPTIONS.map(([id, label]) => {
             const count =
@@ -453,7 +536,117 @@ export default function Orders({ request, orders, error, load, commissionHold, o
       )}
       {asking?.type === 'reject' && <RejectDialog {...asking} send={send} onClose={() => setAsking(null)} />}
       {asking?.type === 'propose' && <ProposeDialog {...asking} send={send} onClose={() => setAsking(null)} />}
+      {bulkAssigning && (
+        <BulkAssignDialog
+          request={request}
+          codes={[...selected]}
+          leg={bulkLeg}
+          onDone={() => {
+            setBulkAssigning(false)
+            exitBulkMode()
+            load()
+          }}
+          onClose={() => setBulkAssigning(false)}
+        />
+      )}
     </>
+  )
+}
+
+/**
+ * Either assigns many selected bookings' pickup to one of the shop's own
+ * drivers at once, in route order out from the shop, or broadcasts each of
+ * them to zone drivers independently (each booking gets its own broadcast).
+ */
+function BulkAssignDialog({ request, codes, leg, onDone, onClose }) {
+  const [mode, setMode] = useState('personal')
+  const [drivers, setDrivers] = useState(null)
+  const [linkId, setLinkId] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [result, setResult] = useState(null)
+  // Set the instant assign() succeeds, before Dialog's own onClose fires, so that
+  // auto-close is told apart from the Back button: the result screen takes over instead.
+  const assignedRef = useRef(false)
+
+  useEffect(() => {
+    request('/drivers')
+      .then(({ drivers: all }) => setDrivers((all ?? []).filter((d) => d.invitation === 'accepted')))
+      .catch((err) => setLoadError(err.message))
+  }, [request])
+
+  const assign = async () => {
+    const res =
+      mode === 'personal'
+        ? await request('/orders/assignment/bulk-personal', { method: 'POST', body: { codes, linkId, leg } })
+        : await request('/orders/assignment/bulk-broadcast', { method: 'POST', body: { codes, leg } })
+    assignedRef.current = true
+    setResult(res)
+  }
+
+  if (result) {
+    const ok = result.results.filter((r) => r.ok).length
+    return (
+      <Dialog title="Bulk assign" message="" submitLabel="Done" onSubmit={async () => {}} onClose={onDone}>
+        <p className="ls-info">
+          {ok} of {result.results.length} {mode === 'personal' ? 'assigned' : 'sent to zone drivers'}.
+        </p>
+        {result.results
+          .filter((r) => !r.ok)
+          .map((r) => (
+            <p key={r.code} className="ls-alert">
+              #{r.code}: {r.error}
+            </p>
+          ))}
+      </Dialog>
+    )
+  }
+
+  return (
+    <Dialog
+      title={`${mode === 'personal' ? 'Assign' : 'Broadcast'} ${codes.length} ${
+        codes.length === 1 ? 'booking' : 'bookings'
+      } · ${BULK_LEGS[leg].label}`}
+      message={
+        mode === 'personal'
+          ? 'Stops are ordered out from your shop automatically.'
+          : 'Each booking is offered to nearby zone drivers on its own; the first to accept gets it.'
+      }
+      submitLabel={mode === 'personal' ? 'Assign' : 'Broadcast'}
+      disabled={mode === 'personal' && !linkId}
+      onSubmit={assign}
+      onClose={() => {
+        if (!assignedRef.current) onClose()
+      }}
+    >
+      <div className="ls-bulk-mode" role="group" aria-label="Bulk assign mode">
+        <button type="button" aria-pressed={mode === 'personal'} onClick={() => setMode('personal')}>
+          My driver
+        </button>
+        <button type="button" aria-pressed={mode === 'broadcast'} onClick={() => setMode('broadcast')}>
+          Zone drivers
+        </button>
+      </div>
+      {mode === 'personal' ? (
+        <>
+          {!drivers && !loadError && <span className="ls-spinner" role="status" aria-label="Loading" />}
+          {drivers?.length === 0 && <p className="ls-muted">You have no drivers yet. Invite one in the Drivers tab.</p>}
+          {drivers?.map((driver) => (
+            <label key={driver.id} className="ls-line">
+              <span>
+                <input type="radio" name="bulk-driver" checked={linkId === driver.id} onChange={() => setLinkId(driver.id)} />{' '}
+                {driver.name}
+              </span>
+              <span className="ls-muted">{driver.online ? 'online' : 'offline'}</span>
+            </label>
+          ))}
+          {loadError && <p className="ls-alert">{loadError}</p>}
+        </>
+      ) : (
+        <p className="ls-muted">
+          Only bookings whose own-driver window has ended will go out now; the rest will show why they could not.
+        </p>
+      )}
+    </Dialog>
   )
 }
 

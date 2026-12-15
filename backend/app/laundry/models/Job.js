@@ -46,6 +46,14 @@ const jobSchema = new mongoose.Schema(
     zoneName: String,
     // False once a job has been replaced, so the order can be assigned again.
     current: { type: Boolean, default: true },
+    // Set when this job was one of several bookings bulk-assigned to the same
+    // driver at once: `id` is shared by every job in that run, `seq` is this
+    // job's place in the route (1-based, nearest the shop first), `total` how
+    // many stops the run has. Absent on a job assigned on its own.
+    route: {
+      type: new mongoose.Schema({ id: String, seq: Number, total: Number }, { _id: false }),
+      default: undefined,
+    },
     day: { type: String, required: true }, // "YYYY-MM-DD"
     slotLabel: { type: String, default: '' }, // pickups, e.g. "10 AM – 12 PM"
     dueAt: { type: Date, required: true },
@@ -165,6 +173,7 @@ jobSchema.methods.toClient = function toClient() {
         }
       : null,
     offerExpiresAt: this.status === 'offered' ? (this.offerExpiresAt ?? null) : null,
+    route: this.route?.id ? { id: this.route.id, seq: this.route.seq, total: this.route.total } : null,
     distanceKm: this.distanceKm,
     service: this.service,
     bags: this.bags,

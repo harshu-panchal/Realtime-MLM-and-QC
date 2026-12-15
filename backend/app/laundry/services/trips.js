@@ -198,6 +198,24 @@ async function syncStatus(job, by) {
   return move(job, to, { note: job.missedReason ?? '', ...actor });
 }
 
+/**
+ * For a job that is one stop of a bulk-assigned run: the reason the driver
+ * must not move it yet, because an earlier stop of the same run has not had
+ * its clothes collected (pickup) or delivered (delivery), or null if clear.
+ * A stop the driver declined, gave back, or missed never blocks the rest.
+ */
+async function routeBlock(job) {
+  if (!job.route?.id || !job.route.seq || job.route.seq <= 1) return null;
+  const earlier = await Job.find({ 'route.id': job.route.id, 'route.seq': { $lt: job.route.seq } }).select(
+    'route status tripStatus orderId type',
+  );
+  const doneEnough = (e) => rank(e.type === 'pickup' ? 'picked_up' : 'completed');
+  const blocking = earlier
+    .filter((e) => !ENDED.includes(e.status) && e.status !== 'done')
+    .find((e) => rank(current(e)) < doneEnough(e));
+  return blocking ? `Finish stop ${blocking.route.seq} (#${blocking.orderId}) first.` : null;
+}
+
 /** A step the driver tapped. The driver's own position is kept with it, if fresh. */
 async function driverStep(driver, jobId, to, body = {}) {
   if (!Object.hasOwn(DRIVER_STEPS, to)) throw new HttpError(400, 'Choose a trip status');
@@ -205,6 +223,8 @@ async function driverStep(driver, jobId, to, body = {}) {
   if (!job) throw new HttpError(404, 'Job not found');
   const reason = whyNotStep(job, to);
   if (reason) throw new HttpError(409, reason);
+  const blocked = await routeBlock(job);
+  if (blocked) throw new HttpError(409, blocked);
 
   const sent = point(body);
   const location = sent ?? (isFresh(driver.location) ? point(driver.location) : undefined);
@@ -227,4 +247,4 @@ async function collectFromShop(code, by = {}) {
   return move(job, 'picked_up', by);
 }
 
-export { FLOW, ENDED, DRIVER_STEPS, labelFor, current, canMove, whyNotStep, tripView, move, recordOffered, syncStatus, driverStep, completePickup, collectFromShop };
+export { FLOW, ENDED, DRIVER_STEPS, labelFor, current, canMove, whyNotStep, routeBlock, tripView, move, recordOffered, syncStatus, driverStep, completePickup, collectFromShop };

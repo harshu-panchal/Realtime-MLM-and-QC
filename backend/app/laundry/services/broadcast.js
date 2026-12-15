@@ -198,6 +198,37 @@ async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
   return { broadcast, created: true };
 }
 
+/**
+ * Starts a broadcast to zone drivers for many selected bookings' same trip at
+ * once. Each booking is asked independently, exactly as `start` would do it
+ * alone; one booking failing (already taken, cancelled, no eligible driver
+ * nearby, or its own-driver window still open) never stops the rest.
+ */
+async function bulkBroadcast(shop, codes, leg = 'pickup') {
+  const uniqueCodes = [...new Set(codes)];
+  if (!uniqueCodes.length) throw new HttpError(400, 'Choose at least one booking');
+  if (uniqueCodes.length > 50) throw new HttpError(400, 'Broadcast at most 50 bookings at once');
+
+  const orders = await Order.find({ code: { $in: uniqueCodes }, 'shop.id': shop._id });
+  const byCode = new Map(orders.map((o) => [o.code, o]));
+
+  const results = [];
+  for (const code of uniqueCodes) {
+    const order = byCode.get(code);
+    if (!order) {
+      results.push({ code, ok: false, error: 'Order not found' });
+      continue;
+    }
+    try {
+      await start(order, shop, { leg });
+      results.push({ code, ok: true });
+    } catch (err) {
+      results.push({ code, ok: false, error: err.message });
+    }
+  }
+  return { results };
+}
+
 /** For the scheduler: starts a broadcast for the order's own shop. */
 async function startFor(code, leg = 'pickup') {
   const order = await Order.findOne({ code });
@@ -601,4 +632,4 @@ async function sellerView(order, settings, leg = 'pickup') {
   };
 }
 
-export { start, startFor, startPersonal, accept, reject, cancel, expire, escalate, listForDriver, eligibleDrivers, estimateTrip, sellerView, runTask, reconcile };
+export { start, bulkBroadcast, startFor, startPersonal, accept, reject, cancel, expire, escalate, listForDriver, eligibleDrivers, estimateTrip, sellerView, runTask, reconcile };

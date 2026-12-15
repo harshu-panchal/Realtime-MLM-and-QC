@@ -14,6 +14,7 @@
  * never has one. Every deadline is worked out here from server time and stored
  * in UTC. A browser countdown is only a display of `personalDeadlineAt`.
  */
+import crypto from 'node:crypto';
 import { Order, STAGE } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { Driver } from '../models/Driver.js';
@@ -29,6 +30,8 @@ import { OPEN_JOB, legFor, nextDue, assignDriver } from './orders.js';
 import { openJobsByDriver, whyNot } from './driverEligibility.js';
 import * as trips from './trips.js';
 import * as __broadcast from './broadcast.js';
+import * as logistics from './logistics.js';
+import { straightLineKm, hasPoint } from './distance.js';
 
 const MINUTE = 60_000;
 const LEASE_MS = 60_000;
@@ -420,8 +423,9 @@ async function personalDrivers(shopId, order, leg = 'pickup') {
     });
 }
 
-/** Offers the trip to one of the seller's own drivers. */
-async function assignPersonal(order, shop, linkId, leg = 'pickup') {
+/** Offers the trip to one of the seller's own drivers. `route` marks it as one
+ * stop of a bulk assign: `{id, seq, total}`, shared by every stop in that run. */
+async function assignPersonal(order, shop, linkId, leg = 'pickup', route) {
   assertWorkable(order, leg);
   const from = stateOf(order, leg).state;
   if (!PERSONAL_OK.includes(from)) {
@@ -441,6 +445,7 @@ async function assignPersonal(order, shop, linkId, leg = 'pickup') {
     assignmentType: 'personal',
     shopId: shop._id,
     offerSeconds: settings.assignment.personalOfferMinutes * 60,
+    route,
     by: { actor: 'seller', actorId: shop._id },
   });
   const updated = await Order.findOneAndUpdate(
@@ -459,6 +464,74 @@ async function assignPersonal(order, shop, linkId, leg = 'pickup') {
     leg,
   });
   return updated ?? order;
+}
+
+/**
+ * A simple nearest-neighbour route out from the shop, through each booking's
+ * trip address, for a bulk assign. Orders with no map pin keep their given
+ * order, placed after every pinned one: good enough to group a driver's run
+ * without needing a routing service.
+ */
+function routeOrder(shopPoint, orders, leg) {
+  const pinned = [];
+  const unpinned = [];
+  for (const order of orders) {
+    const point = logistics.legPlace(order, leg).location;
+    (hasPoint(point) ? pinned : unpinned).push({ order, point });
+  }
+  const ordered = [];
+  let from = hasPoint(shopPoint) ? shopPoint : null;
+  const left = [...pinned];
+  while (left.length) {
+    let bestIndex = 0;
+    if (from) {
+      let bestKm = Infinity;
+      left.forEach((row, i) => {
+        const km = straightLineKm(from, row.point);
+        if (km < bestKm) {
+          bestKm = km;
+          bestIndex = i;
+        }
+      });
+    }
+    const [next] = left.splice(bestIndex, 1);
+    ordered.push(next.order);
+    from = next.point;
+  }
+  return [...ordered, ...unpinned.map((row) => row.order)];
+}
+
+/**
+ * Offers many bookings' same trip to one of the seller's own drivers at once,
+ * in route order out from the shop. Each booking is assigned exactly as
+ * assignPersonal would do it alone; one booking failing (already taken,
+ * cancelled, the driver now full) never stops the rest.
+ */
+async function bulkAssignPersonal(shop, codes, linkId, leg = 'pickup') {
+  const uniqueCodes = [...new Set(codes)];
+  if (!uniqueCodes.length) throw new HttpError(400, 'Choose at least one booking');
+  if (uniqueCodes.length > 50) throw new HttpError(400, 'Assign at most 50 bookings at once');
+  if (!linkId) throw new HttpError(400, 'Choose a driver');
+
+  const orders = await Order.find({ code: { $in: uniqueCodes }, 'shop.id': shop._id });
+  const byCode = new Map(orders.map((o) => [o.code, o]));
+  const found = uniqueCodes.map((code) => byCode.get(code)).filter(Boolean);
+  const ordered = routeOrder(shop.location, found, leg);
+
+  const results = uniqueCodes.filter((code) => !byCode.has(code)).map((code) => ({ code, ok: false, error: 'Order not found' }));
+  // One id ties every stop of this run together; the driver app uses it to
+  // show the whole run and to keep the driver from skipping ahead to a later
+  // stop before the current one's pickup is done.
+  const routeId = crypto.randomUUID();
+  for (const [i, order] of ordered.entries()) {
+    try {
+      await assignPersonal(order, shop, linkId, leg, { id: routeId, seq: i + 1, total: ordered.length });
+      results.push({ code: order.code, ok: true });
+    } catch (err) {
+      results.push({ code: order.code, ok: false, error: err.message });
+    }
+  }
+  return { route: ordered.map((o) => o.code), results };
 }
 
 // ---------------------------------------------------------------- job changes
@@ -569,4 +642,4 @@ async function view(order, shop, leg = 'pickup') {
   };
 }
 
-export { LEGS, TASKS, OPEN_STATES, PERSONAL_OK, taskType, stateOf, schedule, logEvent, tripWindow, pickupWindow, latestDeadline, assertWorkable, setEstimate, recalculate, personalDrivers, assignPersonal, onJobChange, reopen, expireWindow, cancelFor, runDueTasks, reconcile, tick, startAssignmentScheduler, view };
+export { LEGS, TASKS, OPEN_STATES, PERSONAL_OK, taskType, stateOf, schedule, logEvent, tripWindow, pickupWindow, latestDeadline, assertWorkable, setEstimate, recalculate, personalDrivers, assignPersonal, bulkAssignPersonal, onJobChange, reopen, expireWindow, cancelFor, runDueTasks, reconcile, tick, startAssignmentScheduler, view };

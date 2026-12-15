@@ -39,6 +39,7 @@ export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) 
         <div>
           <h2>New {offer.type} request</h2>
           <p>{jobTitle(offer)}</p>
+          {offer.route && <span className="badge">Stop {offer.route.seq} of {offer.route.total}</span>}
           {offer.offerExpiresAt && <Countdown until={offer.offerExpiresAt} />}
         </div>
       </div>
@@ -53,6 +54,22 @@ export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) 
             </div>
           ))}
         </dl>
+        {offer.routeStops?.length > 1 && (
+          <>
+            <h3>This run · {offer.routeStops.length} bookings</h3>
+            <dl className="offer__details">
+              {offer.routeStops.map((s) => (
+                <div key={s.code}>
+                  <dt>{s.current ? `#${s.code} · this one` : `#${s.code}`}</dt>
+                  <dd>
+                    {s.address}
+                    {s.pieces ? ` · ${plural(s.pieces, 'piece')}` : ''}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
         {data?.items?.length > 0 && (
           <>
             <h3>Booked by customer</h3>

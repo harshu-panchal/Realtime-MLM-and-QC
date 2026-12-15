@@ -13,6 +13,7 @@ import { Order, STAGE, STAGES } from '../../models/Order.js';
 import { setStage, cancelOrder, cancelJobs } from '../../services/orders.js';
 import * as logistics from '../../services/logistics.js';
 import { cancelFor } from '../../services/assignment.js';
+import * as __broadcast from '../../services/broadcast.js';
 import * as trips from '../../services/trips.js';
 import { Job } from '../../models/Job.js';
 import { ZoneBroadcast } from '../../models/ZoneBroadcast.js';
@@ -161,6 +162,23 @@ router.use('/push', pushRouter('shop', (req) => req.shop._id));
 router.use('/drivers', __drivers);
 router.use('/orders/:code/assignment', __assignment.makeRouter('pickup'));
 router.use('/orders/:code/return-assignment', __assignment.makeRouter('delivery'));
+
+/** Assigns one of my drivers to many bookings' pickup or return at once, routed out from the shop. */
+router.post('/orders/assignment/bulk-personal', async (req, res) => {
+  if (req.shop.status !== 'approved') throw new HttpError(403, 'This opens after admin approval');
+  const codes = Array.isArray(req.body?.codes) ? req.body.codes.map((c) => text(c)).filter(Boolean) : [];
+  const leg = req.body?.leg === 'delivery' ? 'delivery' : 'pickup';
+  const result = await __assignment_.bulkAssignPersonal(req.shop, codes, text(req.body?.linkId), leg);
+  res.json(result);
+});
+/** Asks zone drivers for many bookings' pickup or return at once, one broadcast per booking. */
+router.post('/orders/assignment/bulk-broadcast', async (req, res) => {
+  if (req.shop.status !== 'approved') throw new HttpError(403, 'This opens after admin approval');
+  const codes = Array.isArray(req.body?.codes) ? req.body.codes.map((c) => text(c)).filter(Boolean) : [];
+  const leg = req.body?.leg === 'delivery' ? 'delivery' : 'pickup';
+  const result = await __broadcast.bulkBroadcast(req.shop, codes, leg);
+  res.json(result);
+});
 router.use('/logistics', __logistics);
 router.use('/orders/:code/changes', __changes);
 router.use('/notifications', __notificationsInbox.inboxRouter('shop', (req) => req.shop._id));

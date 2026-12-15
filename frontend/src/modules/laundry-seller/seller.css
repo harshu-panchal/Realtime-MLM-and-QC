@@ -617,6 +617,20 @@ img.ls-avatar { object-fit: cover; }
 }
 .ls-filter-rail::-webkit-scrollbar { display: none; }
 
+.ls-bulk-bar { display: flex; align-items: center; gap: 10px; }
+.ls-checkbox { width: 20px; height: 20px; flex: none; margin-right: 4px; }
+
+.ls-bulk-mode { display: flex; gap: 8px; margin-bottom: 12px; }
+.ls-bulk-mode button {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ls-border, #d8dce1);
+  background: transparent;
+  font-weight: 600;
+}
+.ls-bulk-mode button[aria-pressed='true'] { background: var(--ls-primary, #2563eb); border-color: var(--ls-primary, #2563eb); color: #fff; }
+
 .ls-filter-chip {
   display: inline-flex;
   align-items: center;

@@ -471,6 +471,7 @@ function JobCard({ job, today }) {
               {late && 'Late · '}
               {jobWindow(job, today)}
             </span>
+            {job.route && <span className="badge">Stop {job.route.seq}/{job.route.total}</span>}
             <span className="job__id">#{job.orderId}</span>
           </span>
           <strong>{customer.name}</strong>

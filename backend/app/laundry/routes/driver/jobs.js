@@ -34,6 +34,24 @@ const stillOpen = () => ({
   $or: [{ offerExpiresAt: null }, { offerExpiresAt: { $gt: new Date() } }],
 });
 
+/** Every stop of the bulk run this job belongs to, in route order, or null if
+ * it was assigned on its own. Lets the driver app show the whole run at once. */
+async function routeStops(job) {
+  if (!job.route?.id) return null;
+  const siblings = await Job.find({ 'route.id': job.route.id }).sort({ 'route.seq': 1 }).select(
+    'route orderId type status tripStatus customer pieces',
+  );
+  return siblings.map((s) => ({
+    seq: s.route.seq,
+    code: s.orderId,
+    current: s.id === job.id,
+    address: s.customer?.address ?? '',
+    pieces: s.pieces,
+    status: s.status,
+    trip: trips.current(s),
+  }));
+}
+
 async function findAssignedJob(req) {
   const job = await Job.findOne(ownJob(req));
   if (!job) throw new HttpError(404, 'Job not found');
@@ -61,14 +79,16 @@ router.get('/dashboard', async (req, res) => {
   ]);
 
   const ofType = (type) => open.filter((job) => job.type === type).map((job) => job.toClient());
-  const withShopDistance = (job) =>
-    job ? { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop) } : null;
+  const withShopDistance = async (job) =>
+    job
+      ? { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop), routeStops: await routeStops(job) }
+      : null;
 
   res.json({
     driver: req.driver.toClient(),
     today,
     stats: { assigned: open.length + done + missed, pending: open.length, done },
-    offer: withShopDistance(offer),
+    offer: await withShopDistance(offer),
     pickups: ofType('pickup'),
     deliveries: ofType('delivery'),
     toShop: carrying.map((job) => job.toClient()),
@@ -95,7 +115,7 @@ router.get('/:id', async (req, res) => {
     customerLive = { lat, lng, at };
   }
   res.json({
-    job: { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop) },
+    job: { ...job.toClient(), shopDistanceKm: estimateRoadKm(req.driver.location, job.shop), routeStops: await routeStops(job) },
     customerLive,
     items,
     addOns: order?.addOns ?? [],
@@ -262,6 +282,8 @@ const cashUpdate = (cashStatus, collected) => ({
 
 router.post('/:id/complete', upload.single('photo'), async (req, res) => {
   const job = await findAssignedJob(req);
+  const routeBlocked = await trips.routeBlock(job);
+  if (routeBlocked) throw new HttpError(409, routeBlocked);
 
   if (job.type === 'delivery' && job.shop?.name) {
     const order = await Order.findOne({ code: job.orderId }).select('shopHandedAt');

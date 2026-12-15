@@ -158,7 +158,7 @@ function nextDue(time, chosen) {
 async function assignDriver(
   order,
   driver,
-  { distanceKm, auto = false, personal = false, assignmentType, shopId, offerSeconds, by = {} } = {},
+  { distanceKm, auto = false, personal = false, assignmentType, shopId, offerSeconds, route, by = {} } = {},
 ) {
   assertOpen(order);
   const leg = legFor(order);
@@ -232,6 +232,7 @@ async function assignDriver(
           ? new Date(Date.now() + offerSeconds * 1000)
           : undefined,
       zoneName: order.zone?.name,
+      route: route ?? undefined,
       shop: order.shop?.name
         ? {
             name: order.shop.name,
