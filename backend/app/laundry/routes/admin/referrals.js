@@ -146,6 +146,7 @@ async function approve(id) {
       title: `Level ${commission.level} commission`,
       detail: `${commission.source?.name ?? 'Member'} · Order #${commission.orderCode}`,
       amount: commission.amount,
+      field: 'rewardWalletBalance',
     });
   } catch (err) {
     await Commission.updateOne({ _id: id }, { status: 'pending', $unset: { approvedAt: 1 } });

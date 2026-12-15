@@ -312,7 +312,7 @@ const orderSchema = new mongoose.Schema({
     default: null,
   },
   payment: {
-    method: { type: String, enum: ['online', 'cod', 'wallet'], required: true },
+    method: { type: String, enum: ['online', 'cod', 'wallet', 'rewardWallet'], required: true },
     paid: { type: Boolean, default: false },
     walletPaid: { type: Number, default: 0 },
     gatewayPaid: { type: Number, default: 0 },

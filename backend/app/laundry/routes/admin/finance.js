@@ -249,6 +249,7 @@ router.post('/withdrawals/:id/approve', async (req, res) => {
       title: 'Withdrawal paid',
       detail: `To ${withdrawal.payTo.method === 'upi' ? 'UPI' : 'bank'}`,
       amount: -withdrawal.amount,
+      field: 'rewardWalletBalance',
     });
   } catch (err) {
     await Withdrawal.updateOne({ _id: withdrawal._id }, { status: 'pending', $unset: { decidedAt: 1 } });

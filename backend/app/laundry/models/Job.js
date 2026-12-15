@@ -77,7 +77,7 @@ const jobSchema = new mongoose.Schema(
     otpLockedUntil: { type: Date, default: null },
 
     payment: {
-      method: { type: String, enum: ['cod', 'online', 'wallet'], default: 'online' },
+      method: { type: String, enum: ['cod', 'online', 'wallet', 'rewardWallet'], default: 'online' },
       amount: { type: Number, default: 0 },
       cashStatus: { type: String, enum: ['collected', 'partial', 'not_paid', null], default: null },
       collected: { type: Number, default: 0 },

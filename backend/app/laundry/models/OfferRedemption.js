@@ -24,7 +24,7 @@ const offerRedemptionSchema = new mongoose.Schema(
     eligibleServiceIds: [{ type: ObjectId, ref: 'LaundryService' }],
     eligibleCategories: [{ type: String }],
     status: { type: String, enum: REDEMPTION_STATUSES, default: 'reserved', index: true },
-    paymentMethod: { type: String, enum: ['online', 'cod', 'wallet'], required: true },
+    paymentMethod: { type: String, enum: ['online', 'cod', 'wallet', 'rewardWallet'], required: true },
     reservedAt: { type: Date, default: Date.now },
     expiresAt: { type: Date, default: null, index: true },
     redeemedAt: { type: Date, default: null, index: true },

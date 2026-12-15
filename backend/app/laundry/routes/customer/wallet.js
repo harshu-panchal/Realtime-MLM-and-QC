@@ -30,8 +30,10 @@ async function wallet(customer) {
   ]);
   return {
     balance: fresh.walletBalance,
-    // Money already asked for cannot be asked for again.
-    withdrawable: Math.max(fresh.walletBalance - requested, 0),
+    rewardBalance: fresh.rewardWalletBalance,
+    // Money already asked for cannot be asked for again. Only reward (earned)
+    // money can be withdrawn; deposited wallet money cannot.
+    withdrawable: Math.max(fresh.rewardWalletBalance - requested, 0),
     requested,
     pendingCommission,
     minWithdrawal: settings.referral.minWithdrawal ?? DEFAULT_MIN_WITHDRAWAL,

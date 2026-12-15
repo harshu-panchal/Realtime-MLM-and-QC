@@ -50,6 +50,7 @@ function computeBill({
   billing,
   offer = null,
   walletBalance = 0,
+  rewardWalletBalance = 0,
   useWallet = false,
   paymentMethod = 'cod',
   offerSettings = {},
@@ -82,17 +83,20 @@ function computeBill({
   const total = Math.round(exact);
   const roundOff = round2(total - exact);
 
-  // Wallet deduction calculation respecting admin wallet settings
+  // Wallet deduction calculation respecting admin wallet settings. The "wallet"
+  // and "rewardWallet" payment methods pay in full from their own balance;
+  // `useWallet` lets the main wallet top up another method (cod, say).
   let walletDeduction = 0;
   const combinable = offerSettings.walletCombinableWithOffers !== false || discount === 0;
   const maxPct = offerSettings.maxWalletUsagePercent ?? 100;
   const maxByPolicy = Math.floor((total * maxPct) / 100);
 
-  if (paymentMethod === 'wallet') {
-    if (combinable && maxByPolicy >= total && walletBalance >= total) {
+  if (paymentMethod === 'wallet' || paymentMethod === 'rewardWallet') {
+    const balance = paymentMethod === 'rewardWallet' ? rewardWalletBalance : walletBalance;
+    if (combinable && maxByPolicy >= total && balance >= total) {
       walletDeduction = total;
     } else {
-      walletDeduction = Math.min(Math.max(0, walletBalance), maxByPolicy, total);
+      walletDeduction = Math.min(Math.max(0, balance), maxByPolicy, total);
     }
   } else if (useWallet && combinable && walletBalance > 0) {
     walletDeduction = Math.min(Math.floor(walletBalance), maxByPolicy, total);

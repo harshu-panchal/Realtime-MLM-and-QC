@@ -21,6 +21,8 @@ export const STAGES = [
 
 export const PAYMENT_METHODS = {
   cod: { label: 'Cash on delivery', short: 'Cash on delivery' },
-  wallet: { label: 'Wallet', short: 'Paid by wallet' },
+  wallet: { label: 'Main wallet', short: 'Paid by main wallet' },
+  rewardWallet: { label: 'Reward wallet', short: 'Paid by reward wallet' },
+  // Kept so past orders that were paid online still display correctly.
   online: { label: 'Online', short: 'Paid online' },
 }

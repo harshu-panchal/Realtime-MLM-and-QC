@@ -75,20 +75,6 @@ import CheckoutRecommendedProducts from "./checkout/components/CheckoutRecommend
 import CheckoutWishlistSection from "./checkout/components/CheckoutWishlistSection";
 import CheckoutOrderSuccess from "./checkout/components/CheckoutOrderSuccess";
 
-const loadRazorpayScript = () => {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-};
-
 const CheckoutPage = () => {
   const {
     cart,
@@ -880,8 +866,6 @@ const CheckoutPage = () => {
           result.order ||
           (Array.isArray(result.orders) ? result.orders[0] : null);
         const mainOrderId = mainOrder?.orderId || result.orderId;
-        const paymentRef =
-          result.paymentRef || result.checkoutGroupId || mainOrderId;
 
         if (!mainOrderId) {
           setIsPlacingOrder(false);
@@ -891,84 +875,6 @@ const CheckoutPage = () => {
           );
           navigate("/orders");
           return;
-        }
-
-        if (selectedPayment === "online") {
-          try {
-            const paymentRes = await customerApi.createPaymentOrder({
-              orderRef: paymentRef,
-              orderId: mainOrderId,
-            });
-            
-            if (paymentRes.data.success) {
-              const paymentData = paymentRes.data.result.payment;
-              const razorpayOrderId = paymentData?.rawGatewayResponse?.razorpayOrderId;
-              const amountPaise = paymentData?.amount;
-              const merchantOrderId = paymentData?.gatewayOrderId;
-
-              if (!razorpayOrderId) {
-                throw new Error("Razorpay Order ID not received from backend");
-              }
-
-              const isLoaded = await loadRazorpayScript();
-              if (!isLoaded) {
-                throw new Error("Razorpay SDK failed to load. Are you online?");
-              }
-
-              const options = {
-                key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_b0PSRa7kNhbHj3",
-                amount: amountPaise,
-                currency: "INR",
-                name: appName,
-                description: `Order ${mainOrderId}`,
-                order_id: razorpayOrderId,
-                handler: function (response) {
-                  // After successful payment, verify with backend or just show success
-                  clearCart();
-                  showToast("Payment Successful! Verifying with server...", "success");
-                  navigate(`/payment-status?merchantOrderId=${merchantOrderId}&paymentId=${response.razorpay_payment_id}`);
-                },
-                prefill: {
-                  name: user?.name || orderAddress.name || "",
-                  contact: user?.phone || orderAddress.phone || "",
-                },
-                theme: {
-                  color: settings?.primaryColor || "#f97316",
-                },
-                modal: {
-                  ondismiss: function() {
-                    setIsPlacingOrder(false);
-                    showToast("Payment cancelled. You can retry from your order details.", "warning");
-                    navigate(`/orders/${mainOrderId}`);
-                  }
-                }
-              };
-
-              const rzp = new window.Razorpay(options);
-              
-              rzp.on('payment.failed', function (response){
-                setIsPlacingOrder(false);
-                showToast(`Payment failed: ${response.error.description}`, "error");
-                navigate(`/orders/${mainOrderId}`);
-              });
-
-              rzp.open();
-              return; // Do not clear cart or show COD success yet
-            } else {
-              throw new Error(
-                paymentRes.data.message || "Failed to initiate payment gateway"
-              );
-            }
-          } catch (payError) {
-            setIsPlacingOrder(false);
-            showToast(
-              payError.message ||
-                "Order created but payment gateway failed. Please pay from order details.",
-              "error"
-            );
-            navigate(`/orders/${mainOrderId}`);
-            return;
-          }
         }
 
         // COD flow
@@ -1218,7 +1124,7 @@ const CheckoutPage = () => {
                         setOrderType(id);
                         if (id === "takeaway") {
                           setSelectedTip(0);
-                          setSelectedPayment("online");
+                          setSelectedPayment("direct");
                         }
                       }}
                       className={`flex items-center gap-2 sm:gap-3 px-2.5 sm:px-3 py-2.5 rounded-xl border text-left transition-all ${
@@ -1238,7 +1144,7 @@ const CheckoutPage = () => {
                 </div>
                 {isTakeaway && (
                   <p className="mt-3 text-[11px] font-semibold text-slate-500">
-                    No delivery fee. Collect your order from the shop once it is ready. Online payment only.
+                    No delivery fee. Collect your order from the shop once it is ready. Pay the seller directly, or use your Main/Reward wallet — cash on delivery isn't available for takeaway.
                   </p>
                 )}
               </div>

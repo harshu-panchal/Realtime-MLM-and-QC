@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Redirect, useRouter } from '../routes/router.jsx'
 import { useArea, useStore } from '../context/store.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { payWithRazorpay } from '../api/razorpay.js'
 import { PAYMENT_METHODS } from '../data/data.js'
 import { formatRupees, getSchedule, longDate, priceCart, turnaroundDays } from '../utils/utils.js'
 import Bill from '../components/Bill.jsx'
@@ -30,7 +29,6 @@ export default function Review() {
   const [placing, setPlacing] = useState(false)
   const [placed, setPlaced] = useState(false)
   const [error, setError] = useState('')
-  const [gatewaySession, setGatewaySession] = useState(null)
 
   // Kept as it was on arrival: placing the order empties the basket.
   const [cart] = useState(() => priceCart(booking.cart, catalog.services))
@@ -53,16 +51,19 @@ export default function Review() {
   const returnAddress = customer.addresses.find((a) => a.id === (booking.returnAddressId || booking.addressId))
 
   const balance = wallet.data?.wallet.balance ?? 0
+  const rewardBalance = wallet.data?.wallet.rewardBalance ?? 0
   const allowedMethods = {
-    online: true,
     cod: catalog.rules.codEnabled,
     wallet: balance > 0,
+    rewardWallet: rewardBalance > 0,
   }
   const selectedMethod = allowedMethods[booking.payment]
     ? booking.payment
-    : allowedMethods.online
-      ? 'online'
-      : 'cod'
+    : allowedMethods.cod
+      ? 'cod'
+      : allowedMethods.wallet
+        ? 'wallet'
+        : 'rewardWallet'
 
   const loadQuote = useCallback(async () => {
     setQuote((q) => ({ ...q, error: null }))
@@ -159,11 +160,12 @@ export default function Review() {
   const appliedOffer = quote.data?.offer
   const totalBeforeWallet = multiDay ? multiDay.totalAmount : bill?.total ?? 0
   const walletShort = !bill || balance < totalBeforeWallet
+  const rewardWalletShort = !bill || rewardBalance < totalBeforeWallet
   const effectivePayment =
-    selectedMethod === 'wallet' && walletShort
-      ? allowedMethods.online
-        ? 'online'
-        : 'cod'
+    (selectedMethod === 'wallet' && walletShort) || (selectedMethod === 'rewardWallet' && rewardWalletShort)
+      ? allowedMethods.cod
+        ? 'cod'
+        : selectedMethod
       : selectedMethod
 
   const applyCoupon = async (rawCode) => {
@@ -232,22 +234,6 @@ export default function Review() {
     }
 
     try {
-      if (effectivePayment === 'online') {
-        const res = await request('/payments/initiate', { method: 'POST', body: payload })
-        if (res.completedImmediately && res.order) {
-          openOrder(res.order, res.orders)
-          return
-        }
-        // A real gateway opens its own window; without one the payment is simulated here.
-        if (res.paymentSession.keyId) {
-          await payOnline(res.paymentSession)
-          return
-        }
-        setGatewaySession(res.paymentSession)
-        setPlacing(false)
-        return
-      }
-
       const res = await request('/orders', { method: 'POST', body: payload })
       openOrder(res.order, res.orders)
     } catch (err) {
@@ -259,89 +245,17 @@ export default function Review() {
     }
   }
 
-  const payOnline = async (session) => {
-    const reference = { paymentSessionId: session.id, gatewayOrderId: session.gatewayOrderId }
-    let paid = null
-    try {
-      paid = await payWithRazorpay(session, customer)
-      if (paid) {
-        const res = await request('/payments/verify', { method: 'POST', body: { ...reference, ...paid } })
-        openOrder(res.order, res.orders)
-        return
-      }
-      await request('/payments/fail', { method: 'POST', body: { ...reference, reason: 'Payment window closed' } })
-      setError('Payment was cancelled. Nothing was charged.')
-    } catch (err) {
-      // Release the hold only if no money was taken.
-      if (!paid) await request('/payments/fail', { method: 'POST', body: reference }).catch(() => {})
-      setError(err.message)
-    }
-    setPlacing(false)
-    loadQuote()
-    loadOffers()
-    wallet.reload()
-  }
-
-  const completeOnlinePayment = async () => {
-    if (!gatewaySession) return
-    setPlacing(true)
-    setError('')
-    try {
-      const res = await request('/payments/verify', {
-        method: 'POST',
-        body: {
-          paymentSessionId: gatewaySession.id,
-          gatewayOrderId: gatewaySession.gatewayOrderId,
-          gatewayPaymentId: gatewaySession.demoPaymentId,
-          signature: gatewaySession.demoSignature,
-        },
-      })
-      setGatewaySession(null)
-      openOrder(res.order, res.orders)
-    } catch (err) {
-      setError(err.message)
-      setPlacing(false)
-      loadQuote()
-      loadOffers()
-      wallet.reload()
-    }
-  }
-
-  const failOnlinePayment = async (reason) => {
-    if (!gatewaySession) return
-    setPlacing(true)
-    try {
-      await request('/payments/fail', {
-        method: 'POST',
-        body: {
-          paymentSessionId: gatewaySession.id,
-          gatewayOrderId: gatewaySession.gatewayOrderId,
-          reason,
-        },
-      })
-      setGatewaySession(null)
-      setError('Payment failed or was cancelled. Any coupon hold and wallet balance have been released.')
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setPlacing(false)
-      loadQuote()
-      loadOffers()
-      wallet.reload()
-    }
-  }
-
   const payAmount = multiDay ? multiDay.finalPayable : bill ? (bill.finalPayable ?? bill.total) : 0
   const displayDays = pickupDays.length > 1 ? pickupDays : [date]
   const collecting = booking.returnMethod === 'SELF_COLLECTION'
   const notes = {
-    online: 'UPI, card or netbanking · Secure verification',
     cod: allowedMethods.cod
       ? collecting
         ? 'Pay at the shop when you collect'
         : 'Pay the driver when clothes arrive'
       : 'Not available right now',
     wallet: `Balance ${formatRupees(balance)}${bill && walletShort ? ' · Not enough for full total' : ''}`,
+    rewardWallet: `Balance ${formatRupees(rewardBalance)}${bill && rewardWalletShort ? ' · Not enough for full total' : ''}`,
   }
 
   return (
@@ -491,7 +405,7 @@ export default function Review() {
           </>
         )}
 
-        {/* Wallet Deduction Option for COD / Online */}
+        {/* Main wallet assist for COD / Reward wallet payments */}
         {balance > 0 && effectivePayment !== 'wallet' && (
           <label className="card wallet-toggle">
             <input
@@ -501,7 +415,7 @@ export default function Review() {
               onChange={(e) => actions.setBooking({ useWallet: e.target.checked })}
             />
             <div>
-              <strong>Use wallet balance ({formatRupees(balance)} available)</strong>
+              <strong>Use main wallet balance ({formatRupees(balance)} available)</strong>
               <small>
                 {(multiDay ? multiDay.totalWalletDeduction : bill?.walletDeduction) > 0
                   ? `${formatRupees(multiDay ? multiDay.totalWalletDeduction : bill.walletDeduction)} will be deducted from your wallet`
@@ -513,9 +427,9 @@ export default function Review() {
 
         <fieldset className="payments" disabled={placing}>
           <legend className="section-title">Payment method</legend>
-          {['online', 'cod', 'wallet'].map((id) => {
+          {['cod', 'wallet', 'rewardWallet'].map((id) => {
             const disabled =
-              id === 'wallet' ? walletShort : !allowedMethods[id]
+              id === 'wallet' ? walletShort : id === 'rewardWallet' ? rewardWalletShort : !allowedMethods[id]
             return (
               <label key={id} className="payment">
                 <input
@@ -554,8 +468,6 @@ export default function Review() {
             </>
           ) : !bill ? (
             'Calculating…'
-          ) : effectivePayment === 'online' ? (
-            `Proceed to pay · ${formatRupees(payAmount)}`
           ) : (
             `Place ${multiDay ? `${multiDay.count} orders` : 'order'} · ${formatRupees(payAmount)}`
           )}
@@ -640,48 +552,6 @@ export default function Review() {
               <p className="muted">No active offers are available right now.</p>
             )}
         </div>
-      </Sheet>
-
-      {/* Online Payment Verification Sheet */}
-      <Sheet
-        open={Boolean(gatewaySession)}
-        title="Complete online payment"
-        onClose={() => !placing && failOnlinePayment('Payment modal closed')}
-      >
-        {gatewaySession && (
-          <div className="gateway-sheet">
-            <div className="card gateway-sheet__summary">
-              <p className="muted">Gateway Reference: {gatewaySession.gatewayOrderId}</p>
-              <strong>{formatRupees(gatewaySession.amount)}</strong>
-              {gatewaySession.walletDeduction > 0 && (
-                <p className="muted">
-                  Includes {formatRupees(gatewaySession.walletDeduction)} wallet hold
-                </p>
-              )}
-              {appliedOffer && (
-                <p className="bill__offer">
-                  Offer {appliedOffer.code || appliedOffer.name} reserved until payment completes
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={placing}
-              onClick={completeOnlinePayment}
-            >
-              {placing ? 'Verifying payment…' : `Pay ${formatRupees(gatewaySession.amount)} now`}
-            </button>
-            <button
-              type="button"
-              className="outline-button"
-              disabled={placing}
-              onClick={() => failOnlinePayment('Customer simulated payment failure')}
-            >
-              Simulate failed / cancel payment
-            </button>
-          </div>
-        )}
       </Sheet>
     </main>
   )

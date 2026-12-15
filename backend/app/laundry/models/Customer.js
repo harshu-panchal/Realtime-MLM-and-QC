@@ -17,6 +17,8 @@ const customerSchema = new mongoose.Schema({
   sponsor: { type: mongoose.Schema.Types.ObjectId, ref: 'LaundryCustomer', default: null, index: true },
   status: { type: String, enum: ['active', 'blocked'], default: 'active' },
   walletBalance: { type: Number, default: 0 },
+  // Referral/MLM commission earnings, kept separate from deposited money.
+  rewardWalletBalance: { type: Number, default: 0 },
   currentLocation: {
     type: new mongoose.Schema(
       { lat: Number, lng: Number, accuracy: Number, line: String, area: String, at: Date },

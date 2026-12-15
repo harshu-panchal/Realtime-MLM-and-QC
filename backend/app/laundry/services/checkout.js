@@ -101,7 +101,7 @@ async function quote(
   const items = await readItems(input, { shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
   const [freshCustomer, settings, zones] = await Promise.all([
-    Customer.findById(customer._id).select('walletBalance joinedAt'),
+    Customer.findById(customer._id).select('walletBalance rewardWalletBalance joinedAt'),
     getSettings(),
     activeZones(),
   ]);
@@ -155,6 +155,7 @@ async function quote(
     billing: rules.billing,
     offer: resolvedOffer,
     walletBalance: freshCustomer?.walletBalance ?? customer.walletBalance ?? 0,
+    rewardWalletBalance: freshCustomer?.rewardWalletBalance ?? customer.rewardWalletBalance ?? 0,
     useWallet: Boolean(useWallet),
     paymentMethod,
     offerSettings: settings.offerSettings ?? {},
@@ -167,14 +168,19 @@ async function quote(
     : [];
   let multiDay = null;
   if (requestedDays.length > 1) {
-    let remainingWallet = Math.max(0, (freshCustomer?.walletBalance ?? customer.walletBalance ?? 0) - bill.walletDeduction);
+    const startingBalance =
+      paymentMethod === 'rewardWallet'
+        ? freshCustomer?.rewardWalletBalance ?? customer.rewardWalletBalance ?? 0
+        : freshCustomer?.walletBalance ?? customer.walletBalance ?? 0;
+    let remainingWallet = Math.max(0, startingBalance - bill.walletDeduction);
     const perDayBills = [bill];
     for (let i = 1; i < requestedDays.length; i += 1) {
       const nextBill = computeBill({
         subtotal,
         billing: rules.billing,
         offer: null,
-        walletBalance: remainingWallet,
+        walletBalance: paymentMethod === 'rewardWallet' ? 0 : remainingWallet,
+        rewardWalletBalance: paymentMethod === 'rewardWallet' ? remainingWallet : 0,
         useWallet: Boolean(useWallet),
         paymentMethod,
         offerSettings: settings.offerSettings ?? {},
@@ -295,7 +301,7 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   }
   const couponCode = text(body?.couponCode);
   const removeOffer = body?.removeOffer === true;
-  const useWallet = Boolean(body?.useWallet) || method === 'wallet';
+  const useWallet = Boolean(body?.useWallet) || method === 'wallet' || method === 'rewardWallet';
 
   const resolvedOffer = await validateAndResolveOffer({
     customer: freshCustomer,
@@ -308,7 +314,7 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   });
 
   if (
-    method === 'wallet' &&
+    (method === 'wallet' || method === 'rewardWallet') &&
     resolvedOffer &&
     settings.offerSettings?.walletCombinableWithOffers === false
   ) {
@@ -316,14 +322,15 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   }
 
   // Offer applies once (to the first scheduled order) so multi-day checkouts cannot multiply single-use coupons.
-  let remainingWallet = freshCustomer.walletBalance;
+  let remainingWallet = method === 'rewardWallet' ? freshCustomer.rewardWalletBalance : freshCustomer.walletBalance;
   const bills = [];
   for (let i = 0; i < days.length; i += 1) {
     const dayBill = computeBill({
       subtotal,
       billing: rules.billing,
       offer: i === 0 ? resolvedOffer : null,
-      walletBalance: remainingWallet,
+      walletBalance: method === 'rewardWallet' ? 0 : remainingWallet,
+      rewardWalletBalance: method === 'rewardWallet' ? remainingWallet : 0,
       useWallet,
       paymentMethod: method,
       offerSettings: settings.offerSettings ?? {},
@@ -349,6 +356,9 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
 
   if (method === 'wallet' && totalFinalPayable > 0) {
     throw new HttpError(409, 'The wallet balance is too low');
+  }
+  if (method === 'rewardWallet' && totalFinalPayable > 0) {
+    throw new HttpError(409, 'The reward wallet balance is too low');
   }
 
   const eligibleSet = new Set(resolvedOffer?.eligibleItemIds ?? []);
@@ -424,11 +434,11 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   return { freshCustomer, settings, resolvedOffer, bill, bills, draft: drafts[0], drafts, items: annotatedItems };
 }
 
-/** Places one or more COD/Wallet orders atomically (supports multi-day bookings). */
+/** Places one or more COD/Wallet/Reward wallet orders atomically (supports multi-day bookings). */
 async function placeOrders(customer, body) {
   await expireStaleReservations();
   const method = text(body?.payment);
-  if (!['cod', 'wallet'].includes(method)) throw new HttpError(400, 'Choose a payment method');
+  if (!['cod', 'wallet', 'rewardWallet'].includes(method)) throw new HttpError(400, 'Choose a payment method');
 
   const count = normalizePickupDays(body).length;
   const codes = [];
@@ -461,6 +471,7 @@ async function placeOrders(customer, body) {
             title: drafts.length > 1 ? `Order payment (${drafts.length} days)` : 'Order payment',
             detail: drafts.length > 1 ? `#${codes[0]} (+${drafts.length - 1})` : `#${codes[0]}`,
             amount: -bill.walletDeduction,
+            field: method === 'rewardWallet' ? 'rewardWalletBalance' : 'walletBalance',
           },
           { session },
         );
@@ -469,13 +480,13 @@ async function placeOrders(customer, body) {
       createdOrders = [];
       for (let i = 0; i < drafts.length; i += 1) {
         const dayBill = bills[i];
-        const fullyWalletPaid = method === 'wallet' || dayBill.finalPayable === 0;
+        const fullyWalletPaid = method === 'wallet' || method === 'rewardWallet' || dayBill.finalPayable === 0;
         const orderDoc = new Order({
           ...drafts[i],
           code: codes[i],
           offerSnapshot: i === 0 ? buildOrderOfferSnapshot(resolvedOffer, dayBill, redemptions[0]) : null,
           payment: {
-            method: fullyWalletPaid && method !== 'cod' ? 'wallet' : method,
+            method,
             paid: fullyWalletPaid,
             walletPaid: dayBill.walletDeduction,
             gatewayPaid: 0,

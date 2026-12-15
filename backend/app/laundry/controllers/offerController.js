@@ -279,7 +279,7 @@ async function previewOffer(req, res) {
   const removeOffer = req.body?.removeOffer === true;
   const address = findAddress(req.customer, req.body?.addressId);
   const paymentMethod = text(req.body?.payment) || 'cod';
-  const useWallet = Boolean(req.body?.useWallet) || paymentMethod === 'wallet';
+  const useWallet = Boolean(req.body?.useWallet) || paymentMethod === 'wallet' || paymentMethod === 'rewardWallet';
 
   const result = await quote(req.customer, req.body?.items, address, {
     couponCode,
