@@ -116,11 +116,21 @@ router.post('/auth/otp', async (req, res) => {
   res.json({ sent: true, ...(await sendOtp(phone)) });
 });
 
+function parsePassword(value) {
+  const password = text(value);
+  if (password.length < 6 || password.length > 40) throw new HttpError(400, 'The password must be 6-40 characters');
+  return password;
+}
+
+/** Phone + the password set at registration. No OTP after the first sign-up. */
 router.post('/auth/login', async (req, res) => {
   const phone = parsePhone(req.body?.phone);
-  await verifyOtp(phone, parseOtp(req.body?.otp));
-  const shop = await Shop.findOne({ phone });
-  if (!shop) throw new HttpError(404, 'This number is not registered. Register your shop.');
+  const password = text(req.body?.password);
+  if (!password) throw new HttpError(400, 'Enter the password');
+  const shop = await Shop.findOne({ phone }).select('+password');
+  if (!shop || !(await shop.comparePassword(password))) {
+    throw new HttpError(401, 'Wrong phone number or password');
+  }
   await startSession(res, shop);
 });
 
@@ -128,10 +138,11 @@ router.post('/auth/register', async (req, res) => {
   const phone = parsePhone(req.body?.phone);
   const ownerName = text(req.body?.ownerName);
   if (ownerName.length < 2 || ownerName.length > 60) throw new HttpError(400, 'Enter your full name');
+  const password = parsePassword(req.body?.password);
   await verifyOtp(phone, parseOtp(req.body?.otp));
   let shop;
   try {
-    shop = await Shop.create({ phone, ownerName });
+    shop = await Shop.create({ phone, ownerName, password });
   } catch (err) {
     if (err.code === 11000) throw new HttpError(409, 'This number is already registered. Log in instead.');
     throw err;

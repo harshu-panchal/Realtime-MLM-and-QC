@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
 
 import { PRICING_MODELS, SERVICE_CATEGORIES } from './Catalog.js';
 
@@ -100,6 +101,10 @@ const shopSchema = new mongoose.Schema(
   {
     // The login. One number owns one shop.
     phone: { type: String, required: true, unique: true },
+    // Set at registration, verified by OTP once; every login after uses this,
+    // never sent to any client. Absent on a shop made directly (e.g. a test
+    // fixture) rather than through /auth/register.
+    password: { type: String, select: false },
     ownerName: { type: String, required: true, trim: true, maxlength: 60 },
     name: { type: String, trim: true, maxlength: 60, default: '' },
     address: { type: String, trim: true, maxlength: 200, default: '' },
@@ -135,6 +140,15 @@ const shopSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+shopSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, await bcrypt.genSalt(10));
+});
+
+shopSchema.methods.comparePassword = function comparePassword(candidate) {
+  return this.password ? bcrypt.compare(candidate, this.password) : Promise.resolve(false);
+};
 
 const sessionSchema = new mongoose.Schema({
   tokenHash: { type: String, required: true, unique: true },

@@ -18,7 +18,7 @@ const { MongoMemoryReplSet } = __mongodb_memory_server;
 import { notFound, errorHandler } from '../middleware/errors.js';
 import { Customer } from '../models/Customer.js';
 import { CustomerSession } from '../models/CustomerSession.js';
-import { Shop } from '../models/Shop.js';
+import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
 import { Zone } from '../models/Zone.js';
@@ -148,8 +148,7 @@ describe('A laundry order across all the apps', () => {
     });
     people.shopId = shop.id;
     people.item = shop.categories[0].items[0].id;
-    await ok('/seller/auth/otp', { body: { phone: shop.phone } });
-    people.seller = (await ok('/seller/auth/login', { body: { phone: shop.phone, otp: '1234' } })).token;
+    people.seller = await login(ShopSession, { shop: shop._id });
 
     const driver = await Driver.create({
       name: 'Test Driver',

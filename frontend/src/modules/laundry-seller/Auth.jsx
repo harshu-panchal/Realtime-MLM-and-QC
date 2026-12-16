@@ -4,7 +4,7 @@ import { api } from './api.js'
 
 export default function Auth({ onSignedIn }) {
   const [register, setRegister] = useState(false)
-  const [form, setForm] = useState({ ownerName: '', phone: '', otp: '' })
+  const [form, setForm] = useState({ ownerName: '', phone: '', otp: '', password: '', confirmPassword: '' })
   const [sent, setSent] = useState(false)
   const [message, setMessage] = useState({ text: '', error: false })
   const [busy, setBusy] = useState(false)
@@ -30,12 +30,28 @@ export default function Auth({ onSignedIn }) {
     setBusy(true)
     say('')
     try {
+      if (!register) {
+        // Returning shops log in with their phone and password, no OTP.
+        const data = await api('/auth/login', { method: 'POST', body: { phone: form.phone, password: form.password } })
+        onSignedIn(data)
+        return
+      }
       if (!sent) {
+        if (form.password.length < 6) {
+          say('Password must be at least 6 characters', true)
+          setBusy(false)
+          return
+        }
+        if (form.password !== form.confirmPassword) {
+          say('Passwords do not match', true)
+          setBusy(false)
+          return
+        }
         const data = await api('/auth/otp', { method: 'POST', body: { phone: form.phone } })
         setSent(true)
         say(data.demoOtp ? `Demo OTP: ${data.demoOtp}` : 'OTP sent to your mobile.')
       } else {
-        const data = await api(register ? '/auth/register' : '/auth/login', { method: 'POST', body: form })
+        const data = await api('/auth/register', { method: 'POST', body: form })
         onSignedIn(data)
         return
       }
@@ -49,7 +65,7 @@ export default function Auth({ onSignedIn }) {
     setRegister(value)
     setSent(false)
     say('')
-    setForm((f) => ({ ...f, otp: '' }))
+    setForm((f) => ({ ...f, otp: '', password: '', confirmPassword: '' }))
   }
 
   return (
@@ -93,7 +109,37 @@ export default function Auth({ onSignedIn }) {
               />
             </span>
           </label>
-          {sent && (
+
+          {register && !sent && (
+            <>
+              <label>
+                Create password
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  maxLength={40}
+                  placeholder="At least 6 characters"
+                  autoComplete="new-password"
+                  {...bind('password')}
+                />
+              </label>
+              <label>
+                Confirm password
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  maxLength={40}
+                  placeholder="Re-enter password"
+                  autoComplete="new-password"
+                  {...bind('confirmPassword')}
+                />
+              </label>
+            </>
+          )}
+
+          {register && sent && (
             <label>
               4-digit OTP
               <input
@@ -109,13 +155,34 @@ export default function Auth({ onSignedIn }) {
               />
             </label>
           )}
+
+          {!register && (
+            <label>
+              Password
+              <input
+                required
+                type="password"
+                maxLength={40}
+                placeholder="Your password"
+                autoComplete="current-password"
+                {...bind('password')}
+              />
+            </label>
+          )}
+
           {message.text && (
             <p className={message.error ? 'ls-alert' : 'ls-info'} role="status">
               {message.text}
             </p>
           )}
           <button type="submit" className="ls-primary ls-cta" disabled={busy}>
-            {busy ? 'Please wait…' : !sent ? 'Send OTP' : register ? 'Create account' : 'Log in'}
+            {busy
+              ? 'Please wait…'
+              : !register
+                ? 'Log in'
+                : !sent
+                  ? 'Send OTP'
+                  : 'Create account'}
             {!busy && <ArrowRight size={18} />}
           </button>
         </form>

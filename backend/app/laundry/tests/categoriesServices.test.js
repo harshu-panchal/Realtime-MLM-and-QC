@@ -18,7 +18,7 @@ const { MongoMemoryReplSet } = __mongodb_memory_server;
 import { notFound, errorHandler } from '../middleware/errors.js';
 import { Customer } from '../models/Customer.js';
 import { CustomerSession } from '../models/CustomerSession.js';
-import { Shop } from '../models/Shop.js';
+import { Shop, ShopSession } from '../models/Shop.js';
 import { Category } from '../models/Category.js';
 import { Subcategory } from '../models/Subcategory.js';
 import { SellerService } from '../models/SellerService.js';
@@ -84,10 +84,10 @@ async function issueCustomerSession(customerId) {
   return token;
 }
 
-async function loginSeller(phone) {
-  await ok('/seller/auth/otp', { body: { phone } });
-  const res = await ok('/seller/auth/login', { body: { phone, otp: '1234' } });
-  return res.token;
+async function loginSeller(shopId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  await ShopSession.create({ tokenHash: sha256(token), shop: shopId, expiresAt: new Date(Date.now() + 3600_000) });
+  return token;
 }
 
 describe('Centralized Category & Subcategory Management with Seller Service Integration', () => {
@@ -161,8 +161,8 @@ describe('Centralized Category & Subcategory Management with Seller Service Inte
     });
     state.shopAId = shopA.id;
     state.shopBId = shopB.id;
-    state.sellerAToken = await loginSeller(shopA.phone);
-    state.sellerBToken = await loginSeller(shopB.phone);
+    state.sellerAToken = await loginSeller(shopA._id);
+    state.sellerBToken = await loginSeller(shopB._id);
   });
 
   after(async () => {

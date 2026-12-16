@@ -19,7 +19,7 @@ const { MongoMemoryReplSet } = __mongodb_memory_server;
 import { notFound, errorHandler } from '../middleware/errors.js';
 import { Customer } from '../models/Customer.js';
 import { CustomerSession } from '../models/CustomerSession.js';
-import { Shop } from '../models/Shop.js';
+import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
 import { Zone } from '../models/Zone.js';
@@ -220,8 +220,7 @@ describe('Customer-selectable pickup and return', () => {
     });
     who.shopId = shop.id;
     who.item = shop.categories[0].items[0].id;
-    await ok('/seller/auth/otp', { body: { phone: shop.phone } });
-    who.seller = (await ok('/seller/auth/login', { body: { phone: shop.phone, otp: '1234' } })).token;
+    who.seller = await login(ShopSession, { shop: shop._id });
 
     const driver = await Driver.create({
       name: 'Own Driver',
