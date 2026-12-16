@@ -137,6 +137,8 @@ const sellerSchema = new mongoose.Schema(
       tradeLicense: { type: String, trim: true },
       gstCertificate: { type: String, trim: true },
       idProof: { type: String, trim: true },
+      shapathLicense: { type: String, trim: true },
+      msmeCertificate: { type: String, trim: true },
       businessRegistration: { type: String, trim: true },
       fssaiLicense: { type: String, trim: true },
       other: { type: String, trim: true },

@@ -57,6 +57,8 @@ const REQUIRED_DOCUMENT_CONFIG = [
   { id: "tradeLicense", label: "Trade License" },
   { id: "gstCertificate", label: "GST Certificate" },
   { id: "idProof", label: "ID Proof" },
+  { id: "shapathLicense", label: "Shapath Licence" },
+  { id: "msmeCertificate", label: "MSME Certificate (Udyam Registration)" },
 ];
 
 // Step 1: identity/OTP, Step 2: business type, Step 3: address/service area,
@@ -224,6 +226,8 @@ const Auth = () => {
     tradeLicense: null,
     gstCertificate: null,
     idProof: null,
+    shapathLicense: null,
+    msmeCertificate: null,
   });
 
   const getMissingRequiredDocuments = () =>
@@ -645,6 +649,8 @@ const Auth = () => {
           tradeLicense: null,
           gstCertificate: null,
           idProof: null,
+          shapathLicense: null,
+          msmeCertificate: null,
         });
         setVerifications({
           email: createInitialVerificationState(),

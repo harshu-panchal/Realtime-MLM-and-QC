@@ -2,6 +2,8 @@ const SELLER_DOC_LABELS = {
   tradeLicense: "Trade License",
   gstCertificate: "GST Certificate",
   idProof: "ID Proof",
+  shapathLicense: "Shapath Licence",
+  msmeCertificate: "MSME Certificate (Udyam Registration)",
   businessRegistration: "Business Registration",
   fssaiLicense: "FSSAI License",
   other: "Other Document",

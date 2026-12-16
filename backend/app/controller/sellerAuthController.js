@@ -28,6 +28,8 @@ const SELLER_DOCUMENT_FIELDS = {
     tradeLicense: "Trade License",
     gstCertificate: "GST Certificate",
     idProof: "ID Proof",
+    shapathLicense: "Shapath Licence",
+    msmeCertificate: "MSME Certificate (Udyam Registration)",
 };
 
 const REQUIRED_SELLER_DOCUMENT_FIELDS = Object.keys(SELLER_DOCUMENT_FIELDS);
@@ -66,6 +68,8 @@ const resolveSellerDocuments = (body = {}, parsedDocuments = {}) => {
         tradeLicense: body.tradeLicenseUrl || body.tradeLicense,
         gstCertificate: body.gstCertificateUrl || body.gstCertificate,
         idProof: body.idProofUrl || body.idProof,
+        shapathLicense: body.shapathLicenseUrl || body.shapathLicense,
+        msmeCertificate: body.msmeCertificateUrl || body.msmeCertificate,
     };
 
     for (const [field, candidate] of Object.entries(directFields)) {
