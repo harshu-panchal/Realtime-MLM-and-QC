@@ -10,7 +10,7 @@ const CategorySellersPage = () => {
   const categoryName = state?.categoryName || "";
 
   return (
-    <div className="min-h-screen bg-white pb-16 md:pt-[80px] font-sans">
+    <div className="min-h-screen bg-white pb-40 md:pb-16 md:pt-[80px] font-sans">
       <div className="sticky top-0 z-30 bg-white/95 backdrop-blur px-4 py-3 flex items-center justify-between gap-2 border-b border-slate-100">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -31,7 +31,7 @@ const CategorySellersPage = () => {
         </button>
       </div>
 
-      <div className="max-w-[720px] mx-auto">
+      <div className="max-w-[720px] lg:max-w-[1100px] mx-auto">
         <QuickCategorySellersSection categoryId={categoryId} categoryName={categoryName} />
       </div>
     </div>
