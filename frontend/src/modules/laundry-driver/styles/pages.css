@@ -1145,6 +1145,53 @@
   margin-top: 10px;
 }
 
+:where(.driver-app) .onboarding-fee__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+:where(.driver-app) .onboarding-fee__bank {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: #fff;
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+:where(.driver-app) .onboarding-fee__history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+:where(.driver-app) .onboarding-fee__history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+:where(.driver-app) .onboarding-fee__actions {
+  display: flex;
+  gap: 10px;
+}
+
+:where(.driver-app) .onboarding-fee__actions .button {
+  flex: 1;
+  margin-top: 0;
+}
+
+:where(.driver-app) .form-hint {
+  color: var(--subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 :where(.driver-app) .steps-head {
   display: flex;
   align-items: baseline;

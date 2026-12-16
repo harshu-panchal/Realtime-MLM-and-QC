@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Wallet, ClipboardCheck, IndianRupee, Percent, Receipt } from 'lucide-react'
-import { payWithRazorpay } from '../laundry-app/api/razorpay.js'
+import { Wallet, ClipboardCheck, IndianRupee, Percent, Receipt, Upload } from 'lucide-react'
+import Dialog from './Dialog.jsx'
 
 const rupees = (amount) => `₹${amount.toLocaleString('en-IN')}`
 
-export default function Earnings({ request, shop }) {
+export default function Earnings({ request }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -93,7 +93,7 @@ export default function Earnings({ request, shop }) {
         </div>
       </div>
 
-      <HandoverToAdmin request={request} shop={shop} wallet={data.wallet} onPaid={load} />
+      <HandoverToAdmin request={request} wallet={data.wallet} onPaid={load} />
 
       <DriverPayouts request={request} driverPayouts={data.driverPayouts} onConfirmed={load} />
 
@@ -183,43 +183,9 @@ function RequestPayout({ request, owed, payoutRequest, onRequested }) {
 
 /** What the shop must pay the admin directly, once cash it collected outweighs
  * what it is owed, and the threshold that blocks new bookings until it is paid. */
-function HandoverToAdmin({ request, shop, wallet, onPaid }) {
-  const [paying, setPaying] = useState(false)
-  const [message, setMessage] = useState({ text: '', error: false })
+function HandoverToAdmin({ request, wallet, onPaid }) {
   if (!wallet) return null
-  const { outstandingCommission, threshold, commissionHold, commissionWarn, progressPercent, canPayOnline } = wallet
-
-  const pay = async () => {
-    setPaying(true)
-    setMessage({ text: '', error: false })
-    try {
-      const init = await request('/earnings/pay/init', { method: 'POST' })
-      let gatewayPaymentId = init.demoPaymentId
-      let signature
-      if (!gatewayPaymentId) {
-        const result = await payWithRazorpay(
-          { keyId: init.keyId, gatewayOrderId: init.gatewayOrderId },
-          { name: shop.ownerName, phone: shop.phone },
-        )
-        if (!result) {
-          setPaying(false)
-          return
-        }
-        gatewayPaymentId = result.gatewayPaymentId
-        signature = result.signature
-      }
-      await request('/earnings/pay/verify', {
-        method: 'POST',
-        body: { gatewayOrderId: init.gatewayOrderId, gatewayPaymentId, signature, expected: init.amount },
-      })
-      setMessage({ text: 'Payment received. Thank you.', error: false })
-      await onPaid()
-    } catch (err) {
-      setMessage({ text: err.message, error: true })
-    } finally {
-      setPaying(false)
-    }
-  }
+  const { outstandingCommission, threshold, commissionHold, commissionWarn, progressPercent } = wallet
 
   return (
     <section className="ls-card">
@@ -245,16 +211,141 @@ function HandoverToAdmin({ request, shop, wallet, onPaid }) {
       {!commissionHold && commissionWarn && (
         <p className="ls-info">Settle this soon — new bookings will be blocked if it keeps growing.</p>
       )}
-      {message.text && <p className={message.error ? 'ls-alert' : 'ls-info'}>{message.text}</p>}
-      {outstandingCommission > 0 && (
-        <button type="button" className="ls-primary" disabled={paying || !canPayOnline} onClick={pay}>
-          {paying ? 'Processing…' : 'Pay to admin'}
-        </button>
-      )}
-      {outstandingCommission > 0 && !canPayOnline && (
-        <p className="ls-muted">Online payment is not available right now. Contact support to settle another way.</p>
-      )}
+      {outstandingCommission > 0 && <AddMoney request={request} onDone={onPaid} />}
     </section>
+  )
+}
+
+/**
+ * Pays the admin by bank transfer: the shop transfers the amount it owes to
+ * the company account, then submits the amount and UTR here for admin to
+ * verify against the bank statement before it settles the shop's orders.
+ */
+function AddMoney({ request, onDone }) {
+  const [open, setOpen] = useState(false)
+  const [settings, setSettings] = useState(null)
+  const [deposits, setDeposits] = useState(null)
+  const [amount, setAmount] = useState('')
+  const [utr, setUtr] = useState('')
+  const [file, setFile] = useState(null)
+
+  const load = useCallback(() => {
+    request('/earnings/deposits/settings').then(setSettings).catch(() => setSettings(null))
+    request('/earnings/deposits').then(setDeposits).catch(() => setDeposits(null))
+  }, [request])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const submit = async () => {
+    if (!file) throw new Error('Attach the payment receipt')
+    const body = new FormData()
+    body.append('amount', amount)
+    body.append('utr', utr)
+    body.append('file', file)
+    await request('/earnings/deposits', { method: 'POST', body })
+    setAmount('')
+    setUtr('')
+    setFile(null)
+    load()
+    await onDone()
+  }
+
+  const statusLabel = { pending: 'Pending verification', approved: 'Credited', rejected: 'Rejected' }
+
+  return (
+    <>
+      <button type="button" className="ls-primary" onClick={() => setOpen(true)}>
+        Add Money
+      </button>
+
+      {deposits?.pendingCount > 0 && (
+        <p className="ls-info">
+          {rupees(deposits.pendingAmount)} waiting for admin verification ({deposits.pendingCount} request
+          {deposits.pendingCount > 1 ? 's' : ''})
+        </p>
+      )}
+
+      {deposits?.items?.length > 0 && (
+        <ul>
+          {deposits.items.map((d) => (
+            <li key={d.id} className="ls-line ls-divided">
+              <span>
+                {rupees(d.amount)}
+                <br />
+                <span className="ls-muted">UTR {d.utr}</span>
+              </span>
+              <span className={d.status === 'rejected' ? 'ls-alert' : 'ls-info'}>{statusLabel[d.status]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {open && (
+        <Dialog
+          title="Add Money"
+          message="Transfer the amount to the company account below, then submit the details for admin to verify."
+          submitLabel="Submit"
+          disabled={!settings?.hasCompanyBank}
+          onSubmit={submit}
+          onClose={() => setOpen(false)}
+        >
+          {!settings?.hasCompanyBank ? (
+            <p className="ls-muted">Company bank details are not available yet. Please try again later.</p>
+          ) : (
+            <>
+              <div className="ls-card">
+                {settings.companyBank.accountHolderName && <strong>{settings.companyBank.accountHolderName}</strong>}
+                {settings.companyBank.bankName && <span className="ls-muted">{settings.companyBank.bankName}</span>}
+                {settings.companyBank.accountNumber && (
+                  <span className="ls-muted">
+                    A/C {settings.companyBank.accountNumber} · IFSC {settings.companyBank.ifsc}
+                  </span>
+                )}
+                {settings.companyBank.upiId && <span className="ls-muted">UPI {settings.companyBank.upiId}</span>}
+              </div>
+              <label>
+                Amount transferred (₹)
+                <input
+                  required
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                  placeholder={`Minimum ₹${settings.minAmount}`}
+                />
+              </label>
+              <label>
+                UTR / Transaction ID
+                <input
+                  required
+                  minLength={6}
+                  maxLength={30}
+                  value={utr}
+                  onChange={(e) => setUtr(e.target.value.toUpperCase())}
+                  placeholder="From your bank / UPI app"
+                />
+              </label>
+              <label className={`ls-upload${file ? ' is-done' : ''}`}>
+                <span className="ls-upload__icon">
+                  <Upload size={18} />
+                </span>
+                <span className="ls-upload__text">
+                  <strong>Payment receipt</strong>
+                  <span className="ls-muted">{file ? file.name : 'JPG, PNG, WEBP or PDF'}</span>
+                </span>
+                <input
+                  type="file"
+                  className="ls-sr"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+            </>
+          )}
+        </Dialog>
+      )}
+    </>
   )
 }
 

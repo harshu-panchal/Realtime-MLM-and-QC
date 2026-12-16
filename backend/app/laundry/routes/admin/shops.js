@@ -7,6 +7,12 @@ import { ShopPayoutRequest } from '../../models/ShopPayoutRequest.js';
 import { getSettings } from '../../models/Settings.js';
 import { activeZones, zoneAt } from '../../services/zones.js';
 import { totals, owedOrders, payShop, approveShopPayoutRequest, rejectShopPayoutRequest } from '../../services/shopEarnings.js';
+import {
+  adminList as adminListCommissionDeposits,
+  getReceiptForAdmin as getCommissionDepositReceipt,
+  approveDeposit as approveCommissionDeposit,
+  rejectDeposit as rejectCommissionDeposit,
+} from '../../services/shopCommissionDeposit.js';
 import { sendUpload } from '../../utils/sendUpload.js';
 import { requireId } from '../../utils/query.js';
 import { HttpError, text, parseOptionalExpected } from '../../utils/http.js';
@@ -188,6 +194,26 @@ router.post('/payout-requests/:id/reject', async (req, res) => {
   const request = await ShopPayoutRequest.findOne({ _id: requireId(req.params.id, 'Request'), status: 'pending' });
   if (!request) throw new HttpError(409, 'This request has already been decided');
   await rejectShopPayoutRequest(request, { decidedBy: req.admin.email });
+  res.json({ ok: true });
+});
+
+/** Shops' "Add Money" bank-transfer payments toward outstanding commission. */
+router.get('/commission-deposits', async (req, res) => {
+  res.json(await adminListCommissionDeposits({ status: req.query.status }));
+});
+
+router.get('/commission-deposits/:id/receipt', async (req, res) => {
+  const receipt = await getCommissionDepositReceipt(requireId(req.params.id, 'Deposit'));
+  await sendUpload(res, receipt);
+});
+
+router.post('/commission-deposits/:id/approve', async (req, res) => {
+  const { payout } = await approveCommissionDeposit(requireId(req.params.id, 'Deposit'), { adminEmail: req.admin.email });
+  res.json({ ok: true, payout: { id: payout.id, amount: payout.amount } });
+});
+
+router.post('/commission-deposits/:id/reject', async (req, res) => {
+  await rejectCommissionDeposit(requireId(req.params.id, 'Deposit'), { adminEmail: req.admin.email, note: req.body?.note });
   res.json({ ok: true });
 });
 

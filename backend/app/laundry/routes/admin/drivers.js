@@ -9,6 +9,12 @@ import * as verification from '../../services/verification.js';
 import { sendUpload } from '../../utils/sendUpload.js';
 import { requireId } from '../../utils/query.js';
 import { HttpError, text, parsePhone } from '../../utils/http.js';
+import {
+  adminList as adminListOnboardingDeposits,
+  getReceiptForAdmin as getOnboardingDepositReceipt,
+  approveDeposit as approveOnboardingDeposit,
+  rejectDeposit as rejectOnboardingDeposit,
+} from '../../services/driverOnboardingDeposit.js';
 
 const TYPES = Object.keys(DOCUMENT_TYPES);
 
@@ -154,6 +160,26 @@ async function detail(driver) {
 }
 
 const respond = async (res, driver) => res.json(await detail(driver));
+
+/** Drivers' "Add Money" bank-transfer payments of their onboarding fee. */
+router.get('/onboarding-deposits', async (req, res) => {
+  res.json(await adminListOnboardingDeposits({ status: req.query.status }));
+});
+
+router.get('/onboarding-deposits/:id/receipt', async (req, res) => {
+  const receipt = await getOnboardingDepositReceipt(requireId(req.params.id, 'Deposit'));
+  await sendUpload(res, receipt);
+});
+
+router.post('/onboarding-deposits/:id/approve', async (req, res) => {
+  await approveOnboardingDeposit(requireId(req.params.id, 'Deposit'), { adminEmail: req.admin.email });
+  res.json({ ok: true });
+});
+
+router.post('/onboarding-deposits/:id/reject', async (req, res) => {
+  await rejectOnboardingDeposit(requireId(req.params.id, 'Deposit'), { adminEmail: req.admin.email, note: req.body?.note });
+  res.json({ ok: true });
+});
 
 router.get('/:id', async (req, res) => {
   await respond(res, await findDriver(req.params.id));

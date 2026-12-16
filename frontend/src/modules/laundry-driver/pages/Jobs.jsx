@@ -1,10 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useRouter } from '../routes/router.jsx'
 import { useDriverLocation } from '../context/location.jsx'
 import { useZoneRequests } from '../context/requests.jsx'
 import { useSession } from '../context/session.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { payWithRazorpay } from '../../laundry-app/api/razorpay.js'
 import { buildOrderMapData, destinationOf, formatRupees, jobWindow, longDate, plural, toCoord } from '../utils/utils.js'
 import { STATE_TEXT, approvedAlerts } from '../utils/verification.js'
 import CountUp from '../components/CountUp.jsx'
@@ -319,57 +318,151 @@ function Dashboard() {
   )
 }
 
-/** A one-time fee an admin may charge on approval, paid online before the
- * driver can go online. Nothing renders once it is paid or the driver was
- * exempted (no fee was configured when they were approved). */
+/** A one-time fee an admin may charge on approval, paid by bank transfer and
+ * verified by admin before the driver can go online. Nothing renders once it
+ * is paid or the driver was exempted (no fee was configured when approved). */
 function OnboardingFeeCard({ driver, request, onPaid }) {
-  const [paying, setPaying] = useState(false)
-  const [error, setError] = useState('')
   if (driver.onboardingPayment?.status !== 'due') return null
   const amount = driver.onboardingPayment.amount
-
-  const pay = async () => {
-    setPaying(true)
-    setError('')
-    try {
-      const init = await request('/me/onboarding-fee/pay/init', { method: 'POST' })
-      let gatewayPaymentId = init.demoPaymentId
-      let signature
-      if (!gatewayPaymentId) {
-        const result = await payWithRazorpay(
-          { keyId: init.keyId, gatewayOrderId: init.gatewayOrderId },
-          { name: driver.name, phone: driver.phone },
-        )
-        if (!result) {
-          setPaying(false)
-          return
-        }
-        gatewayPaymentId = result.gatewayPaymentId
-        signature = result.signature
-      }
-      await request('/me/onboarding-fee/pay/verify', {
-        method: 'POST',
-        body: { gatewayOrderId: init.gatewayOrderId, gatewayPaymentId, signature },
-      })
-      await onPaid()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setPaying(false)
-    }
-  }
 
   return (
     <div className="status status--red onboarding-fee">
       <div>
         <strong>Onboarding fee of {formatRupees(amount)} is due</strong>
-        <p>Pay it once to go online and start taking jobs.</p>
+        <p>Pay it once, by bank transfer, to go online and start taking jobs.</p>
       </div>
-      {error && <p className="form-error">{error}</p>}
-      <button type="button" className="button button--primary" disabled={paying} onClick={pay}>
-        {paying ? 'Processing…' : `Pay ${formatRupees(amount)}`}
-      </button>
+      <AddMoney amount={amount} request={request} onDone={onPaid} />
     </div>
+  )
+}
+
+/**
+ * Pays the onboarding fee by bank transfer: the driver transfers the amount
+ * to the company account, then submits the amount and UTR here for admin to
+ * verify against the bank statement before it clears the fee.
+ */
+function AddMoney({ amount, request, onDone }) {
+  const [open, setOpen] = useState(false)
+  const [settings, setSettings] = useState(null)
+  const [deposits, setDeposits] = useState(null)
+  const [utr, setUtr] = useState('')
+  const [file, setFile] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    request('/me/onboarding-fee/deposits/settings').then(setSettings).catch(() => setSettings(null))
+    request('/me/onboarding-fee/deposits').then(setDeposits).catch(() => setDeposits(null))
+  }, [request])
+
+  useEffect(() => {
+    if (open) load()
+  }, [open, load])
+
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!file) return setError('Attach the payment receipt')
+    setBusy(true)
+    setError('')
+    try {
+      const body = new FormData()
+      body.append('amount', amount)
+      body.append('utr', utr)
+      body.append('file', file)
+      await request('/me/onboarding-fee/deposits', { method: 'POST', body })
+      setUtr('')
+      setFile(null)
+      await load()
+      await onDone()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const statusLabel = { pending: 'Pending verification', approved: 'Credited', rejected: 'Rejected' }
+
+  if (!open) {
+    return (
+      <button type="button" className="button button--primary" onClick={() => setOpen(true)}>
+        Add Money
+      </button>
+    )
+  }
+
+  return (
+    <form className="onboarding-fee__form" onSubmit={submit}>
+      {deposits?.pendingCount > 0 && (
+        <p className="form-hint">
+          {formatRupees(deposits.pendingAmount)} waiting for admin verification ({deposits.pendingCount} request
+          {deposits.pendingCount > 1 ? 's' : ''})
+        </p>
+      )}
+
+      {!settings ? (
+        <p className="form-hint">Loading bank details…</p>
+      ) : !settings.hasCompanyBank ? (
+        <p className="form-error">Company bank details are not available yet. Please try again later.</p>
+      ) : (
+        <>
+          <div className="onboarding-fee__bank">
+            {settings.companyBank.accountHolderName && <strong>{settings.companyBank.accountHolderName}</strong>}
+            {settings.companyBank.bankName && <span>{settings.companyBank.bankName}</span>}
+            {settings.companyBank.accountNumber && (
+              <span>
+                A/C {settings.companyBank.accountNumber} · IFSC {settings.companyBank.ifsc}
+              </span>
+            )}
+            {settings.companyBank.upiId && <span>UPI {settings.companyBank.upiId}</span>}
+          </div>
+          <p className="form-hint">Transfer {formatRupees(amount)}, then submit the details below.</p>
+          <label className="field">
+            UTR / Transaction ID
+            <input
+              required
+              minLength={6}
+              maxLength={30}
+              value={utr}
+              onChange={(event) => setUtr(event.target.value.toUpperCase())}
+              placeholder="From your bank / UPI app"
+            />
+          </label>
+          <label className="field">
+            Payment receipt
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+        </>
+      )}
+
+      {error && <p className="form-error">{error}</p>}
+
+      {deposits?.items?.length > 0 && (
+        <ul className="onboarding-fee__history">
+          {deposits.items.map((d) => (
+            <li key={d.id}>
+              <span>
+                {formatRupees(d.amount)} · UTR {d.utr}
+              </span>
+              <span>{statusLabel[d.status]}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="onboarding-fee__actions">
+        <button type="button" className="button button--outline" disabled={busy} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <button type="submit" className="button button--primary" disabled={busy || !settings?.hasCompanyBank}>
+          {busy ? 'Submitting…' : 'Submit'}
+        </button>
+      </div>
+    </form>
   )
 }
 

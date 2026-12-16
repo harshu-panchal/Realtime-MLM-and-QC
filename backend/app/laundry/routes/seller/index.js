@@ -17,10 +17,15 @@ import * as __broadcast from '../../services/broadcast.js';
 import * as trips from '../../services/trips.js';
 import { Job } from '../../models/Job.js';
 import { ZoneBroadcast } from '../../models/ZoneBroadcast.js';
-import { orderEarning, totals, owedOrders, outstandingCommission, payShop, requestShopPayout, lifetimeTotals } from '../../services/shopEarnings.js';
+import { orderEarning, totals, owedOrders, outstandingCommission, requestShopPayout, lifetimeTotals } from '../../services/shopEarnings.js';
 import { owedByShop, confirmCollection } from '../../services/sellerDriverPayout.js';
 import { getSettings } from '../../models/Settings.js';
-import * as razorpay from '../../services/razorpay.js';
+import {
+  depositSettings as commissionDepositSettings,
+  createDeposit as createCommissionDeposit,
+  listForShop as listCommissionDeposits,
+  getOwnReceipt as getOwnCommissionDepositReceipt,
+} from '../../services/shopCommissionDeposit.js';
 import { upload } from '../../middleware/upload.js';
 import { photoPath } from '../../services/shops.js';
 import { sendUpload } from '../../utils/sendUpload.js';
@@ -933,7 +938,6 @@ router.get('/earnings', async (req, res) => {
       commissionHold: req.shop.commissionHold,
       commissionWarn: req.shop.commissionWarn,
       progressPercent: threshold > 0 ? Math.min(100, Math.round((outstanding / threshold) * 100)) : 0,
-      canPayOnline: razorpay.isConfigured() || process.env.NODE_ENV !== 'production',
     },
     // What is owed to the shop's own personal drivers: a COD leg stays here,
     // pending, until the shop confirms the driver handed over the cash left
@@ -951,42 +955,29 @@ router.post('/earnings/driver-payouts/:driverId/confirm', async (req, res) => {
   res.json({ ok: true, ...settled });
 });
 
-/** Starts an online payment of the shop's outstanding commission. */
-router.post('/earnings/pay/init', async (req, res) => {
-  const live = razorpay.isConfigured();
-  if (!live && process.env.NODE_ENV === 'production') {
-    throw new HttpError(503, 'Online payment is not available. Contact support to settle by another method.');
-  }
-  const outstanding = await outstandingCommission(req.shop);
-  if (!outstanding) throw new HttpError(409, 'There is no outstanding commission to pay');
-
-  const receipt = `COMM_${req.shop.id}_${crypto.randomBytes(6).toString('hex')}`;
-  const gatewayOrderId = live ? await razorpay.createGatewayOrder(outstanding, receipt) : receipt;
-  const demoPaymentId = live ? null : `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
-  res.json({
-    amount: outstanding,
-    gatewayOrderId,
-    keyId: live ? razorpay.keyId() : null,
-    ...(demoPaymentId && { demoPaymentId }),
-  });
+/** Bank details to transfer money toward the shop's outstanding commission. */
+router.get('/earnings/deposits/settings', async (req, res) => {
+  res.json(await commissionDepositSettings());
 });
 
-/** Verifies the payment and settles the shop's unpaid orders for it. */
-router.post('/earnings/pay/verify', async (req, res) => {
-  const live = razorpay.isConfigured();
-  const { gatewayOrderId, gatewayPaymentId, signature, expected } = req.body ?? {};
-  if (!text(gatewayOrderId) || !text(gatewayPaymentId)) throw new HttpError(400, 'Payment reference is required');
-  if (live && !razorpay.isSigned(gatewayOrderId, gatewayPaymentId, signature)) {
-    throw new HttpError(400, 'The payment could not be verified');
-  }
-  const sum = await totals(await owedOrders({ 'shop.id': req.shop._id }));
-  const amount = Number(expected);
-  if (!Number.isFinite(amount) || amount <= 0 || amount !== Math.round(Math.max(-sum.amount, 0) * 100) / 100) {
-    throw new HttpError(409, 'The amount owed has changed. Refresh and try again.');
-  }
-  await payShop(req.shop, { expected: sum.amount, reference: gatewayPaymentId, paidBy: 'seller' });
-  const outstanding = await outstandingCommission(req.shop);
-  res.json({ ok: true, outstandingCommission: outstanding, commissionHold: Boolean(req.shop.commissionHold) });
+/** The shop's own "Add Money" (bank transfer) requests, most recent first. */
+router.get('/earnings/deposits', async (req, res) => {
+  res.json(await listCommissionDeposits(req.shop));
+});
+
+/** Submits a bank-transfer payment toward outstanding commission for admin review. */
+router.post('/earnings/deposits', upload.single('file'), async (req, res) => {
+  const deposit = await createCommissionDeposit(req.shop, {
+    amount: req.body?.amount,
+    utr: req.body?.utr,
+    file: req.file,
+  });
+  res.status(201).json({ id: deposit.id, status: deposit.status });
+});
+
+router.get('/earnings/deposits/:id/receipt', async (req, res) => {
+  const receipt = await getOwnCommissionDepositReceipt(req.shop, requireId(req.params.id, 'Deposit'));
+  await sendUpload(res, receipt);
 });
 
 /** The shop asks to be paid everything it is currently owed; the admin decides. */

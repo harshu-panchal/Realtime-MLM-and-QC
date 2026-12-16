@@ -5,8 +5,12 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import os from 'node:os';
 import mongoose from 'mongoose';
 const { MongoMemoryReplSet } = __mongodb_memory_server;
+
+process.env.LAUNDRY_UPLOAD_DIR = path.join(os.tmpdir(), `laundry-shop-wallet-${process.pid}`);
 
 import { errorHandler } from '../middleware/errors.js';
 import sellerRoutes from '../routes/seller/index.js';
@@ -21,6 +25,8 @@ import { sha256 } from '../utils/otp.js';
 import { syncFromJob } from '../services/orders.js';
 import { driverStats } from '../services/driverStats.js';
 import { outstandingCommission, orderEarning, payShop, recomputeCommissionHold } from '../services/shopEarnings.js';
+import { approveDeposit } from '../services/shopCommissionDeposit.js';
+import Setting from '../../models/setting.js';
 import __mongodb_memory_server from 'mongodb-memory-server';
 
 let db;
@@ -69,8 +75,11 @@ describe('Seller wallet: outstanding commission is the net ledger balance', () =
     await Session.deleteMany({});
     await Driver.deleteMany({});
     await Settings.deleteMany({});
+    await Setting.deleteMany({});
     shop = await Shop.create({ phone: `9${(seq += 1)}0000000`.slice(0, 10), ownerName: 'S', name: 'Shop', status: 'approved' });
   });
+
+  const RECEIPT_FILE = { buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]), size: 8 };
 
   it('is 0 when cash collected has not pushed the shop into debt', async () => {
     // 500 subtotal, 10% commission, no cash collected: net = 500 - 50 = +450 (admin owes the shop).
@@ -91,10 +100,11 @@ describe('Seller wallet: outstanding commission is the net ledger balance', () =
     assert.equal(await outstandingCommission(shop), 0);
   });
 
-  it('seller endpoints expose commissionHold on /me and /orders and unblock accepting immediately after /earnings/pay/verify', async () => {
+  it('seller endpoints expose commissionHold on /me and /orders and unblock accepting once the admin approves an Add Money deposit', async () => {
     const settings = await getSettings();
     settings.assignment.commissionSettlementThreshold = 100;
     await settings.save();
+    await Setting.create({ companyBankDetails: { accountNumber: '123456789', ifsc: 'ABCD0123456' } });
 
     // Delivered COD order leaves ₹150 owed to admin -> commissionHold becomes true.
     await order({ shopCash: 600 });
@@ -142,22 +152,25 @@ describe('Seller wallet: outstanding commission is the net ledger balance', () =
       });
       assert.equal(blockedRes.status, 403);
 
-      const init = await (await fetch(`${base}/earnings/pay/init`, { method: 'POST', headers: auth })).json();
-      assert.equal(init.amount, 150);
-
-      const verifyRes = await fetch(`${base}/earnings/pay/verify`, {
+      const form = new FormData();
+      form.append('amount', '150');
+      form.append('utr', 'UTR000000150');
+      form.append('file', new Blob([RECEIPT_FILE.buffer], { type: 'image/jpeg' }), 'receipt.jpg');
+      const depositRes = await fetch(`${base}/earnings/deposits`, {
         method: 'POST',
-        headers: auth,
-        body: JSON.stringify({
-          gatewayOrderId: init.gatewayOrderId,
-          gatewayPaymentId: init.demoPaymentId ?? 'PG_TEST_1',
-          expected: init.amount,
-        }),
+        headers: { authorization: auth.authorization },
+        body: form,
       });
-      assert.equal(verifyRes.status, 200);
-      const verified = await verifyRes.json();
-      assert.equal(verified.commissionHold, false);
-      assert.equal(verified.outstandingCommission, 0);
+      assert.equal(depositRes.status, 201);
+      const deposit = await depositRes.json();
+
+      // The admin checks the company bank account and approves it, which settles the shop's unpaid orders.
+      const { deposit: approved } = await approveDeposit(deposit.id, { adminEmail: 'admin@test' });
+      assert.equal(approved.status, 'approved');
+      assert.equal(await outstandingCommission(shop), 0);
+
+      const meAfter = await (await fetch(`${base}/me`, { headers: auth })).json();
+      assert.equal(meAfter.shop.commissionHold, false);
 
       const ordersAfter = await (await fetch(`${base}/orders`, { headers: auth })).json();
       assert.equal(ordersAfter.commissionHold, false);

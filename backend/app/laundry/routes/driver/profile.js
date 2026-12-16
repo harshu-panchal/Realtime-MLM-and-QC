@@ -1,17 +1,22 @@
-import crypto from 'node:crypto';
 import express from 'express';
 import { VEHICLE_TYPES } from '../../models/Driver.js';
 import { requireApproved } from '../../middleware/auth.js';
-import { documentUpload } from '../../middleware/upload.js';
+import { documentUpload, upload } from '../../middleware/upload.js';
 import * as verification from '../../services/verification.js';
 import { DOCUMENT_TYPES, ID_TYPES } from '../../services/verification.js';
 import { activeZones, placeIn } from '../../services/zones.js';
 import { readPoint } from '../../services/location.js';
 import { checkFile, saveFile, removeFile } from '../../utils/files.js';
-import * as razorpay from '../../services/razorpay.js';
+import {
+  depositSettings as onboardingDepositSettings,
+  createDeposit as createOnboardingDeposit,
+  listForDriver as listOnboardingDeposits,
+  getOwnReceipt as getOwnOnboardingDepositReceipt,
+} from '../../services/driverOnboardingDeposit.js';
 
 const ONLINE_SEED_LOCATION_MS = 15 * 60 * 1000;
 import { sendUpload } from '../../utils/sendUpload.js';
+import { requireId } from '../../utils/query.js';
 import { HttpError, text } from '../../utils/http.js';
 
 
@@ -159,41 +164,29 @@ router.patch('/online', requireApproved, async (req, res) => {
   respond(req, res);
 });
 
-/** Starts the driver's online payment of their one-time onboarding fee. */
-router.post('/onboarding-fee/pay/init', requireApproved, async (req, res) => {
-  const amount = req.driver.onboardingPayment?.amount ?? 0;
-  if (req.driver.onboardingPayment?.status !== 'due' || amount <= 0) {
-    throw new HttpError(409, 'There is no onboarding fee due');
-  }
-  const live = razorpay.isConfigured();
-  if (!live && process.env.NODE_ENV === 'production') {
-    throw new HttpError(503, 'Online payment is not available. Contact support to settle another way.');
-  }
-  const receipt = `DRVONB_${req.driver.id}_${crypto.randomBytes(6).toString('hex')}`;
-  const gatewayOrderId = live ? await razorpay.createGatewayOrder(amount, receipt) : receipt;
-  const demoPaymentId = live ? null : `PG_${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
-  res.json({
-    amount,
-    gatewayOrderId,
-    keyId: live ? razorpay.keyId() : null,
-    ...(demoPaymentId && { demoPaymentId }),
-  });
+/** Bank details to transfer the driver's one-time onboarding fee. */
+router.get('/onboarding-fee/deposits/settings', requireApproved, async (req, res) => {
+  res.json(await onboardingDepositSettings());
 });
 
-/** Verifies the payment and clears the onboarding fee, letting the driver go online. */
-router.post('/onboarding-fee/pay/verify', requireApproved, async (req, res) => {
-  const live = razorpay.isConfigured();
-  const { gatewayOrderId, gatewayPaymentId, signature } = req.body ?? {};
-  if (!text(gatewayOrderId) || !text(gatewayPaymentId)) throw new HttpError(400, 'Payment reference is required');
-  if (live && !razorpay.isSigned(gatewayOrderId, gatewayPaymentId, signature)) {
-    throw new HttpError(400, 'The payment could not be verified');
-  }
-  if (req.driver.onboardingPayment?.status !== 'due') throw new HttpError(409, 'There is no onboarding fee due');
-  req.driver.set('onboardingPayment.status', 'paid');
-  req.driver.set('onboardingPayment.paidAt', new Date());
-  req.driver.set('onboardingPayment.reference', gatewayPaymentId);
-  await req.driver.save();
-  respond(req, res);
+/** The driver's own "Add Money" (bank transfer) requests, most recent first. */
+router.get('/onboarding-fee/deposits', requireApproved, async (req, res) => {
+  res.json(await listOnboardingDeposits(req.driver));
+});
+
+/** Submits a bank-transfer payment of the onboarding fee for admin review. */
+router.post('/onboarding-fee/deposits', requireApproved, upload.single('file'), async (req, res) => {
+  const deposit = await createOnboardingDeposit(req.driver, {
+    amount: req.body?.amount,
+    utr: req.body?.utr,
+    file: req.file,
+  });
+  res.status(201).json({ id: deposit.id, status: deposit.status });
+});
+
+router.get('/onboarding-fee/deposits/:id/receipt', requireApproved, async (req, res) => {
+  const receipt = await getOwnOnboardingDepositReceipt(req.driver, requireId(req.params.id, 'Deposit'));
+  await sendUpload(res, receipt);
 });
 
 /** Saves the driver's auto-fetched current location on their account (even while offline or pending). */
