@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapPin, Store, Star, Clock, Sparkles } from "lucide-react";
+import { MapPin, Store, Star, Sparkles } from "lucide-react";
 import { customerApi } from "../../services/customerApi";
 import { useLocation as useAppLocation } from "../../context/LocationContext";
 
@@ -67,9 +67,9 @@ const QuickCategorySellersSection = ({ categoryId, categoryName }) => {
 
   if (isLoading) {
     return (
-      <div className="px-4 pt-3 space-y-4">
+      <div className="px-3 sm:px-4 pt-3 grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         {[1, 2].map((i) => (
-          <div key={i} className="h-56 rounded-3xl bg-slate-100 animate-pulse border border-slate-200/60" />
+          <div key={i} className="h-52 rounded-2xl bg-slate-100 animate-pulse border border-slate-200/60" />
         ))}
       </div>
     );
@@ -90,17 +90,18 @@ const QuickCategorySellersSection = ({ categoryId, categoryName }) => {
   }
 
   return (
-    <div className="px-4 pt-3 space-y-4">
-      <div className="flex items-center justify-between px-1">
-        <h3 className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
-          <Sparkles size={14} className="text-amber-500" />
-          {categoryName ? `${categoryName} stores near you` : "Stores near you"}
+    <div className="px-3 sm:px-4 pt-3">
+      <div className="flex items-center justify-between gap-2 px-1 mb-3">
+        <h3 className="min-w-0 text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
+          <Sparkles size={16} className="text-orange-500 shrink-0" />
+          <span className="truncate">{categoryName ? `${categoryName} stores near you` : "Stores near you"}</span>
         </h3>
-        <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+        <span className="shrink-0 text-[11px] sm:text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-full">
           {sellers.length} {sellers.length === 1 ? "store" : "stores"}
         </span>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
       {sellers.map((seller, index) => {
         const bannerUrl =
           seller.bannerImages?.[0] ||
@@ -109,77 +110,54 @@ const QuickCategorySellersSection = ({ categoryId, categoryName }) => {
           seller.topProducts?.[0]?.image ||
           FALLBACK_BANNERS[index % FALLBACK_BANNERS.length];
 
-        const logoUrl = seller.logo || seller.shopLogo;
         const rating = seller.rating || (4.0 + (index % 8) * 0.1).toFixed(1);
-        const estTime = seller.deliveryTime || `${Math.max(10, Math.round((seller.distance || 2) * 4 + 10))}-${Math.max(15, Math.round((seller.distance || 2) * 4 + 18))} mins`;
 
         return (
           <div
             key={seller._id}
             onClick={() => handleSellerClick(seller)}
-            className="group relative bg-white rounded-3xl border border-slate-300/90 hover:border-slate-400 shadow-[0_8px_30px_rgb(0,0,0,0.07)] hover:shadow-[0_20px_40px_rgba(0,0,0,0.12)] hover:-translate-y-1 transition-all duration-300 overflow-hidden cursor-pointer active:scale-[0.995]"
+            className="group bg-white rounded-2xl border border-slate-200 shadow-[0_3px_12px_rgba(15,23,42,0.10)] hover:shadow-[0_8px_24px_rgba(15,23,42,0.14)] transition-all duration-300 overflow-hidden cursor-pointer active:scale-[0.995]"
           >
-            {/* Zomato-style Cover Banner Image */}
-            <div className="relative h-36 sm:h-44 w-full overflow-hidden bg-slate-100">
+            {/* Shop banner */}
+            <div className="aspect-[12/5] w-full overflow-hidden bg-slate-100">
               <img
                 src={bannerUrl}
                 alt={seller.shopName}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              {/* Subtle Gradient Overlay for badge legibility */}
-              <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/10" />
+            </div>
 
-              {/* Top Badges (Distance & Delivery Time) */}
-              <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                <span className="bg-emerald-600/95 backdrop-blur-md text-white text-[10.5px] font-extrabold px-2.5 py-1 rounded-full shadow-sm flex items-center gap-1">
-                  <Clock size={11} className="stroke-[2.5]" />
-                  {estTime}
-                </span>
+            {/* Name + address | rating + distance */}
+            <div className="flex items-stretch gap-3 px-3 py-2.5 sm:px-4 sm:py-3">
+              <div className="flex-1 min-w-0">
+                <h4 className="text-[15px] sm:text-lg font-bold text-slate-900 leading-tight group-hover:text-primary transition-colors truncate">
+                  {seller.shopName}
+                </h4>
+                <p className="mt-1 flex items-start gap-1.5 text-xs sm:text-[13px] font-medium text-slate-600 leading-snug">
+                  <MapPin size={14} className="shrink-0 mt-px text-slate-500" />
+                  <span className="line-clamp-2 break-words min-w-0">
+                    {seller.address || seller.locality || seller.city || "Nearby Store"}
+                  </span>
+                </p>
+              </div>
+
+              <div className="shrink-0 flex flex-col items-center justify-center gap-1.5 border-l border-slate-200 pl-3">
+                <div className="flex items-center gap-1 bg-emerald-600 text-white text-xs sm:text-[13px] font-bold px-2.5 py-0.5 rounded-full">
+                  <span>{rating}</span>
+                  <Star size={12} className="fill-white stroke-none" />
+                </div>
                 {Number.isFinite(seller.distance) && (
-                  <span className="bg-black/60 backdrop-blur-md text-white text-[10.5px] font-black px-2.5 py-1 rounded-full border border-white/20 shadow-sm flex items-center gap-1">
-                    <MapPin size={11} className="text-amber-400 stroke-[2.5]" />
+                  <span className="flex items-center gap-1 bg-slate-100 text-slate-800 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap">
+                    <MapPin size={12} className="text-orange-500 stroke-[2.5]" />
                     {seller.distance.toFixed(1)} km
                   </span>
                 )}
-              </div>
-
-              {/* Floating Shop Logo / Avatar Badge */}
-              <div className="absolute -bottom-3 left-4 w-14 h-14 rounded-2xl border-2 border-white bg-white shadow-md flex items-center justify-center overflow-hidden z-20 shrink-0">
-                {logoUrl ? (
-                  <img src={logoUrl} alt={seller.shopName} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-black text-lg">
-                    {seller.shopName?.charAt(0).toUpperCase() || <Store size={22} />}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Shop Details Body */}
-            <div className="pt-4 px-4 pb-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-base sm:text-lg font-black text-slate-900 leading-tight group-hover:text-primary transition-colors truncate">
-                      {seller.shopName}
-                    </h4>
-                  </div>
-                  <p className="text-xs font-medium text-slate-500 truncate flex items-center gap-1 mt-1">
-                    <MapPin size={12} className="shrink-0 text-slate-400" />
-                    {seller.address || seller.locality || seller.city || "Nearby Store"}
-                  </p>
-                </div>
-
-                {/* Rating Badge (Zomato Green Badge) */}
-                <div className="shrink-0 flex items-center gap-1 bg-emerald-700 text-white text-xs font-black px-2 py-0.5 rounded-lg shadow-xs">
-                  <span>{rating}</span>
-                  <Star size={11} className="fill-white stroke-none" />
-                </div>
               </div>
             </div>
           </div>
         );
       })}
+      </div>
     </div>
   );
 };
