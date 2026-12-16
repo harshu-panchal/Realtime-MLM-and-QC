@@ -8,6 +8,8 @@ const SHOP_DOCUMENTS = {
   ownerId: 'Owner ID proof (Aadhaar, PAN or similar)',
   shopPhoto: 'Photo of the shop front',
   registration: 'Business registration or GST certificate',
+  shapathLicence: 'Shapath licence',
+  msmeCertificate: 'MSME certificate (Udyam registration certificate)',
 };
 const REQUIRED_DOCUMENTS = ['ownerId', 'shopPhoto'];
 
