@@ -471,9 +471,9 @@ async function assignPersonal(order, shop, linkId, leg = 'pickup', route) {
 
 /**
  * A simple nearest-neighbour route out from the shop, through each booking's
- * trip address, for a bulk assign. Orders with no map pin keep their given
- * order, placed after every pinned one: good enough to group a driver's run
- * without needing a routing service.
+ * trip address, for a bulk assign or bulk broadcast. Orders with no map pin
+ * keep their given order, placed after every pinned one: good enough to
+ * order a run (or a broadcast sequence) without needing a routing service.
  */
 function routeOrder(shopPoint, orders, leg) {
   const pinned = [];
@@ -645,4 +645,4 @@ async function view(order, shop, leg = 'pickup') {
   };
 }
 
-export { LEGS, TASKS, OPEN_STATES, PERSONAL_OK, taskType, stateOf, schedule, logEvent, tripWindow, pickupWindow, latestDeadline, assertWorkable, setEstimate, recalculate, personalDrivers, assignPersonal, bulkAssignPersonal, onJobChange, reopen, expireWindow, cancelFor, runDueTasks, reconcile, tick, startAssignmentScheduler, view };
+export { LEGS, TASKS, OPEN_STATES, PERSONAL_OK, taskType, stateOf, schedule, logEvent, tripWindow, pickupWindow, latestDeadline, assertWorkable, setEstimate, recalculate, personalDrivers, assignPersonal, routeOrder, bulkAssignPersonal, onJobChange, reopen, expireWindow, cancelFor, runDueTasks, reconcile, tick, startAssignmentScheduler, view };

@@ -200,9 +200,13 @@ async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
 
 /**
  * Starts a broadcast to zone drivers for many selected bookings' same trip at
- * once. Each booking is asked independently, exactly as `start` would do it
- * alone; one booking failing (already taken, cancelled, no eligible driver
- * nearby, or its own-driver window still open) never stops the rest.
+ * once, in the same nearest-neighbour route order out from the shop as a
+ * personal bulk assign (assignment.routeOrder): the closest trip address is
+ * broadcast first, then whichever unbroadcast one is closest to that, and so
+ * on by straight-line distance. Each booking is still asked independently,
+ * exactly as `start` would do it alone; one booking failing (already taken,
+ * cancelled, no eligible driver nearby, or its own-driver window still open)
+ * never stops the rest.
  */
 async function bulkBroadcast(shop, codes, leg = 'pickup') {
   const uniqueCodes = [...new Set(codes)];
@@ -211,22 +215,19 @@ async function bulkBroadcast(shop, codes, leg = 'pickup') {
 
   const orders = await Order.find({ code: { $in: uniqueCodes }, 'shop.id': shop._id });
   const byCode = new Map(orders.map((o) => [o.code, o]));
+  const found = uniqueCodes.map((code) => byCode.get(code)).filter(Boolean);
+  const ordered = assignment.routeOrder(shop.location, found, leg);
 
-  const results = [];
-  for (const code of uniqueCodes) {
-    const order = byCode.get(code);
-    if (!order) {
-      results.push({ code, ok: false, error: 'Order not found' });
-      continue;
-    }
+  const results = uniqueCodes.filter((code) => !byCode.has(code)).map((code) => ({ code, ok: false, error: 'Order not found' }));
+  for (const order of ordered) {
     try {
       await start(order, shop, { leg });
-      results.push({ code, ok: true });
+      results.push({ code: order.code, ok: true });
     } catch (err) {
-      results.push({ code, ok: false, error: err.message });
+      results.push({ code: order.code, ok: false, error: err.message });
     }
   }
-  return { results };
+  return { route: ordered.map((o) => o.code), results };
 }
 
 /** For the scheduler: starts a broadcast for the order's own shop. */
