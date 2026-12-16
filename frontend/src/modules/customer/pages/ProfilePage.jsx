@@ -29,7 +29,7 @@ const ProfilePage = () => {
     const handlePaySubscriptionFromWallet = async () => {
         const fee = Number(settings?.userWeeklySubscriptionFee ?? 50);
         if (walletBalance < fee) {
-            toast.error(`Not enough wallet balance (₹${walletBalance}). Please add money to your wallet.`);
+            toast.error(`Not enough wallet balance (₹${walletBalance.toFixed(4)}). Please add money to your wallet.`);
             return;
         }
         setIsPayingFromWallet(true);
@@ -150,7 +150,7 @@ const ProfilePage = () => {
                                 <Wallet size={14} />
                                 {isPayingFromWallet
                                     ? "Please wait..."
-                                    : `Pay from Wallet • ₹${settings?.userWeeklySubscriptionFee ?? 50} (Balance ₹${walletBalance})`}
+                                    : `Pay from Wallet • ₹${settings?.userWeeklySubscriptionFee ?? 50} (Balance ₹${walletBalance.toFixed(4)})`}
                             </button>
                         )}
                     </div>
