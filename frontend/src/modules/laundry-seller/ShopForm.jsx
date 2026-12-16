@@ -9,6 +9,7 @@ export default function ShopForm({ shop, act }) {
     ownerName: shop.ownerName,
     name: shop.name,
     address: shop.address,
+    manualAddress: shop.address,
     gstin: shop.gstin,
     lat: shop.location?.lat ?? '',
     lng: shop.location?.lng ?? '',
@@ -42,10 +43,11 @@ export default function ShopForm({ shop, act }) {
     event.preventDefault()
     if (!pinned) return setMessage('Set your shop location first.')
     setBusy(true)
-    const { ownerName, name, address, gstin, lat, lng } = form
+    const { ownerName, name, address, manualAddress, gstin, lat, lng } = form
+    const finalAddress = (manualAddress || '').trim() || address
     await act('/me', {
       method: 'PUT',
-      body: { ownerName, name, address, gstin, location: { lat: Number(lat), lng: Number(lng) } },
+      body: { ownerName, name, address: finalAddress, gstin, location: { lat: Number(lat), lng: Number(lng) } },
     })
     return setBusy(false)
   }
@@ -87,8 +89,12 @@ export default function ShopForm({ shop, act }) {
         </div>
       </details>
       <label>
-        Shop address
-        <input required minLength={5} maxLength={200} {...bind('address')} />
+        Shop address (auto-filled from location)
+        <input minLength={5} maxLength={200} {...bind('address')} />
+      </label>
+      <label>
+        Shop address (type manually)
+        <input required minLength={5} maxLength={200} placeholder="Enter your shop address" {...bind('manualAddress')} />
       </label>
       <label>
         GSTIN (optional)
