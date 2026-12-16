@@ -294,7 +294,7 @@ const SellerStorefrontPage = () => {
                         <button
                           type="button"
                           onClick={() => handleCategoryClick(cat)}
-                          className="w-full text-left text-[16px] sm:text-[17px] font-bold text-slate-900 truncate"
+                          className="w-full text-left text-[17px] sm:text-[19px] font-bold text-slate-900 truncate"
                         >
                           {cat.name}
                         </button>
@@ -304,12 +304,12 @@ const SellerStorefrontPage = () => {
 
                   return (
                     <section key={cid}>
-                      <h3 className="text-[16px] sm:text-[17px] font-bold text-slate-900 truncate mb-3">{cat.name}</h3>
-                      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-x-3 gap-y-4">
+                      <h3 className="text-[17px] sm:text-[19px] font-bold text-slate-900 truncate mb-2.5 sm:mb-3">{cat.name}</h3>
+                      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
                         {!loaded
                           ? Array.from({ length: 4 }).map((_, i) => (
                               <div key={i} className="flex flex-col items-center gap-1">
-                                <div className="w-full aspect-square rounded-2xl bg-slate-100 animate-pulse" />
+                                <div className="w-full aspect-square rounded-xl sm:rounded-2xl bg-slate-100 animate-pulse" />
                                 <div className="h-3 w-3/4 rounded bg-slate-100 animate-pulse" />
                               </div>
                             ))
@@ -318,9 +318,9 @@ const SellerStorefrontPage = () => {
                                 key={sub._id}
                                 type="button"
                                 onClick={() => handleSubcategoryClick(cat, sub)}
-                                className="min-w-0 flex flex-col items-center gap-1 group active:scale-95 transition-transform"
+                                className="min-w-0 flex flex-col items-center rounded-xl sm:rounded-2xl bg-gradient-to-b from-[#FFFBF5] to-[#FDF1E2] border border-[#F3E6D3] shadow-[0_2px_6px_rgba(120,90,40,0.10)] px-1.5 pt-2 pb-1.5 sm:px-2 sm:pt-3 sm:pb-2 group active:scale-95 transition-all hover:shadow-md"
                               >
-                                <div className="w-full aspect-square rounded-2xl bg-[#FDF3E7] flex items-center justify-center overflow-hidden p-2 transition-shadow group-hover:shadow-md">
+                                <div className="w-full aspect-[4/3] flex items-center justify-center overflow-hidden">
                                   <img
                                     src={applyCloudinaryTransform(sub.image || SUB_FALLBACK_IMG, "f_auto,q_auto,w_300")}
                                     alt={sub.name}
@@ -328,7 +328,7 @@ const SellerStorefrontPage = () => {
                                     className="w-full h-full object-contain"
                                   />
                                 </div>
-                                <span className="w-full text-center text-[12px] sm:text-[13px] font-medium text-slate-800 leading-snug line-clamp-2 break-words">
+                                <span className="w-full mt-1 sm:mt-1.5 min-h-[2.5em] text-center text-[11px] sm:text-[13px] font-medium text-slate-800 leading-tight line-clamp-2 break-words">
                                   {sub.name}
                                 </span>
                               </button>
