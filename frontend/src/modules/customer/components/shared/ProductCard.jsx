@@ -319,7 +319,7 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
             </button>
 
             {/* Product image */}
-            <div className="relative w-full aspect-[5/4] overflow-hidden flex items-center justify-center px-3 pt-3 pb-1">
+            <div className="relative w-full aspect-[5/4] rounded-xl overflow-hidden flex items-center justify-center p-1">
               <img
                 ref={imageRef}
                 src={applyCloudinaryTransform(cardImage)}
@@ -331,40 +331,42 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
             </div>
 
             {/* Name */}
-            <h4 className="mt-1.5 font-bold text-slate-900 text-[13px] sm:text-[14px] leading-snug line-clamp-3 break-words">
+            <h4 className="mt-1.5 font-semibold text-slate-900 text-[13px] sm:text-[14px] leading-snug line-clamp-3 break-words">
               {product.name}
             </h4>
 
-            {/* Weight */}
-            <span className="mt-1 min-w-0 truncate text-[11px] sm:text-xs font-medium text-slate-500">{weightLabel}</span>
+            <div className="mt-auto pt-1.5">
+              {/* Weight | delivery time from seller distance */}
+              <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
+                <span className="min-w-0 max-w-full truncate text-xs sm:text-[13px] font-medium text-slate-800">{weightLabel}</span>
+                {deliveryMinutes != null && (
+                  <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                    <Clock size={12} className="stroke-[2.5]" />
+                    {deliveryMinutes} min
+                  </span>
+                )}
+              </div>
 
-            {/* Selling price + MRP */}
-            <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-              <span className="font-extrabold text-slate-900 text-[17px] sm:text-[18px] leading-none">₹{cardPrice}</span>
-              {cardMrp > cardPrice && (
-                <span className="text-[11px] sm:text-xs text-slate-400 line-through font-semibold leading-none">₹{cardMrp}</span>
-              )}
+              {/* Selling price + MRP | discount */}
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-extrabold text-slate-900 text-[17px] sm:text-[18px] leading-none">₹{cardPrice}</span>
+                  {cardMrp > cardPrice && (
+                    <span className="text-[11px] sm:text-xs text-slate-500 line-through font-semibold leading-none">₹{cardMrp}</span>
+                  )}
+                </div>
+                {cardBadge && (
+                  <span className="shrink-0 inline-flex items-center bg-[#FF8200] text-white font-bold text-[10px] sm:text-[11px] px-2 py-1 rounded-full leading-none whitespace-nowrap select-none">
+                    {cardBadge}
+                  </span>
+                )}
+              </div>
             </div>
 
-            {/* Discount */}
-            {cardBadge && (
-              <span className="mt-1 self-start inline-flex items-center bg-[#FF8200] text-white font-black text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded-md tracking-tight leading-none select-none">
-                {cardBadge}
-              </span>
-            )}
-
-            {/* Delivery time from seller distance */}
-            {deliveryMinutes != null && (
-              <span className="mt-1.5 self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-[11px] font-bold text-emerald-700">
-                <Clock size={12} className="stroke-[2.5]" />
-                {deliveryMinutes} min
-              </span>
-            )}
-
             {/* ADD / stepper */}
-            <div className="mt-auto pt-2" onClick={(e) => e.stopPropagation()}>
+            <div className="pt-2" onClick={(e) => e.stopPropagation()}>
               {showStepper ? (
-                <div className="h-9 w-full flex items-center justify-between rounded-lg text-white shadow-sm px-1 bg-blue-600">
+                <div className="h-9 w-full flex items-center justify-between rounded-xl text-white shadow-sm px-1 bg-blue-600">
                   <button onClick={handleDecrement} className="w-8 h-full flex items-center justify-center rounded-md">
                     <Minus size={15} strokeWidth={2.5} />
                   </button>
@@ -376,7 +378,7 @@ function ProductCardComponent({ product, badge, className, compact = false, neut
               ) : (
                 <button
                   onClick={onAdd}
-                  className="w-full min-h-9 py-1.5 px-2 rounded-lg border border-blue-500 bg-sky-50/60 text-blue-600 flex flex-col items-center justify-center active:scale-95 transition-all hover:bg-sky-100"
+                  className="w-full min-h-9 py-1.5 px-2 rounded-xl border border-blue-500 bg-white text-blue-600 flex flex-col items-center justify-center active:scale-95 transition-all hover:bg-sky-100"
                   title="Add to Cart"
                 >
                   <span className="flex items-center gap-1.5 text-[13px] font-extrabold leading-none tracking-wide">

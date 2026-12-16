@@ -1328,27 +1328,6 @@ const Auth = () => {
                         <p className="text-[11px] text-slate-500 font-medium">You can add products only in this category.</p>
                       </div>
                     )}
-
-                    {/* Onboarding fee notice: paid from the seller wallet after signup */}
-                    <div className="mt-4 p-4 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50/70 to-orange-50/50 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="space-y-0.5">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-full inline-block">
-                            Platform Onboarding Fee
-                          </span>
-                          <p className="text-xs text-slate-600 font-medium pt-1">
-                            Paid from your seller wallet. After signup, log in and add money (bank transfer); the fee is deducted automatically and admin approves your shop after that.
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-xl font-black text-slate-900">
-                            ₹{settings?.vendorRegistrationFee ?? 1000}
-                          </span>
-                          <p className="text-[10px] text-slate-500 font-medium">One-time registration</p>
-                        </div>
-                      </div>
-
-                    </div>
                   </div>
                 )}
 
