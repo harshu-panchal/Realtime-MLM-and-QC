@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Shirt } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { api } from './api.js'
 
 export default function Auth({ onSignedIn }) {
@@ -72,7 +72,7 @@ export default function Auth({ onSignedIn }) {
     <div className="ls-auth">
       <header className="ls-auth__hero">
         <span className="ls-auth__logo">
-          <Shirt size={30} />
+          <img src="/rlogo.png" alt="Realtime" style={{ width: 48, height: 'auto' }} />
         </span>
         <h1>Grow your laundry business</h1>
         <p>Get orders from customers near your shop.</p>

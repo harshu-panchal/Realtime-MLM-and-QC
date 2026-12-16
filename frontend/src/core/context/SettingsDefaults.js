@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS = {
   currencyCode: "INR",
   timezone: "Asia/Kolkata",
   logoUrl: "/rlogo.png",
-  faviconUrl: "/rlogo.png",
+  faviconUrl: "/logo.png",
   customerSplashImage: "",
   deliverySplashImage: "",
   primaryColor: "var(--primary)",
