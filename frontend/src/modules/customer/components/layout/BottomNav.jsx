@@ -1,14 +1,12 @@
 import React from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Home, LayoutGrid, CalendarCheck, User, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '../../context/CartContext';
-import { motion } from 'framer-motion';
 
 // Class names are written out in full so Tailwind can detect them.
 const SHOP_THEME = {
     activeItem: 'bg-[#fff0e6] text-[#ff5500] shadow-[0_-3px_10px_rgba(255,85,0,0.14)]',
-    cartButton: 'from-[#ff5500] to-[#ff7700] shadow-[0_10px_25px_rgba(255,85,0,0.5)]',
 };
 
 const isRouteActive = (itemPath, currentPath) => {
@@ -42,14 +40,13 @@ const isRouteActive = (itemPath, currentPath) => {
 
 const BottomNav = () => {
     const location = useLocation();
-    const navigate = useNavigate();
     const { cartCount } = useCart();
     const theme = SHOP_THEME;
 
     const navItems = [
         { label: 'Home', icon: Home, path: '/' },
         { label: 'Categories', icon: LayoutGrid, path: '/categories' },
-        { label: 'Cart', icon: ShoppingCart, path: '/checkout' },
+        { label: 'Cart', icon: ShoppingCart, path: '/checkout', badge: cartCount },
         { label: 'Orders', icon: CalendarCheck, path: '/orders' },
         { label: 'Account', icon: User, path: '/profile' },
     ];
@@ -60,26 +57,6 @@ const BottomNav = () => {
             style={{ marginBottom: "var(--app-safe-bottom, 0px)" }}
         >
             <div className="relative max-w-lg mx-auto flex items-end rounded-[26px] border border-slate-100 bg-white px-2 py-2 shadow-[0_6px_28px_rgba(15,23,42,0.16)] pointer-events-auto">
-
-                {/* Center Elevated Cart Button (sits high enough to clear a raised active tab) */}
-                <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-8 z-20">
-                    <motion.button
-                        whileTap={{ scale: 0.9 }}
-                        onClick={() => navigate(cartCount > 0 ? '/checkout' : '/orders')}
-                        className={cn(
-                            "w-12 h-12 rounded-full bg-gradient-to-tr text-white flex items-center justify-center border-[3.5px] border-white transition-all cursor-pointer hover:scale-105 active:scale-95",
-                            theme.cartButton
-                        )}
-                        title="View Cart"
-                    >
-                        <ShoppingCart size={19} className="text-white" strokeWidth={2.3} />
-                    </motion.button>
-                    {cartCount > 0 && (
-                        <div className="absolute -top-1 -right-1 bg-red-500 text-white font-black text-[9px] w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shadow-md pointer-events-none animate-in zoom-in">
-                            {cartCount > 99 ? '99+' : cartCount}
-                        </div>
-                    )}
-                </div>
 
                 {/* 5 Icons */}
                 {navItems.map((item) => {
@@ -94,13 +71,18 @@ const BottomNav = () => {
                         >
                             <span
                                 className={cn(
-                                    "flex items-center justify-center rounded-full transition-all duration-200",
+                                    "relative flex items-center justify-center rounded-full transition-all duration-200",
                                     isActive
                                         ? cn("-mt-7 h-12 w-12 border-[5px] border-white", theme.activeItem)
                                         : "h-7 w-7 text-slate-500"
                                 )}
                             >
                                 <item.icon size={21} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
+                                {item.badge > 0 && (
+                                    <span className="absolute -top-1.5 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-black leading-none flex items-center justify-center border-2 border-white">
+                                        {item.badge > 99 ? '99+' : item.badge}
+                                    </span>
+                                )}
                             </span>
                             <span className={cn("text-[11px] whitespace-nowrap leading-none", isActive ? "text-slate-900 font-extrabold" : "text-slate-500 font-medium")}>
                                 {item.label}

@@ -338,7 +338,7 @@ function SettlementsTab() {
                 <div className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="text-xs font-semibold text-slate-600 space-y-0.5">
                         <p>Automatic settlement: <b className={cfg.enabled ? 'text-emerald-600' : 'text-rose-600'}>{cfg.enabled ? `ON, daily at ${cfg.time} (${cfg.timezone})` : 'OFF'}</b></p>
-                        <p>Minimum settlement {inr(cfg.minAmount)} • Seller keeps {inr(cfg.keepBalance)} for commission • Payout provider: <b className={cfg.providerConfigured ? 'text-emerald-600' : 'text-amber-600'}>{cfg.providerConfigured ? 'RazorpayX connected' : 'Not connected (pay manually and enter UTR)'}</b></p>
+                        <p>Minimum settlement {inr(cfg.minAmount)} • Seller keeps {inr(cfg.keepBalance)} for commission • Payout provider: <b className={cfg.providerConfigured ? 'text-emerald-600' : 'text-amber-600'}>{cfg.providerConfigured ? 'Connected' : 'Not connected (pay manually and enter UTR)'}</b></p>
                         <p className="text-slate-400">Change time / minimum in Admin Settings → Wallet & Settlement.</p>
                     </div>
                     <button type="button" onClick={runNow} disabled={running} className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white hover:bg-slate-800 disabled:opacity-60">

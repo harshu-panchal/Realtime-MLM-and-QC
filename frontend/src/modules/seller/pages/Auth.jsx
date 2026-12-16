@@ -663,7 +663,7 @@ const Auth = () => {
         const onboardingFee = Number(settings?.vendorRegistrationFee ?? 1000);
         toast.success(
           onboardingFee > 0
-            ? `Application submitted. Please log in and add ₹${onboardingFee} to your wallet for the onboarding fee. Admin approves your shop after the fee is paid.`
+            ? "Application submitted. Please log in to continue."
             : "Application submitted. Login is enabled only after admin approval.",
         );
         navigate("/seller/pending-approval", {

@@ -160,7 +160,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const [isSubmittingWd, setIsSubmittingWd] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
 
-    // ---- Weekly subscription (same APIs as the Profile page: wallet or Razorpay) ----
+    // ---- Weekly subscription (same API as the Profile page: paid from wallet) ----
     const [profileInfo, setProfileInfo] = useState(null);
     const [isPayingSub, setIsPayingSub] = useState(false);
     const subFee = Number(settings?.userWeeklySubscriptionFee ?? 50);
@@ -169,7 +169,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
 
     const paySubscriptionFromWallet = async () => {
         if (Number(balanceBreakdown.main || 0) < subFee) {
-            showToast(`Not enough wallet balance (₹${Number(balanceBreakdown.main || 0).toFixed(2)}). Please pay online.`, 'error');
+            showToast(`Not enough wallet balance (₹${Number(balanceBreakdown.main || 0).toFixed(2)}). Please add money to your wallet.`, 'error');
             return;
         }
         setIsPayingSub(true);
@@ -180,71 +180,6 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
         } catch (err) {
             showToast(err?.response?.data?.message || 'Failed to pay from wallet', 'error');
         } finally {
-            setIsPayingSub(false);
-        }
-    };
-
-    const loadRazorpay = () => new Promise((resolve) => {
-        if (window.Razorpay) return resolve(true);
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.async = true;
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-    });
-
-    const paySubscriptionOnline = async () => {
-        setIsPayingSub(true);
-        try {
-            if (!(await loadRazorpay())) {
-                showToast('Payment gateway failed to load. Please check your internet connection.', 'error');
-                setIsPayingSub(false);
-                return;
-            }
-            const res = await customerApi.createSubscriptionOrder({ phone: profileInfo?.phone });
-            const r = res.data?.result || {};
-            if (r.exempt) {
-                showToast('No subscription fee is required right now.', 'info');
-                setIsPayingSub(false);
-                return;
-            }
-            if (!r.razorpayOrderId) throw new Error('Unable to create subscription order');
-            const rzp = new window.Razorpay({
-                key: r.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-                amount: Math.round(Number(r.amount || 0) * 100),
-                currency: r.currency || 'INR',
-                name: settings?.appName || 'Weekly Subscription',
-                description: 'Weekly Subscription (Saturday-to-Saturday)',
-                order_id: r.razorpayOrderId,
-                prefill: { name: profileInfo?.name || 'Customer', contact: profileInfo?.phone || '' },
-                theme: { color: '#f97316' },
-                handler: async (pr) => {
-                    try {
-                        await customerApi.verifySubscriptionPayment({
-                            razorpay_order_id: pr.razorpay_order_id,
-                            razorpay_payment_id: pr.razorpay_payment_id,
-                            razorpay_signature: pr.razorpay_signature,
-                            phone: profileInfo?.phone,
-                            customerId: profileInfo?._id || profileInfo?.id,
-                        });
-                        showToast('Weekly subscription activated!', 'success');
-                        setReloadKey((k) => k + 1);
-                    } catch (err) {
-                        showToast(err?.response?.data?.message || 'Payment verification failed', 'error');
-                    } finally {
-                        setIsPayingSub(false);
-                    }
-                },
-                modal: { ondismiss: () => setIsPayingSub(false) },
-            });
-            rzp.on('payment.failed', (resp) => {
-                showToast(resp?.error?.description || 'Payment failed', 'error');
-                setIsPayingSub(false);
-            });
-            rzp.open();
-        } catch (err) {
-            showToast(err?.response?.data?.message || err.message || 'Failed to start payment', 'error');
             setIsPayingSub(false);
         }
     };
@@ -571,7 +506,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                             )}
                         </div>
                         {!isSubActive && (
-                            <div className="grid grid-cols-2 gap-2 pt-1">
+                            <div className="grid grid-cols-1 gap-2 pt-1">
                                 <button
                                     type="button"
                                     onClick={paySubscriptionFromWallet}
@@ -579,14 +514,6 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                                     className="py-2.5 rounded-xl border-2 border-orange-500 bg-white text-orange-600 text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
                                 >
                                     {isPayingSub ? 'Please wait...' : `Pay from Wallet • ₹${subFee}`}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={paySubscriptionOnline}
-                                    disabled={isPayingSub || loading}
-                                    className="py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-black uppercase tracking-wider disabled:opacity-60"
-                                >
-                                    {isPayingSub ? 'Please wait...' : `Pay Online • ₹${subFee}`}
                                 </button>
                             </div>
                         )}

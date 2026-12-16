@@ -9,20 +9,6 @@ import { useAuth } from '@core/context/AuthContext';
 import { toast } from 'sonner';
 import { customerApi } from '../services/customerApi';
 
-const loadRazorpayScript = () => {
-    return new Promise((resolve) => {
-        if (window.Razorpay) {
-            resolve(true);
-            return;
-        }
-        const script = document.createElement("script");
-        script.src = "https://checkout.razorpay.com/v1/checkout.js";
-        script.async = true;
-        script.onload = () => resolve(true);
-        script.onerror = () => resolve(false);
-        document.body.appendChild(script);
-    });
-};
 import { useSettings } from '@core/context/SettingsContext';
 import { useTranslation } from '@core/context/LanguageContext';
 import CartPage from './CartPage';
@@ -31,83 +17,19 @@ import { cn } from '@/lib/utils';
 const ProfilePage = () => {
     const navigate = useNavigate();
     const { user, logout, refreshUser, updateUser } = useAuth();
-    const [isRenewing, setIsRenewing] = React.useState(false);
 
     // Active only if status is active AND not past expiry (cron may not have run yet).
     const weeklySub = user?.weeklySubscription || {};
     const isSubActive =
         weeklySub.status === 'active' && weeklySub.expiresAt && new Date(weeklySub.expiresAt) > new Date();
 
-    const handleRenewSubscription = async () => {
-        setIsRenewing(true);
-        try {
-            const isLoaded = await loadRazorpayScript();
-            if (!isLoaded) {
-                toast.error("Payment gateway failed to load. Please check your internet connection.");
-                setIsRenewing(false);
-                return;
-            }
-
-            const res = await customerApi.createSubscriptionOrder({ phone: user?.phone });
-            const result = res.data?.result || {};
-
-            // Fee is 0 → nothing to pay.
-            if (result.exempt) {
-                toast.success("No subscription fee is required right now.");
-                setIsRenewing(false);
-                return;
-            }
-            if (!result.razorpayOrderId) throw new Error("Unable to create subscription order");
-
-            const rzp = new window.Razorpay({
-                key: result.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-                amount: Math.round(Number(result.amount || 0) * 100),
-                currency: result.currency || "INR",
-                name: appName,
-                description: "Weekly Subscription (Saturday-to-Saturday)",
-                order_id: result.razorpayOrderId,
-                prefill: { name: user?.name || "Customer", contact: user?.phone || "" },
-                theme: { color: "#f97316" },
-                handler: async (paymentResponse) => {
-                    try {
-                        const verifyRes = await customerApi.verifySubscriptionPayment({
-                            razorpay_order_id: paymentResponse.razorpay_order_id,
-                            razorpay_payment_id: paymentResponse.razorpay_payment_id,
-                            razorpay_signature: paymentResponse.razorpay_signature,
-                            phone: user?.phone,
-                            customerId: user?._id || user?.id,
-                        });
-                        const updated = verifyRes.data?.result?.customer;
-                        if (updated?.weeklySubscription) {
-                            updateUser({ weeklySubscription: updated.weeklySubscription });
-                        }
-                        await refreshUser?.();
-                        toast.success("Subscription activated successfully!");
-                    } catch (error) {
-                        toast.error(error?.response?.data?.message || "Payment verification failed");
-                    } finally {
-                        setIsRenewing(false);
-                    }
-                },
-                modal: { ondismiss: () => setIsRenewing(false) },
-            });
-            rzp.on("payment.failed", (response) => {
-                toast.error(response?.error?.description || "Payment failed");
-                setIsRenewing(false);
-            });
-            rzp.open();
-        } catch (error) {
-            toast.error(error?.response?.data?.message || error.message || "Failed to start payment");
-            setIsRenewing(false);
-        }
-    };
     // Weekly subscription paid from the customer's wallet.
     const [isPayingFromWallet, setIsPayingFromWallet] = React.useState(false);
     const walletBalance = Number(user?.walletBalance || 0);
     const handlePaySubscriptionFromWallet = async () => {
         const fee = Number(settings?.userWeeklySubscriptionFee ?? 50);
         if (walletBalance < fee) {
-            toast.error(`Not enough wallet balance (₹${walletBalance}). Please pay online.`);
+            toast.error(`Not enough wallet balance (₹${walletBalance}). Please add money to your wallet.`);
             return;
         }
         setIsPayingFromWallet(true);
@@ -221,20 +143,8 @@ const ProfilePage = () => {
                         {!isSubActive && Number(settings?.userWeeklySubscriptionFee ?? 50) > 0 && (
                             <button
                                 type="button"
-                                onClick={handleRenewSubscription}
-                                disabled={isRenewing}
-                                className="w-full mt-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black uppercase tracking-wider transition-colors disabled:opacity-60"
-                            >
-                                {isRenewing
-                                    ? "Please wait..."
-                                    : `${weeklySub.expiresAt ? 'Renew' : 'Activate'} Now • ₹${settings?.userWeeklySubscriptionFee ?? 50}`}
-                            </button>
-                        )}
-                        {!isSubActive && Number(settings?.userWeeklySubscriptionFee ?? 50) > 0 && (
-                            <button
-                                type="button"
                                 onClick={handlePaySubscriptionFromWallet}
-                                disabled={isPayingFromWallet || isRenewing}
+                                disabled={isPayingFromWallet}
                                 className="w-full py-2.5 rounded-xl border-2 border-orange-500 bg-white hover:bg-orange-50 text-orange-600 text-xs font-black uppercase tracking-wider transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
                             >
                                 <Wallet size={14} />

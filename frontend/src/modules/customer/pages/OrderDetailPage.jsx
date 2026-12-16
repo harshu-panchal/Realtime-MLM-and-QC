@@ -128,20 +128,6 @@ const getTrackingRoutePhase = (order) => {
   return isDeliveryPhase ? "delivery" : "pickup";
 };
 
-const loadRazorpayScript = () => {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-};
-
 const matchesOrderIdentifier = (payloadOrderId, identifiers = []) => {
   const normalizedPayloadId = String(payloadOrderId || "").trim();
   if (!normalizedPayloadId) return false;
@@ -807,78 +793,6 @@ const OrderDetailPage = () => {
     setReturnImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleRetryPayment = async () => {
-    try {
-      if (!order) return;
-      const paymentRef =
-        Number(order.checkoutGroupSize || 1) > 1
-          ? (order.checkoutGroupId || order.orderId)
-          : order.orderId;
-      
-      const toastId = toast.loading("Initiating payment...");
-      
-      const response = await customerApi.createPaymentOrder({
-        orderRef: paymentRef,
-      });
-      
-      if (!response.data.success) {
-        toast.error(response.data.message || "Failed to initiate payment", { id: toastId });
-        return;
-      }
-      
-      const paymentData = response.data.result;
-      const merchantOrderId = paymentData?.rawGatewayResponse?.merchantOrderId;
-      const amountPaise = paymentData?.rawGatewayResponse?.amount;
-      const razorpayOrderId = paymentData?.rawGatewayResponse?.razorpayOrderId;
-
-      if (!razorpayOrderId) {
-        toast.error("Razorpay Order ID not received from backend", { id: toastId });
-        return;
-      }
-
-      const isLoaded = await loadRazorpayScript();
-      if (!isLoaded) {
-        toast.error("Razorpay SDK failed to load. Are you online?", { id: toastId });
-        return;
-      }
-
-      toast.dismiss(toastId);
-
-      const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_b0PSRa7kNhbHj3",
-        amount: amountPaise,
-        currency: "INR",
-        name: settings?.appName || "App",
-        description: `Payment for Order ${paymentRef}`,
-        order_id: razorpayOrderId,
-        handler: function (response) {
-          toast.success("Payment Successful! Verifying...");
-          navigate(`/payment-status?merchantOrderId=${merchantOrderId}&paymentId=${response.razorpay_payment_id}`);
-        },
-        prefill: {
-          contact: order?.deliveryAddress?.phone || "",
-        },
-        theme: {
-          color: settings?.primaryColor || "#000000",
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", function (response) {
-        toast.error(response.error.description || "Payment failed");
-      });
-      rzp.open();
-      
-    } catch (err) {
-      console.error("[OrderDetailPage] Retry payment error:", err);
-      toast.error(
-        err?.response?.data?.message ||
-        err?.message ||
-        "Unable to start payment. Please try again later.",
-      );
-    }
-  };
-
   if (!order) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-white">
@@ -910,38 +824,6 @@ const OrderDetailPage = () => {
       </div>
 
       <div className="max-w-2xl mx-auto px-4 py-4 space-y-4">
-        {/* Payment Required Card - Only for Online Pending Orders */}
-        {isAwaitingOnlinePayment && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-brand-50 rounded-3xl p-5 shadow-sm border border-brand-100 relative overflow-hidden"
-          >
-            <div className="absolute top-0 right-0 p-4 opacity-10">
-              <CreditCard size={64} className="text-brand-600" />
-            </div>
-            <div className="relative z-10 flex items-center justify-between gap-4">
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
-                  <h3 className="text-sm font-black text-brand-900 uppercase tracking-tight">Payment Required</h3>
-                </div>
-                <p className="text-xs text-brand-700 font-medium leading-relaxed">
-                  Complete your payment of <span className="font-bold">₹{order.pricing.total}</span> to proceed with this order.
-                </p>
-              </div>
-              <button
-                onClick={handleRetryPayment}
-                className="bg-black  hover:bg-brand-700 text-primary-foreground px-5 py-2.5 rounded-xl text-xs font-black shadow-lg shadow-brand-200 transition-all active:scale-95 flex items-center gap-2 uppercase tracking-wide shrink-0"
-              >
-                Pay Now <ArrowRight size={14} />
-              </button>
-            </div>
-          </motion.div>
-        )}
-
-
-
         {/* E-commerce orders get a shipment-tracking timeline instead of the
             hyperlocal rider progress bar/OTP UI — no live GPS or proximity
             handoff is possible for a nationwide courier shipment. */}

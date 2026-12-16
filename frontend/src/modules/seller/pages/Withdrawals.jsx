@@ -215,7 +215,7 @@ const Withdrawals = () => {
     const commissionDetails = (t) =>
         t.type === 'Wallet Recharge' ? 'Wallet Recharge' : t.type === 'Wallet Deposit' ? 'Wallet Deposit (Bank Transfer)' : t.type === 'Order Payment' ? `Wallet Payment • Order #${t.orderId || '-'}${t.status === 'Pending' ? ' (on hold till delivery OTP)' : t.status === 'Failed' ? ' (order cancelled)' : ''}` : t.type === 'Seller Subscription' ? 'Seller Subscription' : t.type === 'Seller Daily Subscription' ? 'Daily Subscription (order day)' : t.type === 'Seller Onboarding Fee' ? 'Onboarding Fee' : `Commission • Order #${t.orderId || '-'}`;
     const commissionPayment = (t) =>
-        t.type === 'Wallet Recharge' ? 'Razorpay' : t.type === 'Wallet Deposit' ? 'Bank Transfer' : t.type === 'Order Payment' ? 'Customer Wallet' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription' || t.type === 'Seller Onboarding Fee') ? 'Wallet' : (t.paymentMode || '-');
+        t.type === 'Wallet Recharge' ? 'Online Payment' : t.type === 'Wallet Deposit' ? 'Bank Transfer' : t.type === 'Order Payment' ? 'Customer Wallet' : (t.type === 'Seller Subscription' || t.type === 'Seller Daily Subscription' || t.type === 'Seller Onboarding Fee') ? 'Wallet' : (t.paymentMode || '-');
     const wdStatusCls = (status) =>
         status === 'Settled' ? 'bg-emerald-100 text-emerald-700' : (status === 'Pending' || status === 'Processing') ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700';
 

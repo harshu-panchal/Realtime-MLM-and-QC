@@ -62,7 +62,7 @@ const DEFAULTS = {
             <p>We access your location data only when you choose your delivery address or track live order delivery. We do not track your location in the background when the app is closed.</p>
 
             <h3>4. Sharing with Third Parties</h3>
-            <p>We never sell your personal data. We only share essential delivery information (name, address, phone number) with assigned Delivery Partners and Sellers to fulfill your order. Payments are securely processed through RBI-approved payment gateways (such as Razorpay/UPI).</p>
+            <p>We never sell your personal data. We only share essential delivery information (name, address, phone number) with assigned Delivery Partners and Sellers to fulfill your order. Payments are securely processed through RBI-approved payment gateways (such as UPI).</p>
 
             <h3>5. Data Security & Storage</h3>
             <p>All sensitive information, passwords, and tokens are encrypted using industry-standard protocols (SSL/TLS and SHA-256). You have the right to edit your profile or request account deletion at any time via Settings.</p>`,
