@@ -9,7 +9,16 @@ import PayBreakdown from './PayBreakdown.jsx'
 const PAID_BY = { online: 'Paid online', wallet: 'Paid by wallet' }
 
 /** A new request, docked to the bottom of the Jobs screen with everything about the booking. */
-export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) {
+export default function OfferSheet({
+  offer,
+  today,
+  busy,
+  onAccept,
+  onDecline,
+  onAcceptStop,
+  onDeclineStop,
+  busyStopId,
+}) {
   // The booked items only come with the job's own details.
   const { data } = useResource(`/jobs/${offer.id}`)
   const { position } = useDriverLocation() ?? {}
@@ -57,17 +66,39 @@ export default function OfferSheet({ offer, today, busy, onAccept, onDecline }) 
         {offer.routeStops?.length > 1 && (
           <>
             <h3>This run · {offer.routeStops.length} bookings</h3>
-            <dl className="offer__details">
+            <ul className="offer__stops">
               {offer.routeStops.map((s) => (
-                <div key={s.code}>
-                  <dt>{s.current ? `#${s.code} · this one` : `#${s.code}`}</dt>
-                  <dd>
-                    {s.address}
-                    {s.pieces ? ` · ${plural(s.pieces, 'piece')}` : ''}
-                  </dd>
-                </div>
+                <li key={s.code} className="offer__stop">
+                  <div className="offer__stop-info">
+                    <strong>{s.current ? `#${s.code} · this one` : `#${s.code}`}</strong>
+                    <span>
+                      {s.address}
+                      {s.pieces ? ` · ${plural(s.pieces, 'piece')}` : ''}
+                    </span>
+                  </div>
+                  {!s.current && s.status === 'offered' && (
+                    <div className="offer__stop-actions">
+                      <button
+                        type="button"
+                        className="button button--outline button--small"
+                        disabled={busy || busyStopId === s.id}
+                        onClick={() => onDeclineStop(s.id)}
+                      >
+                        Decline
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--blue button--small"
+                        disabled={busy || busyStopId === s.id}
+                        onClick={() => onAcceptStop(s.id)}
+                      >
+                        Accept
+                      </button>
+                    </div>
+                  )}
+                </li>
               ))}
-            </dl>
+            </ul>
           </>
         )}
         {data?.items?.length > 0 && (

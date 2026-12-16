@@ -391,7 +391,7 @@ async function recalculate(order, leg = 'pickup') {
 // ---------------------------------------------------------------- personal drivers
 
 /** The seller's own drivers with whether each could take this trip now. */
-async function personalDrivers(shopId, order, leg = 'pickup') {
+async function personalDrivers(shopId, order, leg = 'pickup', { allowSameSlot = false } = {}) {
   const settings = await getSettings();
   const links = await SellerDriverLink.find({ shop: shopId, status: 'active', driver: { $ne: null } });
   const drivers = await Driver.find({ _id: { $in: links.map((l) => l.driver) } });
@@ -409,6 +409,7 @@ async function personalDrivers(shopId, order, leg = 'pickup') {
         slotLabel,
         maxActive: settings.assignment.maxActiveBookings,
         leg,
+        allowSameSlot,
       });
       return {
         linkId: link.id,
@@ -434,8 +435,10 @@ async function assignPersonal(order, shop, linkId, leg = 'pickup', route) {
   const settings = await getSettings();
   if (!settings.assignment.personalDriversEnabled) throw new HttpError(403, 'Personal drivers are switched off right now.');
 
-  // Ownership comes from the seller's own links, never from the request.
-  const rows = await personalDrivers(shop._id, order, leg);
+  // Ownership comes from the seller's own links, never from the request. A
+  // bulk route deliberately puts several stops of the same slot on one
+  // driver, so that pairing is not treated as a time-slot conflict here.
+  const rows = await personalDrivers(shop._id, order, leg, { allowSameSlot: Boolean(route) });
   const row = rows.find((r) => r.linkId === String(linkId));
   if (!row) throw new HttpError(404, 'Driver not found');
   if (!row.eligible) throw new HttpError(409, `${row.name} cannot take this booking: ${row.reason}.`);

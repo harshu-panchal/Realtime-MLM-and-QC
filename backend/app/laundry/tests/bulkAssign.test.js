@@ -88,6 +88,12 @@ async function slotIn(minutes) {
  * sits at a known, increasing distance from the shop at (0, 0). */
 async function makeOrder(shop, offset, minutes = 90) {
   const slot = await slotIn(minutes);
+  return makeOrderInSlot(shop, offset, slot);
+}
+
+/** Like `makeOrder`, but placed into a slot the caller already created, so
+ * several orders can share the exact same day and time slot. */
+async function makeOrderInSlot(shop, offset, slot) {
   seq += 1;
   return Order.create({
     code: `FF-B${seq}`,
@@ -175,6 +181,33 @@ describe('Bulk assign', () => {
     const [farAfter, nearAfter] = await Promise.all([fresh(far), fresh(near)]);
     assert.equal(farAfter.assignment.state, 'PERSONAL_ASSIGNED');
     assert.equal(nearAfter.assignment.state, 'PERSONAL_ASSIGNED');
+  });
+
+  it('assigns two bookings in the same time slot to one driver without a false conflict', async () => {
+    // Its own driver, so these jobs don't eat into the shared driver's
+    // active-booking budget used by the other tests in this file.
+    const driver = await Driver.create({ name: 'Sejal', phone: '9876500003', status: 'approved', online: true });
+    const link = await SellerDriverLink.create({
+      shop: who.shop._id,
+      driver: driver._id,
+      phone: driver.phone,
+      name: 'Sejal',
+      status: 'active',
+    });
+    const slot = await slotIn(90);
+    const first = await makeOrderInSlot(who.shop, 0.01, slot);
+    const second = await makeOrderInSlot(who.shop, 0.02, slot);
+
+    const { status, data } = await bulkAssign([first.code, second.code], link.id);
+    assert.equal(status, 200);
+    assert.deepEqual(
+      data.results.map((r) => r.ok),
+      [true, true],
+    );
+
+    const [firstAfter, secondAfter] = await Promise.all([fresh(first), fresh(second)]);
+    assert.equal(firstAfter.assignment.state, 'PERSONAL_ASSIGNED');
+    assert.equal(secondAfter.assignment.state, 'PERSONAL_ASSIGNED');
   });
 
   it('reports a per-booking failure without failing the rest', async () => {

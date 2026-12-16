@@ -114,6 +114,7 @@ function Dashboard() {
   }
   const showToast = useToast()
   const [busy, setBusy] = useState(false)
+  const [busyStopId, setBusyStopId] = useState('')
   const { busyId: busyInviteId, answerInvite } = useInviteAction(reload)
   const [dismissedIds, setDismissedIds] = useState(() => new Set())
 
@@ -161,6 +162,20 @@ function Dashboard() {
       await request(`/jobs/${offer.id}/accept`, { method: 'POST' })
       navigate(`/jobs/${offer.id}`)
     }, 'Added to your jobs')
+
+  // Accepts or declines another stop of the same run, shown alongside the
+  // current offer, without opening it or touching the main offer's state.
+  const actOnStop = async (jobId, action) => {
+    setBusyStopId(jobId)
+    try {
+      await request(`/jobs/${jobId}/${action}`, { method: 'POST' })
+      showToast(action === 'accept' ? 'Added to your jobs' : 'Request declined')
+    } catch (err) {
+      showToast(err.message)
+    }
+    await reload()
+    setBusyStopId('')
+  }
 
   return (
     <main className="screen">
@@ -284,6 +299,9 @@ function Dashboard() {
           busy={busy}
           onAccept={accept}
           onDecline={decline}
+          onAcceptStop={(jobId) => actOnStop(jobId, 'accept')}
+          onDeclineStop={(jobId) => actOnStop(jobId, 'decline')}
+          busyStopId={busyStopId}
         />
       ) : (
         visibleZoneRequest && (

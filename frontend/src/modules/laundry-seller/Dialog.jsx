@@ -19,6 +19,7 @@ export default function Dialog({ title, message, submitLabel, danger, disabled, 
     setError('')
     try {
       await onSubmit()
+      setBusy(false)
       onClose()
     } catch (err) {
       setError(err.message)

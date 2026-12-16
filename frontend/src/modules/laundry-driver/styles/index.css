@@ -314,6 +314,12 @@ html[data-nav='fade']::view-transition-new(screen) {
   color: var(--ink);
 }
 
+:where(.driver-app) .button--small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
 :where(.driver-app) .button:disabled,
 :where(.driver-app) .button[aria-disabled='true'] {
   opacity: 0.55;

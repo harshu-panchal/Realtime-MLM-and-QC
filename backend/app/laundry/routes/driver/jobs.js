@@ -42,6 +42,7 @@ async function routeStops(job) {
     'route orderId type status tripStatus customer pieces',
   );
   return siblings.map((s) => ({
+    id: s.id,
     seq: s.route.seq,
     code: s.orderId,
     current: s.id === job.id,

@@ -307,6 +307,43 @@
   font-weight: 600;
 }
 
+:where(.driver-app) .offer__stops {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:where(.driver-app) .offer__stop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+:where(.driver-app) .offer__stop:last-child {
+  border-bottom: none;
+}
+
+:where(.driver-app) .offer__stop-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:where(.driver-app) .offer__stop-info span {
+  color: var(--subtle);
+  font-size: 12px;
+}
+
+:where(.driver-app) .offer__stop-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
 :where(.driver-app) .offer__top {
   display: flex;
   align-items: center;

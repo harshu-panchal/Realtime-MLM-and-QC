@@ -23,13 +23,17 @@ async function openJobsByDriver(driverIds) {
  * The reason a driver cannot take a trip (`leg`: pickup or delivery) on `day`
  * in `slotLabel`, or null. `open` is that driver's open jobs.
  */
-function whyNot(driver, { open = [], day, slotLabel, maxActive, needOnline = true, leg = 'pickup' }) {
+function whyNot(driver, { open = [], day, slotLabel, maxActive, needOnline = true, leg = 'pickup', allowSameSlot = false }) {
   if (driver.status !== 'approved') return driver.status === 'blocked' ? 'Suspended' : 'Not verified yet';
   if (driver.laundryEnabled === false) return 'Laundry trips are switched off';
   if (licenceExpiry(driver).expired) return 'Driving licence expired';
   if (needOnline && !driver.online) return 'Offline';
   if (open.length >= maxActive) return 'Has too many active bookings';
-  if (slotLabel && open.some((job) => job.type === leg && job.day === day && job.slotLabel === slotLabel)) {
+  if (
+    !allowSameSlot &&
+    slotLabel &&
+    open.some((job) => job.type === leg && job.day === day && job.slotLabel === slotLabel)
+  ) {
     return `Has another ${leg} in this time slot`;
   }
   return null;
