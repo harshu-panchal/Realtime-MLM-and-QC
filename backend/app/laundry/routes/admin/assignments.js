@@ -6,7 +6,6 @@ import { JobEvent } from '../../models/JobEvent.js';
 import * as trips from '../../services/trips.js';
 import { pageLimit } from '../../utils/query.js';
 import { Driver } from '../../models/Driver.js';
-import { Zone } from '../../models/Zone.js';
 import { SellerDriverLink } from '../../models/SellerDriverLink.js';
 import { Job } from '../../models/Job.js';
 import { OPEN_JOB } from '../../services/orders.js';
@@ -30,7 +29,6 @@ router.get('/broadcasts', async (req, res) => {
     broadcasts: rows.map((b) => ({
       id: b.id,
       booking: b.orderCode,
-      zone: b.zoneName,
       attempt: b.attempt,
       status: b.status,
       drivers: b.targets.length,
@@ -56,7 +54,6 @@ router.get('/escalations', async (_req, res) => {
     bookings: orders.map((o) => ({
       code: o.code,
       shop: o.shop?.name ?? '',
-      zone: o.zone?.name ?? '',
       area: o.area,
       pickupDay: o.pickupDay ?? null,
       // Which trip no driver took: the pickup, or the return delivery.
@@ -110,13 +107,11 @@ router.put('/settings', async (req, res) => {
  * seller has them linked, and "independent" otherwise. Filtering is on the screen.
  */
 router.get('/drivers', async (_req, res) => {
-  const [drivers, links, zones, open] = await Promise.all([
+  const [drivers, links, open] = await Promise.all([
     Driver.find().sort({ createdAt: -1 }).limit(1000),
     SellerDriverLink.find({ status: 'active' }).populate('shop', 'name'),
-    Zone.find().select('name'),
     Job.aggregate([{ $match: { status: { $in: OPEN_JOB } } }, { $group: { _id: '$driver', count: { $sum: 1 } } }]),
   ]);
-  const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const busy = new Map(open.map((row) => [String(row._id), row.count]));
   const sellersOf = new Map();
   for (const link of links) {
@@ -140,30 +135,20 @@ router.get('/drivers', async (_req, res) => {
         sellers,
         online: Boolean(d.online),
         laundryEnabled: d.laundryEnabled !== false,
-        zones: d.serviceZones.map((z) => ({ id: String(z), name: zoneName.get(String(z)) ?? 'Removed zone' })),
         activeBookings: busy.get(d.id) ?? 0,
         vehicle: { type: d.vehicle?.type ?? '', plate: d.vehicle?.plate ?? '' },
       };
     }),
-    zones: zones.map((z) => ({ id: z.id, name: z.name })),
   });
 });
 
-/** Which zones a driver serves, and whether they take laundry trips at all. */
+/** Whether a driver takes laundry trips at all. */
 router.post('/drivers/:id/service', async (req, res) => {
   const driver = await Driver.findById(requireId(req.params.id, 'Driver'));
   if (!driver) throw new HttpError(404, 'Driver not found');
-  const { serviceZones, laundryEnabled } = req.body ?? {};
+  const { laundryEnabled } = req.body ?? {};
   const changes = {};
 
-  if (serviceZones !== undefined) {
-    if (!Array.isArray(serviceZones) || serviceZones.length > 100) throw new HttpError(400, 'Choose the zones from the list');
-    const ids = [...new Set(serviceZones.map((z) => requireId(String(z), 'Zone')))];
-    const found = await Zone.countDocuments({ _id: { $in: ids } });
-    if (found !== ids.length) throw new HttpError(404, 'Zone not found');
-    changes.serviceZones = { from: driver.serviceZones.map(String), to: ids };
-    driver.serviceZones = ids;
-  }
   if (laundryEnabled !== undefined) {
     if (typeof laundryEnabled !== 'boolean') throw new HttpError(400, 'Invalid request');
     changes.laundryEnabled = { from: driver.laundryEnabled !== false, to: laundryEnabled };
@@ -174,27 +159,6 @@ router.post('/drivers/:id/service', async (req, res) => {
   await driver.save();
   await rules.record(req.admin.email, 'driver_service_updated', { driver: driver.id, ...changes });
   res.json({ ok: true });
-});
-
-/** How many drivers can take a booking in each zone right now. */
-router.get('/zone-availability', async (_req, res) => {
-  const [zones, drivers] = await Promise.all([
-    Zone.find().sort({ name: 1 }),
-    Driver.find({ status: 'approved', laundryEnabled: { $ne: false } }).select('online serviceZones'),
-  ]);
-  res.json({
-    zones: zones.map((z) => {
-      const covers = drivers.filter((d) => !d.serviceZones.length || d.serviceZones.some((id) => String(id) === z.id));
-      return {
-        id: z.id,
-        name: z.name,
-        active: z.active,
-        drivers: covers.length,
-        online: covers.filter((d) => d.online).length,
-        assignedOnly: covers.filter((d) => d.serviceZones.length).length,
-      };
-    }),
-  });
 });
 
 export default router;

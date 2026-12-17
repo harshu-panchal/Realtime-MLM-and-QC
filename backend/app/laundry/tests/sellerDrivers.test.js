@@ -14,7 +14,6 @@ import { notFound, errorHandler } from '../middleware/errors.js';
 import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
-import { Zone } from '../models/Zone.js';
 import { SellerDriverLink } from '../models/SellerDriverLink.js';
 import { AppNotification } from '../models/AppNotification.js';
 import { getSettings, Settings } from '../models/Settings.js';
@@ -69,7 +68,6 @@ describe('Seller personal drivers', () => {
     });
     base = `http://127.0.0.1:${server.address().port}/api`;
 
-    who.zone = await Zone.create({ name: 'Vijay Nagar' });
     who.shop = await Shop.create({ phone: '9000000010', ownerName: 'Asha', name: 'Asha Laundry', status: 'approved' });
     who.otherShop = await Shop.create({ phone: '9000000011', ownerName: 'Bina', name: 'Bina Laundry', status: 'approved' });
     who.draftShop = await Shop.create({ phone: '9000000012', ownerName: 'Chet' });
@@ -91,7 +89,7 @@ describe('Seller personal drivers', () => {
     });
 
   it('invites a number that has no account yet, without creating a driver', async () => {
-    const { status, data } = await invite({ zones: [String(who.zone._id)] });
+    const { status, data } = await invite();
     assert.equal(status, 201);
     assert.equal(data.drivers.length, 1);
     const [row] = data.drivers;
@@ -101,10 +99,8 @@ describe('Seller personal drivers', () => {
     assert.equal(await Driver.countDocuments({ phone: '9876543210' }), 0);
   });
 
-  it('refuses a duplicate invitation, bad zones and a shop that is not approved', async () => {
+  it('refuses a duplicate invitation and a shop that is not approved', async () => {
     assert.equal((await invite()).status, 409);
-    assert.equal((await invite({ phone: '9876500000', zones: ['nope'] })).status, 400);
-    assert.equal((await invite({ phone: '9876500001', zones: [String(new mongoose.Types.ObjectId())] })).status, 400);
     assert.equal((await invite({ phone: '9876500002' }, who.draftToken)).status, 403);
   });
 

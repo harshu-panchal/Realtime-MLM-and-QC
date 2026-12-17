@@ -18,7 +18,7 @@ export default function AssignmentSettings() {
     <>
       <PageHeader
         title="Driver & assignment settings"
-        subtitle="Rules for seller personal drivers and zone broadcasts. Changes apply to bookings from now on."
+        subtitle="Rules for seller personal drivers and nearby-driver broadcasts. Changes apply to bookings from now on."
       />
       <Stale error={error} />
       <div className="split">

@@ -14,7 +14,7 @@ export default function AddressForm({ onSaved }) {
   const [fields, setFields] = useState({ label: '', line: '', area: '' })
   const [location, setLocation] = useState(null)
   const [error, setError] = useState('')
-  // Whether the pinned spot is in a service zone.
+  // Whether the pinned spot is within the service radius.
   const [check, setCheck] = useState(null)
   const autoTriedRef = useRef(false)
 
@@ -46,7 +46,7 @@ export default function AddressForm({ onSaved }) {
   useEffect(() => {
     if (!location) return undefined
     let current = true
-    request(`/zones/check?lat=${location.lat}&lng=${location.lng}`)
+    request(`/service-area/check?lat=${location.lat}&lng=${location.lng}`)
       .then((result) => current && setCheck(result))
       .catch(() => current && setCheck(null))
     return () => {
@@ -79,7 +79,7 @@ export default function AddressForm({ onSaved }) {
         method: 'POST',
         body: { ...address, location },
       })
-      // Refreshes the zone details for the new address.
+      // Refreshes the service-area details for the new address.
       await reload()
       onSaved(customer.addresses.at(-1).id)
     } catch (err) {
@@ -105,11 +105,11 @@ export default function AddressForm({ onSaved }) {
         {locating ? 'Detecting current location…' : 'Use my current location'}
       </button>
       {hasMapsKey && <LocationPicker onPick={handlePick} />}
-      {check?.inUse && (
-        <p className={check.zone ? 'note' : 'note note--warn'} role="status">
-          {check.zone
-            ? `We serve this area: ${check.zone}`
-            : 'This spot is outside our service areas, so pickups cannot be booked here yet.'}
+      {check && (
+        <p className={check.served ? 'note' : 'note note--warn'} role="status">
+          {check.served
+            ? 'We serve this area.'
+            : 'This spot is outside our service area, so pickups cannot be booked here yet.'}
         </p>
       )}
       <label>

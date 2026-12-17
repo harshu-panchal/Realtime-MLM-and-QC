@@ -66,7 +66,7 @@ export default function Drivers({ request }) {
           </span>
           <p>
             You have no drivers of your own yet. Invite one by mobile number, or create a login with a password for
-            them yourself. When you have none, you can still ask drivers in your zone.
+            them yourself. When you have none, you can still ask nearby drivers.
           </p>
         </div>
       )}

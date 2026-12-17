@@ -7,7 +7,7 @@ import Drivers from './pages/Drivers.jsx'
 import DriverManagement from './pages/DriverManagement.jsx'
 import AssignmentSettings from './pages/AssignmentSettings.jsx'
 import LogisticsSettings from './pages/LogisticsSettings.jsx'
-import Zones from './pages/Zones.jsx'
+import ServiceArea from './pages/ServiceArea.jsx'
 import Sellers from './pages/Sellers.jsx'
 import Dispatch from './pages/Dispatch.jsx'
 import Services from './pages/Services.jsx'
@@ -30,7 +30,7 @@ const ROUTES = {
   '/driver-management': DriverManagement,
   '/assignment-settings': AssignmentSettings,
   '/logistics-settings': LogisticsSettings,
-  '/zones': Zones,
+  '/service-area': ServiceArea,
   '/sellers/applications': Sellers,
   '/sellers/all': Sellers,
   '/sellers/payouts': Sellers,

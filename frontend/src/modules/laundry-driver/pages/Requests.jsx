@@ -11,7 +11,7 @@ import SellerInviteCard from '../components/SellerInviteCard.jsx'
 import { useToast } from '../components/Toast.jsx'
 
 /**
- * Pickups and return deliveries shops in your zone are asking drivers for, and invitations from shops.
+ * Pickups and return deliveries nearby shops are asking drivers for, and invitations from shops.
  * Shop invitations remain accessible before admin document approval so a driver can accept right away.
  */
 export default function Requests() {
@@ -89,13 +89,13 @@ export default function Requests() {
         ))}
 
         {!approved ? (
-          <p className="banner">Zone pickup requests appear after an admin approves your documents.</p>
+          <p className="banner">Pickup requests appear after an admin approves your documents.</p>
         ) : (
           <>
             <LiveStatus />
 
             {!driver.online && !driver.licence?.expired && (
-              <p className="banner">You are offline. Switch Online on the Jobs screen to receive zone requests.</p>
+              <p className="banner">You are offline. Switch Online on the Jobs screen to receive requests.</p>
             )}
 
             {!loaded && <LoadState error={requestsError} onRetry={reloadRequests} />}
@@ -103,7 +103,7 @@ export default function Requests() {
               <LoadState error={requestsError} onRetry={reloadRequests} />
             )}
             {loaded && !requestsError && list.length === 0 && driver.online && invitations.length === 0 && (
-              <p className="banner">No requests right now. Stay online and new pickups and return deliveries in your zone show up here.</p>
+              <p className="banner">No requests right now. Stay online and new nearby pickups and return deliveries show up here.</p>
             )}
 
             {list.map((item) => {
@@ -112,7 +112,7 @@ export default function Requests() {
               return (
                 <section key={item.id} className="card req">
                   <h2>
-                    {isReturn ? 'Return delivery to' : 'Pickup in'} {item.locality || item.zone}
+                    {isReturn ? 'Return delivery to' : 'Pickup in'} {item.locality}
                   </h2>
                   <p>
                     {jobWindow({
@@ -131,7 +131,7 @@ export default function Requests() {
                       {item.tripDistanceKm != null && ` · Trip ${item.tripDistanceKm} km`}
                     </p>
                   )}
-                  <p>Zone: {item.zone} · Booking #{item.booking}</p>
+                  <p>Booking #{item.booking}</p>
                   {item.estimatedEarning != null && (
                     <strong className="req__pay">About {formatRupees(item.estimatedEarning)}</strong>
                   )}

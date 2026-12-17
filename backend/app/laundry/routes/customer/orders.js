@@ -5,10 +5,10 @@ import { Job } from '../../models/Job.js';
 import { Driver } from '../../models/Driver.js';
 import { getSettings } from '../../models/Settings.js';
 import { quote, placeOrders, findAddress } from '../../services/checkout.js';
-import { activeZones, placeIn, rulesFor } from '../../services/zones.js';
+import { reachable, rulesFor } from '../../services/serviceArea.js';
 import { fullDays } from '../../services/capacity.js';
 import { hasPoint } from '../../services/distance.js';
-import { shopServices, summary, shopsIn, openShop } from '../../services/shops.js';
+import { shopServices, summary, shopsNear, openShop } from '../../services/shops.js';
 import { isFresh, readPoint } from '../../services/location.js';
 import { tripView } from '../../services/trips.js';
 import * as logistics from '../../services/logistics.js';
@@ -33,33 +33,29 @@ const openSlots = (slots, full = {}) =>
     .filter((s) => s.open)
     .map(({ id, label, start }) => ({ id, label, start, fullDays: full[id] ?? [] }));
 
-/** Partner shops in the zone of one of the customer's addresses. */
+/** Partner shops within the admin's service radius of one of the customer's addresses. */
 router.get('/shops', async (req, res) => {
   const address = findAddress(req.customer, req.query.addressId);
-  const zones = await activeZones();
-  const { zone } = placeIn(zones, address?.location);
-  const available = await shopsIn(zones, zone, await getSettings());
+  const available = await shopsNear(address?.location, await getSettings());
   res.json({ shops: available.map(({ shop, categories }) => summary(shop, categories)) });
 });
 
 // With ?shopId, the price list is that shop's own.
 router.get('/catalog', async (req, res) => {
   const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
-  const [services, settings, zones, shopList] = await Promise.all([
+  const [services, settings, shopList] = await Promise.all([
     Service.find({ available: true }).sort({ _id: 1 }),
     getSettings(),
-    activeZones(),
     shop ? shopServices(shop) : null,
   ]);
   const full = await fullDays(settings.slots);
-  // Minimum order and pickup times for each saved address, by its zone.
+  // Minimum order and pickup times for each saved address.
+  const rules = rulesFor(settings);
   const areas = req.customer.addresses.map((address) => {
-    const { zone, outside } = placeIn(zones, address.location);
-    const rules = rulesFor(settings, zone);
+    const { outside } = reachable(settings, settings.billing.shop, address.location);
     return [
       address.id,
       {
-        zone: zone?.name ?? null,
         outside,
         pinned: hasPoint(address.location),
         minOrder: rules.minOrder,
@@ -101,21 +97,21 @@ router.get('/catalog', async (req, res) => {
  */
 router.get('/logistics/options', async (req, res) => {
   const shop = text(req.query.shopId) ? await openShop(text(req.query.shopId)) : null;
-  const [settings, zones] = await Promise.all([getSettings(), activeZones()]);
-  res.json(optionsView({ settings, zones, shop, customer: req.customer, query: req.query }));
+  const settings = await getSettings();
+  res.json(optionsView({ settings, shop, customer: req.customer, query: req.query }));
 });
 
 /** Whether a spot on the map is served, shown while adding an address. */
-router.get('/zones/check', async (req, res) => {
+router.get('/service-area/check', async (req, res) => {
   const point = readPoint({ lat: Number(req.query.lat), lng: Number(req.query.lng) });
-  const zones = await activeZones();
-  const { zone } = placeIn(zones, point);
-  res.json({ inUse: zones.length > 0, zone: zone?.name ?? null });
+  const settings = await getSettings();
+  const { within } = reachable(settings, settings.billing.shop, point);
+  res.json({ served: within });
 });
 
 router.post('/quote', async (req, res) => {
   const address = findAddress(req.customer, req.body?.addressId);
-  const { items, bill, multiDay, resolvedOffer, couponError, rules, slots, zone, outside, legs } = await quote(
+  const { items, bill, multiDay, resolvedOffer, couponError, rules, slots, outside, legs } = await quote(
     req.customer,
     req.body?.items,
     address,
@@ -160,7 +156,7 @@ router.post('/quote', async (req, res) => {
         }
       : null,
     couponError: couponError || '',
-    area: { zone: zone?.name ?? null, outside, minOrder: rules.minOrder, slots: openSlots(slots, full) },
+    area: { outside, minOrder: rules.minOrder, slots: openSlots(slots, full) },
     // What the bill's pickup and delivery lines are for.
     logistics: {
       pickupMethod: legs.methods.pickup,
@@ -235,7 +231,6 @@ function view(order, slots) {
     slotLabel: slots.find((s) => s.id === order.pickupSlot)?.label ?? '',
     address: order.address,
     area: order.area,
-    zone: order.zone?.name ?? null,
     shop: order.shop?.id ? { id: String(order.shop.id), name: order.shop.name } : null,
     cancelReason: order.cancelReason || null,
     outsideZone: order.outsideZone,

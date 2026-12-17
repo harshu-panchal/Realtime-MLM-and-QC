@@ -16,7 +16,6 @@ import { notFound, errorHandler } from '../middleware/errors.js';
 import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
-import { Zone } from '../models/Zone.js';
 import { Order } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { PushToken } from '../models/PushToken.js';
@@ -97,7 +96,6 @@ async function makeOrder(extra = {}) {
     pickupDay: slot.day,
     pickupSlot: slot.id,
     shop: { id: who.shop._id, name: who.shop.name, lat: PIN.lat + 0.01, lng: PIN.lng },
-    ...(extra.zone && { zone: extra.zone }),
   });
 }
 
@@ -182,8 +180,7 @@ describe('Zone broadcast', () => {
         'assignment.maxBroadcastRetries': 3,
         'assignment.broadcastSeconds': 300,
         'assignment.autoBroadcast': false,
-        'assignment.zoneMatching': true,
-        'assignment.adjacentZones': false,
+        'assignment.maxBroadcastRadiusKm': 10,
         'assignment.independentDriversEnabled': true,
       },
     );
@@ -456,20 +453,15 @@ describe('Zone broadcast', () => {
     assert.equal((await startBroadcast(order)).status, 200);
   });
 
-  it('matches drivers to the zone unless adjacent zones are allowed', async () => {
-    const zoneA = await Zone.create({ name: 'Zone A' });
-    const zoneB = await Zone.create({ name: 'Zone B' });
-    const inA = await makeDriver({ serviceZones: [zoneA._id] });
-    const anywhere = await makeDriver({ serviceZones: [] });
-    const inB = await makeDriver({ serviceZones: [zoneB._id] });
-    const order = await makeOrder({ zone: { id: zoneA._id, name: 'Zone A' } });
-    const settings = await getSettings();
+  it('only reaches drivers within the broadcast radius', async () => {
+    const near = await makeDriver();
+    const far = await makeDriver({ location: { lat: PIN.lat + 1, lng: PIN.lng, at: new Date() } });
+    const order = await makeOrder();
 
     const names = async () => (await broadcast.eligibleDrivers(await fresh(order), await getSettings())).map((d) => d.id).sort();
-    assert.deepEqual(await names(), [inA.driver.id, anywhere.driver.id].sort());
-    await Settings.updateOne({ key: 'main' }, { 'assignment.adjacentZones': true });
-    assert.deepEqual(await names(), [inA.driver.id, anywhere.driver.id, inB.driver.id].sort());
-    assert.ok(settings);
+    assert.deepEqual(await names(), [near.driver.id]);
+    await Settings.updateOne({ key: 'main' }, { 'assignment.maxBroadcastRadiusKm': 200 });
+    assert.deepEqual(await names(), [near.driver.id, far.driver.id].sort());
   });
 
   it('never offers an independent broadcast to a driver who is any seller’s own, even for another shop', async () => {

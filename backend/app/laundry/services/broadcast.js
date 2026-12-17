@@ -1,6 +1,6 @@
 /**
- * Zone broadcast: once a seller's own-driver window has ended, the seller can ask
- * every eligible independent driver in the zone to take the trip: the pickup, or
+ * Broadcast: once a seller's own-driver window has ended, the seller can ask
+ * every eligible independent driver nearby to take the trip: the pickup, or
  * the return delivery (`leg`). The first driver to accept gets it; the claim is
  * one atomic database update, so two drivers can never both win.
  */
@@ -8,7 +8,6 @@ import mongoose from 'mongoose';
 import { Order } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { Driver } from '../models/Driver.js';
-import { Zone } from '../models/Zone.js';
 import { Shop } from '../models/Shop.js';
 import { SellerDriverLink } from '../models/SellerDriverLink.js';
 import { ZoneBroadcast as Broadcast, ZoneBroadcastResponse as BroadcastResponse } from '../models/ZoneBroadcast.js';
@@ -16,7 +15,7 @@ import { AssignmentTask } from '../models/AssignmentTask.js';
 import { getSettings } from '../models/Settings.js';
 import { HttpError } from '../utils/http.js';
 import { straightLineKm, estimateRoadKm, tripDistance, hasPoint } from './distance.js';
-import { rulesFor } from './zones.js';
+import { rulesFor } from './serviceArea.js';
 import { driverPay } from './billing.js';
 import { openJobsByDriver, whyNot } from './driverEligibility.js';
 import * as assignment from './assignment.js';
@@ -27,7 +26,7 @@ import * as __notifier from './notifier.js';
 
 const STARTABLE = ['PERSONAL_ASSIGNMENT_EXPIRED', 'BROADCAST_FAILED'];
 const STUCK_CLAIM_MS = 60_000;
-// Slightly wider than live map tracking so backgrounded tabs do not drop online zone drivers mid-flow.
+// Slightly wider than live map tracking so backgrounded tabs do not drop online drivers mid-flow.
 const BROADCAST_LOCATION_MS = 15 * 60 * 1000;
 const BATCH = 100;
 
@@ -40,8 +39,7 @@ const startPoint = (order, leg) => (leg === 'pickup' ? legPlace(order, 'pickup')
 
 /** What the trip would pay a driver, or why it cannot be worked out yet. */
 async function estimateTrip(order, settings, leg = 'pickup') {
-  const zone = order.zone?.id ? await Zone.findById(order.zone.id) : null;
-  const { billing } = rulesFor(settings, zone, order.shop);
+  const { billing } = rulesFor(settings, order.shop);
   if (!billing.driver[`${leg}PerKm`]) {
     return { ready: false, message: `Set the ${leg} rate per km in Fees, GST & commission first.` };
   }
@@ -81,7 +79,6 @@ async function eligibleDrivers(order, settings, leg = 'pickup') {
   ).filter((driver) => !sellerOwned.has(driver.id));
   const open = await openJobsByDriver(candidates.map((d) => d._id));
   const { day, slotLabel } = assignment.tripWindow(order, settings, leg);
-  const zoneId = order.zone?.id ? String(order.zone.id) : null;
   const start = startPoint(order, leg);
 
   return candidates.filter((driver) => {
@@ -90,10 +87,6 @@ async function eligibleDrivers(order, settings, leg = 'pickup') {
       whyNot(driver, { open: open.get(driver.id) ?? [], day, slotLabel, maxActive: rules.maxActiveBookings, leg })
     ) {
       return false;
-    }
-    // A driver with no zones listed works anywhere. Adjacent zones relax the match.
-    if (rules.zoneMatching && zoneId && !rules.adjacentZones && driver.serviceZones.length) {
-      if (!driver.serviceZones.some((z) => String(z) === zoneId)) return false;
     }
     if (hasPoint(start) && hasPoint(driver.location)) {
       if (straightLineKm(start, driver.location) > rules.maxBroadcastRadiusKm) return false;
@@ -144,7 +137,7 @@ async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
   if (!trip.ready) throw new HttpError(409, trip.message);
   const targets = await eligibleDrivers(order, settings, leg);
   if (!targets.length) {
-    throw new HttpError(409, 'No eligible driver is online in this zone right now. Try again in a few minutes.');
+    throw new HttpError(409, 'No eligible driver is online nearby right now. Try again in a few minutes.');
   }
 
   // The one-active-broadcast-per-trip index is the lock: only one request can create it.
@@ -153,8 +146,6 @@ async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
     broadcast = await Broadcast.create({
       orderCode: order.code,
       shop: order.shop.id,
-      zone: order.zone?.id ?? null,
-      zoneName: order.zone?.name ?? '',
       tripType: leg,
       attempt: (a().broadcastCount ?? 0) + 1,
       expiresAt: new Date(Date.now() + rules.broadcastSeconds * 1000),
@@ -199,7 +190,7 @@ async function start(order, shop, { system = false, leg = 'pickup' } = {}) {
 }
 
 /**
- * Starts a broadcast to zone drivers for many selected bookings' same trip at
+ * Starts a broadcast to nearby drivers for many selected bookings' same trip at
  * once, in the same nearest-neighbour route order out from the shop as a
  * personal bulk assign (assignment.routeOrder): the closest trip address is
  * broadcast first, then whichever unbroadcast one is closest to that, and so
@@ -263,8 +254,6 @@ async function startPersonal(order, shop, leg = 'pickup') {
     broadcast = await Broadcast.create({
       orderCode: order.code,
       shop: order.shop.id,
-      zone: order.zone?.id ?? null,
-      zoneName: order.zone?.name ?? '',
       tripType: leg,
       scope: 'seller',
       attempt: 1,
@@ -358,7 +347,6 @@ async function listForDriver(driver) {
       tripType: leg === 'pickup' ? 'PICKUP' : 'RETURN',
       tripLabel: leg === 'pickup' ? 'Pickup' : 'Return delivery',
       locality: legPlace(order, leg).area,
-      zone: b.zoneName,
       shopName: shopName || null,
       shopLocation,
       shopDistanceKm: estimateRoadKm(driver.location, shopLocation),
@@ -600,7 +588,6 @@ async function sellerView(order, settings, leg = 'pickup') {
     const [targets, trip] = await Promise.all([eligibleDrivers(order, settings, leg), estimateTrip(order, settings, leg)]);
     preview = {
       eligibleDrivers: targets.length,
-      zone: order.zone?.name ?? '',
       locality: legPlace(order, leg).area,
       distanceKm: trip.ready ? trip.km : null,
       estimatedEarning: trip.ready ? trip.earning : null,

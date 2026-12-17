@@ -22,7 +22,6 @@ import { CustomerSession } from '../models/CustomerSession.js';
 import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
-import { Zone } from '../models/Zone.js';
 import { Order, STAGE } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { JobEvent } from '../models/JobEvent.js';
@@ -172,24 +171,6 @@ describe('Customer-selectable pickup and return', () => {
     settings.billing.shop = { address: 'Hub', ...PIN };
     settings.dispatch.leadMinutes = 10_000;
     await settings.save();
-    who.zone = await Zone.create({
-      name: 'Test zone',
-      boundary: [
-        { lat: 22.7, lng: 75.85 },
-        { lat: 22.8, lng: 75.85 },
-        { lat: 22.8, lng: 75.95 },
-        { lat: 22.7, lng: 75.95 },
-      ],
-    });
-    who.far = await Zone.create({
-      name: 'Far zone',
-      boundary: [
-        { lat: 23.0, lng: 76.0 },
-        { lat: 23.1, lng: 76.0 },
-        { lat: 23.1, lng: 76.1 },
-        { lat: 23.0, lng: 76.1 },
-      ],
-    });
 
     const customer = await Customer.create({
       name: 'Test Customer',
@@ -290,7 +271,7 @@ describe('Customer-selectable pickup and return', () => {
   it('refuses a driver leg to an address the shop does not serve', async () => {
     const { status, data } = await book('SELLER_PICKUP', 'SELF_COLLECTION', { addressId: who.farAddress });
     assert.equal(status, 409);
-    assert.match(data.error, /does not serve|outside|does not pick up/i);
+    assert.match(data.error, /does not serve|outside|does not pick up|do not serve/i);
     // Coming to the shop needs no zone at the customer's end.
     const walkIn = await book('SELF_DROP_OFF', 'SELF_COLLECTION', { addressId: who.farAddress });
     assert.equal(walkIn.status, 201, JSON.stringify(walkIn.data));

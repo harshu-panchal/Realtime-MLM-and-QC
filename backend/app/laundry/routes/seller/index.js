@@ -32,7 +32,6 @@ import { sendUpload } from '../../utils/sendUpload.js';
 import { requireId } from '../../utils/query.js';
 import { pushRouter } from '../push.js';
 import { saveFile, removeFile } from '../../utils/files.js';
-import { activeZones, zoneAt } from '../../services/zones.js';
 import { readPoint } from '../../services/location.js';
 import { sendOtp, verifyOtp, sha256 } from '../../utils/otp.js';
 import { HttpError, text, parsePhone, parseWholeNumber } from '../../utils/http.js';
@@ -49,7 +48,6 @@ const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const router = express.Router();
 
 async function view(shop) {
-  const zone = zoneAt(await activeZones(), shop.location);
   return {
     id: shop.id,
     phone: shop.phone,
@@ -58,7 +56,6 @@ async function view(shop) {
     address: shop.address,
     gstin: shop.gstin,
     location: shop.location ? { lat: shop.location.lat, lng: shop.location.lng } : null,
-    zone: zone?.name ?? null,
     status: shop.status,
     note: shop.note,
     open: shop.open,
@@ -187,7 +184,7 @@ router.post('/orders/assignment/bulk-personal', async (req, res) => {
   const result = await __assignment_.bulkAssignPersonal(req.shop, codes, text(req.body?.linkId), leg);
   res.json(result);
 });
-/** Asks zone drivers for many bookings' pickup or return at once, one broadcast per booking. */
+/** Asks nearby drivers for many bookings' pickup or return at once, one broadcast per booking. */
 router.post('/orders/assignment/bulk-broadcast', async (req, res) => {
   if (req.shop.status !== 'approved') throw new HttpError(403, 'This opens after admin approval');
   const codes = Array.isArray(req.body?.codes) ? req.body.codes.map((c) => text(c)).filter(Boolean) : [];
@@ -215,9 +212,6 @@ router.put('/me', async (req, res) => {
   if (address.length < 5 || address.length > 200) throw new HttpError(400, 'Enter the shop address');
   if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new HttpError(400, 'A GSTIN has 15 letters and numbers');
   const { lat, lng } = readPoint(req.body?.location);
-  if (!zoneAt(await activeZones(), { lat, lng })) {
-    throw new HttpError(409, 'We do not serve this area yet. Shops can register only inside a service zone.');
-  }
 
   if (REQUIRED_DOCUMENTS.some((type) => !shop.documents?.[type]?.file)) {
     throw new HttpError(409, 'Upload the required documents first');

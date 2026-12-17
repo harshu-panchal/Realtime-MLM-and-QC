@@ -5,10 +5,9 @@ import { Job } from '../../models/Job.js';
 import { Driver } from '../../models/Driver.js';
 import * as orders from '../../services/orders.js';
 import { driverStats } from '../../services/driverStats.js';
-import { Zone } from '../../models/Zone.js';
 import { getSettings } from '../../models/Settings.js';
 import * as dispatch from '../../services/dispatch.js';
-import { rulesFor, contains as inZone } from '../../services/zones.js';
+import { rulesFor } from '../../services/serviceArea.js';
 import { hasPoint, straightLineKm } from '../../services/distance.js';
 import { isFresh } from '../../services/location.js';
 import { licenceExpiry } from '../../services/verification.js';
@@ -47,26 +46,22 @@ async function listFilter(filter) {
   }
 }
 
-const orderZone = (order) => (order.zone?.id ? Zone.findById(order.zone.id) : null);
-
-/** An order in a zone can only go to a driver standing in it right now. */
-const servesZone = (zone, driver) =>
-  !zone || (isFresh(driver.location) && inZone(zone.boundary, driver.location));
+/** A driver can only be offered a trip while standing within the dispatch search radius of it. */
+const servesTarget = (settings, target, driver) =>
+  !hasPoint(target) ||
+  (isFresh(driver.location) && straightLineKm(target, driver.location) <= settings.dispatch.radiusKm);
 
 /**
- * Online drivers in the order's zone, nearest first. The distance is to where the next trip starts:
+ * Online drivers near the trip, nearest first. The distance is to where the next trip starts:
  * the customer for a pickup, the shop for a delivery.
  */
 async function driverChoices(order, drivers, statsFor) {
-  const [settings, zone] = await Promise.all([
-    getSettings(),
-    orderZone(order),
-  ]);
+  const settings = await getSettings();
   const target =
-    orders.legFor(order) === 'delivery' ? rulesFor(settings, zone, order.shop).billing.shop : order.location;
+    orders.legFor(order) === 'delivery' ? rulesFor(settings, order.shop).billing.shop : order.location;
 
   return drivers
-    .filter((driver) => !licenceExpiry(driver).expired && servesZone(zone, driver))
+    .filter((driver) => !licenceExpiry(driver).expired && servesTarget(settings, target, driver))
     .map((driver) => ({
       id: driver.id,
       name: driver.name,
@@ -102,7 +97,6 @@ const summary = (order, covered) => ({
   returnMethod: logistics.methodsOf(order).ret,
   cancelled: order.cancelled,
   driverName: shownDriver(order, covered),
-  zone: order.zone?.name ?? '',
   shop: order.shop?.name ?? '',
   outsideZone: order.outsideZone,
   placedAt: order.placedAt,
@@ -260,9 +254,10 @@ router.post('/:code/assign', async (req, res) => {
   if (licenceExpiry(driver).expired) {
     throw new HttpError(409, "This driver's licence has expired");
   }
-  const zone = await orderZone(order);
-  if (!servesZone(zone, driver)) {
-    throw new HttpError(409, `This driver is not in ${zone.name} right now`);
+  const settings = await getSettings();
+  const target = orders.legFor(order) === 'delivery' ? rulesFor(settings, order.shop).billing.shop : order.location;
+  if (!servesTarget(settings, target, driver)) {
+    throw new HttpError(409, 'This driver is too far away right now');
   }
   await orders.assignDriver(order, driver, {
     distanceKm: typedDistance(req.body?.distanceKm),

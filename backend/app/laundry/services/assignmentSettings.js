@@ -6,9 +6,7 @@ import { HttpError } from '../utils/http.js';
 const FLAGS = [
   ['personalDriversEnabled', 'Seller personal drivers'],
   ['driverSelfRegistration', 'Driver self-registration'],
-  ['independentDriversEnabled', 'Independent drivers (zone broadcast)'],
-  ['zoneMatching', 'Match drivers to the booking zone'],
-  ['adjacentZones', 'Include drivers from any zone'],
+  ['independentDriversEnabled', 'Independent drivers (nearby broadcast)'],
   ['autoBroadcast', 'Broadcast automatically when the seller window ends'],
 ];
 

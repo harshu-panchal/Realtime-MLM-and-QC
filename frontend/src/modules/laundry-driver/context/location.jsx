@@ -4,7 +4,7 @@ import { useLiveShare } from '@modules/laundry-app/hooks/useLiveShare.js'
 import { useSession } from './session.jsx'
 
 const LocationContext = createContext(null)
-const INITIAL_ACCOUNT_LOCATION = { status: 'idle', error: '', zone: null, inUse: false }
+const INITIAL_ACCOUNT_LOCATION = { status: 'idle', error: '' }
 
 /**
  * Manages two complementary location flows for the driver:
@@ -61,12 +61,7 @@ export function LocationProvider({ children }) {
           pincode: details.pincode,
         },
       })
-      setAccountLocation({
-        status: 'ready',
-        error: '',
-        zone: res.zone ?? null,
-        inUse: Boolean(res.inUse),
-      })
+      setAccountLocation({ status: 'ready', error: '' })
       return res
     } catch (err) {
       setAccountLocation((s) => ({
@@ -95,5 +90,5 @@ export function LocationProvider({ children }) {
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>
 }
 
-/** { status, position, reply: { zone, inUse }, accountLocation, refreshAccountLocation } */
+/** { status, position, reply, accountLocation, refreshAccountLocation } */
 export const useDriverLocation = () => useContext(LocationContext)

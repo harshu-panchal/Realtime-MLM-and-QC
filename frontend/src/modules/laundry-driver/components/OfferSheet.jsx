@@ -29,7 +29,6 @@ export default function OfferSheet({
     ['When', jobWindow(offer, today)],
     ['Shop distance', shopDistanceKm != null && `${shopDistanceKm} km away`],
     ['Trip distance', offer.distanceKm != null && `${offer.distanceKm} km`],
-    ['Zone', offer.zoneName],
     ['Customer', customer.name],
     ['Address', destinationOf(customer)],
     ['Note', customer.note],

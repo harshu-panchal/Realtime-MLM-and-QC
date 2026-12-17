@@ -8,8 +8,8 @@ import Icon from './Icon.jsx'
 import { useToast } from './Toast.jsx'
 
 /**
- * Live zone broadcast request docked on the Jobs screen so drivers sitting on the
- * home screen immediately receive incoming zone bookings without switching tabs.
+ * Live broadcast request docked on the Jobs screen so drivers sitting on the
+ * home screen immediately receive incoming bookings without switching tabs.
  */
 export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismiss, onAccepted }) {
   const { navigate } = useRouter()
@@ -33,7 +33,6 @@ export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismis
     ],
     ['Shop', item.shopName],
     ['Shop distance', shopDistanceKm != null && `${shopDistanceKm} km away`],
-    ['Zone', item.zone],
     ['Pickup distance', !isReturn && item.distanceKm != null && `${item.distanceKm} km away`],
     ['Trip distance', item.tripDistanceKm != null && `${item.tripDistanceKm} km`],
     ['Booking', `#${item.booking}`],
@@ -74,7 +73,7 @@ export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismis
         </span>
         <div className="offer__head">
           <h2>{isReturn ? 'New return delivery request' : 'New pickup request'}</h2>
-          <p>{item.locality || item.zone}</p>
+          <p>{item.locality}</p>
           <Countdown until={item.expiresAt} serverNow={serverNow} />
         </div>
         <button
@@ -99,7 +98,7 @@ export default function ZoneRequestSheet({ item, totalCount, serverNow, onDismis
         </dl>
         {totalCount > 1 && (
           <Link to="/requests" className="offer__more">
-            View all {totalCount} requests in zone →
+            View all {totalCount} requests →
           </Link>
         )}
       </div>

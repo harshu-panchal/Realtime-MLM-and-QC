@@ -83,9 +83,6 @@ const logisticsSchema = new mongoose.Schema(
     // Platform slot ids. Empty: every open slot inside the opening hours.
     dropOffSlots: { type: [String], default: [] },
     collectionSlots: { type: [String], default: [] },
-    // Zones besides the shop's own where it picks up or delivers.
-    pickupZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'LaundryZone' }],
-    deliveryZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'LaundryZone' }],
     // null: the platform's fee.
     pickupFee: { type: Number, default: null, min: 0, max: 10000 },
     returnFee: { type: Number, default: null, min: 0, max: 10000 },
@@ -111,7 +108,7 @@ const shopSchema = new mongoose.Schema(
     name: { type: String, trim: true, maxlength: 60, default: '' },
     address: { type: String, trim: true, maxlength: 200, default: '' },
     gstin: { type: String, trim: true, maxlength: 15, default: '' },
-    // The shop's map pin, which decides its zone.
+    // The shop's map pin, which decides which customers are near enough to see it.
     location: { type: new mongoose.Schema({ lat: Number, lng: Number }, { _id: false }) },
     status: { type: String, enum: SHOP_STATUSES, default: 'draft', index: true },
     // Why the admin rejected or blocked the shop.

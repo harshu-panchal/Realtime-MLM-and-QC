@@ -10,8 +10,7 @@ const PROBLEMS = {
 
 function liveText(reply) {
   if (!reply) return 'Sending your location…'
-  if (reply.zone) return `Live location on · You are in ${reply.zone}`
-  return reply.inUse ? 'Live location on · Outside the service zones' : 'Live location on'
+  return 'Live location on'
 }
 
 /** Whether nearby orders can reach this driver. */

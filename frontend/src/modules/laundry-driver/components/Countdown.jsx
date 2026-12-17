@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-/** The time left to answer an automatic or zone request, aligned to server time when provided. */
+/** The time left to answer an automatic or broadcast request, aligned to server time when provided. */
 export default function Countdown({ until, serverNow }) {
   const skewRef = useRef(0)
   const [now, setNow] = useState(() => Date.now())

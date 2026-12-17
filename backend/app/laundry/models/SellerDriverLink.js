@@ -26,7 +26,6 @@ const sellerDriverLinkSchema = new mongoose.Schema(
       type: { type: String, default: '' },
       plate: { type: String, default: '' },
     },
-    zones: [{ type: ObjectId, ref: 'LaundryZone' }],
     status: { type: String, enum: LINK_STATUSES, default: 'invited' },
     invitedAt: { type: Date, default: Date.now },
     acceptedAt: Date,

@@ -22,7 +22,6 @@ import { Shop, ShopSession } from '../models/Shop.js';
 import { Category } from '../models/Category.js';
 import { Subcategory } from '../models/Subcategory.js';
 import { SellerService } from '../models/SellerService.js';
-import { Zone } from '../models/Zone.js';
 import { Order } from '../models/Order.js';
 import { getSettings } from '../models/Settings.js';
 import { categoryMediaRouter, subcategoryMediaRouter } from '../routes/categoryMedia.js';
@@ -117,16 +116,6 @@ describe('Centralized Category & Subcategory Management with Seller Service Inte
     const settings = await getSettings();
     settings.orderRules = { minOrder: 20, codEnabled: true };
     await settings.save();
-
-    await Zone.create({
-      name: 'Indore Central',
-      boundary: [
-        { lat: 22.7, lng: 75.85 },
-        { lat: 22.8, lng: 75.85 },
-        { lat: 22.8, lng: 75.95 },
-        { lat: 22.7, lng: 75.95 },
-      ],
-    });
 
     const customer = await Customer.create({
       name: 'Riya Sharma',

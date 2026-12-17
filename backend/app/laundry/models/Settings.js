@@ -103,7 +103,7 @@ const DEFAULT_DRIVER_CONTENT = {
     },
     {
       heading: 'Payouts & Platform Commission',
-      body: 'Trip earnings are calculated from measured trip distance and active zone per-km rates, net of applicable platform commission and GST.',
+      body: 'Trip earnings are calculated from measured trip distance and the active per-km rate, net of applicable platform commission and GST.',
     },
   ],
   privacyPolicy:
@@ -209,6 +209,11 @@ const settingsSchema = new mongoose.Schema({
   },
   // The platform's share of a partner shop's item total, in percent.
   shopCommissionRate: { type: Number, default: 10, min: 0, max: 100 },
+  // How far a customer may be from a shop (straight-line, stretched for roads)
+  // for that shop to be shown to them at all.
+  discovery: {
+    radiusKm: { type: Number, default: 10, min: 1, max: 100 },
+  },
   // Automatic assignment of trips to drivers by live location.
   dispatch: {
     enabled: { type: Boolean, default: true },
@@ -232,8 +237,6 @@ const settingsSchema = new mongoose.Schema({
     broadcastSeconds: { type: Number, default: 300, min: 30, max: 3600 },
     maxBroadcastRetries: { type: Number, default: 3, min: 0, max: 20 },
     maxActiveBookings: { type: Number, default: 5, min: 1, max: 50 },
-    zoneMatching: { type: Boolean, default: true },
-    adjacentZones: { type: Boolean, default: false },
     maxBroadcastRadiusKm: { type: Number, default: 10, min: 1, max: 100 },
     // Broadcast on its own when the seller's window closes with no driver.
     autoBroadcast: { type: Boolean, default: false },
@@ -274,7 +277,6 @@ const settingsSchema = new mongoose.Schema({
     returnChargesEnabled: { type: Boolean, default: false },
     // Disabled: sellers may not add customer pickup or delivery charges.
     sellerFeeOverride: { type: Boolean, default: false },
-    sellerZoneOverride: { type: Boolean, default: true },
     // A slot must start at least this long after booking.
     minLeadMinutes: { type: Number, default: 0, min: 0, max: 1440 },
     bookingDaysAhead: { type: Number, default: 4, min: 1, max: 14 },

@@ -54,7 +54,7 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
           </button>
           <div className="ls-topbar__name">
             <h1>{shop.name}</h1>
-            <p>{shop.zone ? `Zone: ${shop.zone}` : shop.phone}</p>
+            <p>{shop.phone}</p>
           </div>
           <button
             type="button"

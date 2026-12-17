@@ -17,7 +17,7 @@ import mongoose from 'mongoose';
 import { Order, STAGE } from '../models/Order.js';
 import { Shop } from '../models/Shop.js';
 import { getSettings } from '../models/Settings.js';
-import { activeZones, placeIn, rulesFor } from './zones.js';
+import { reachable, rulesFor } from './serviceArea.js';
 import { hasPoint } from './distance.js';
 import * as L from './logistics.js';
 import { round2 } from './billing.js';
@@ -91,30 +91,29 @@ function whyLocked(order, leg, settings) {
 const needsApproval = (order, actor) => actor !== 'customer' || L.sellerEngaged(order);
 
 /**
- * Resolves the target address/zone, day, slot and fees for switching or confirming one leg.
- * Keeps checkout, change-requests and ready-time return choices on one fee & zone source of truth.
+ * Resolves the target address, day, slot and fees for switching or confirming one leg.
+ * Keeps checkout, change-requests and ready-time return choices on one fee source of truth.
  */
 async function planMethodForLeg(
   order,
   leg,
   toMethod,
-  { settings, shop, zones, customer, addressId, dayInput, slotInput, allowOpenSlotFallback = false },
+  { settings, shop, customer, addressId, dayInput, slotInput, allowOpenSlotFallback = false },
 ) {
   const current = L.methodsOf(order);
   const kinds = leg === 'pickup' ? Object.values(L.PICKUP) : Object.values(L.RETURN);
   const fromMethod = leg === 'pickup' ? current.pickup : current.ret;
   if (!kinds.includes(toMethod)) throw new HttpError(400, 'Choose a pickup or return method');
 
-  const option = L.optionsFor(settings, shop, zones)[toMethod];
+  const option = L.optionsFor(settings, shop)[toMethod];
   if ((toMethod !== fromMethod || allowOpenSlotFallback) && !option.enabled) {
     throw new HttpError(409, `${L.LABELS[toMethod]} is not available: ${option.reason}.`);
   }
 
-  // A driver leg needs an address the shop serves: a saved one the customer
-  // chooses, or the booking's own for a shop's proposal.
+  // A driver leg needs an address within the shop's service radius: a saved
+  // one the customer chooses, or the booking's own for a shop's proposal.
   const self = toMethod === L.PICKUP.SELF || toMethod === L.RETURN.SELF;
   let address = null;
-  let zone = null;
   if (!self) {
     const saved =
       customer && addressId
@@ -127,15 +126,15 @@ async function planMethodForLeg(
           const p = L.legPlace(order, TRIP[leg]);
           return { line: p.address, area: p.area, location: p.location };
         })();
-    const where = placeIn(zones, place.location);
-    if (where.outside || !where.zone) throw new HttpError(409, 'That address is outside our service zones');
-    L.assertServesLeg(settings, shop, zones, where.zone, leg);
+    const origin = hasPoint(shop?.location) ? shop.location : settings.billing.shop;
+    const where = reachable(settings, origin, place.location);
+    if (where.outside) throw new HttpError(409, 'That address is outside our service radius');
+    L.assertServesLeg(settings, shop, place.location, leg);
     address = place;
-    zone = where.zone;
   }
 
   // The time: a new one if asked, else the current one if it still fits the new method.
-  const rules = rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
+  const rules = rulesFor(settings, L.vendorOf(shop));
   const slots = L.legSlots(toMethod, { settings, shop, zoneSlots: rules.slots });
   const details = leg === 'pickup' ? order.pickupDetails : order.returnDetails;
   let day = leg === 'pickup' ? (dayInput || order.pickupDay) : (dayInput || order.deliveryDay || dayKey());
@@ -202,14 +201,13 @@ async function plan(order, actor, input, { customer } = {}) {
     throw new HttpError(409, 'This booking cannot be changed again. Contact support.');
   }
 
-  const [shop, zones] = await Promise.all([order.shop?.id ? Shop.findById(order.shop.id) : null, activeZones()]);
+  const shop = order.shop?.id ? await Shop.findById(order.shop.id) : null;
   const current = L.methodsOf(order);
   const fromMethod = leg === 'pickup' ? current.pickup : current.ret;
   const toMethod = text(input?.method) || fromMethod;
   const resolved = await planMethodForLeg(order, leg, toMethod, {
     settings,
     shop,
-    zones,
     customer,
     addressId: text(input?.addressId),
     dayInput: text(input?.day),
@@ -561,12 +559,11 @@ async function preview(order, actor, input, context) {
  */
 async function returnChoiceView(order, { customer, addressId } = {}) {
   const awaiting = !order.cancelled && order.stage === STAGE.READY && Boolean(order.returnDetails?.choicePending);
-  const [settings, shop, zones] = await Promise.all([
+  const [settings, shop] = await Promise.all([
     getSettings(),
     order.shop?.id ? Shop.findById(order.shop.id) : null,
-    activeZones(),
   ]);
-  const shopOptions = L.optionsFor(settings, shop, zones);
+  const shopOptions = L.optionsFor(settings, shop);
   const options = {};
 
   for (const method of [L.RETURN.SELLER, L.RETURN.SELF]) {
@@ -590,7 +587,6 @@ async function returnChoiceView(order, { customer, addressId } = {}) {
       const p = await planMethodForLeg(order, 'return', method, {
         settings,
         shop,
-        zones,
         customer,
         addressId,
         allowOpenSlotFallback: true,
@@ -660,15 +656,13 @@ async function confirmReturnChoice(order, customer, input = {}) {
     throw new HttpError(400, 'Choose driver delivery or self-collection');
   }
 
-  const [settings, shop, zones] = await Promise.all([
+  const [settings, shop] = await Promise.all([
     getSettings(),
     order.shop?.id ? Shop.findById(order.shop.id) : null,
-    activeZones(),
   ]);
   const p = await planMethodForLeg(order, 'return', method, {
     settings,
     shop,
-    zones,
     customer,
     addressId: text(input?.addressId),
     slotInput: text(input?.slot),

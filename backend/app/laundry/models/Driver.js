@@ -70,8 +70,6 @@ const driverSchema = new mongoose.Schema(
     online: { type: Boolean, default: false },
     // Why an admin blocked (suspended) the driver.
     blockedReason: { type: String, default: '' },
-    // Zones the driver works in. Empty means no zone limit has been set.
-    serviceZones: [{ type: mongoose.Schema.Types.ObjectId, ref: 'LaundryZone' }],
     // The driver's own switch for laundry trips.
     laundryEnabled: { type: Boolean, default: true },
     // A one-time onboarding fee, set when an admin first approves the driver
@@ -137,7 +135,6 @@ driverSchema.methods.toClient = function toClient() {
     phone: this.phone,
     status: this.status,
     online: this.online,
-    serviceZones: this.serviceZones.map(String),
     laundryEnabled: this.laundryEnabled,
     onboardingPayment: { status: this.onboardingPayment?.status ?? 'exempt', amount: this.onboardingPayment?.amount ?? 0 },
     vehicle: { type: this.vehicle.type, plate: this.vehicle.plate },

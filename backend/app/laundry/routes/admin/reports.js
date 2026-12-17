@@ -74,13 +74,13 @@ const REPORTS = {
   async orders(range) {
     const rows = await Order.find({ placedAt: range }).sort({ placedAt: 1 });
     return [
-      ['Date', 'Order', 'Customer', 'Area', 'Zone', 'Service', 'Pieces', 'Total', 'Status', 'Driver'],
+      ['Date', 'Order', 'Customer', 'Area', 'In service radius', 'Service', 'Pieces', 'Total', 'Status', 'Driver'],
       ...rows.map((o) => [
         day(o.placedAt),
         o.code,
         o.customerName,
         o.area,
-        o.zone?.name ?? (o.outsideZone ? 'Outside zones' : ''),
+        o.outsideZone ? 'No' : 'Yes',
         o.service,
         o.pieces,
         o.total,

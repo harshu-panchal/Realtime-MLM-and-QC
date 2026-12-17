@@ -4,9 +4,9 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 const METHODS = [
   ['selfDropOff', 'SELF_DROP_OFF', 'Customer self drop-off', 'Customers bring their clothes to your shop.'],
-  ['sellerPickup', 'SELLER_PICKUP', 'Seller pickup', 'Your driver, or a zone driver, collects from the customer.'],
+  ['sellerPickup', 'SELLER_PICKUP', 'Seller pickup', 'Your driver, or a nearby driver, collects from the customer.'],
   ['selfCollection', 'SELF_COLLECTION', 'Customer self collection', 'Customers collect clean clothes from your shop.'],
-  ['sellerDelivery', 'SELLER_DELIVERY', 'Seller delivery', 'Your driver, or a zone driver, delivers to the customer.'],
+  ['sellerDelivery', 'SELLER_DELIVERY', 'Seller delivery', 'Your driver, or a nearby driver, delivers to the customer.'],
 ]
 
 const toForm = (values) => ({
@@ -80,7 +80,6 @@ export default function Preferences({ request }) {
         <h2>Your shop</h2>
         <p className="ls-muted">
           {shop.name} · {shop.address || 'No address yet'}
-          {shop.zone ? ` · ${shop.zone.name}` : ' · outside our zones'}
         </p>
         {!shop.addressValid && (
           <p className="ls-alert">Add your shop address and map pin in Profile → Shop details before customers can come to you.</p>
@@ -184,27 +183,9 @@ export default function Preferences({ request }) {
 
       <section className="ls-card ls-form">
         <h2>Pickup and delivery</h2>
-        {allowed.extraZones ? (
-          [
-            ['pickupZones', 'Extra pickup zones'],
-            ['deliveryZones', 'Extra delivery zones'],
-          ].map(([key, label]) => (
-            <div key={key} className="ls-field">
-              {label}
-              <div className="ls-chips" role="group" aria-label={label}>
-                {data.zones
-                  .filter((z) => !z.own)
-                  .map((zone) => (
-                    <button key={zone.id} type="button" aria-pressed={form[key].includes(zone.id)} onClick={() => toggleIn(key, zone.id)}>
-                      {zone.name}
-                    </button>
-                  ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <p className="ls-muted">You pick up and deliver in your own zone{shop.zone ? `: ${shop.zone.name}` : ''}.</p>
-        )}
+        <p className="ls-muted">
+          You pick up and deliver anywhere within the platform&apos;s service radius of a customer&apos;s location.
+        </p>
         {[
           ['pickupPrepMinutes', 'Minimum notice before a pickup or drop-off (minutes)'],
           ['returnPrepMinutes', 'Minimum time after ready before a delivery (minutes)'],

@@ -4,7 +4,6 @@ import { requireApproved } from '../../middleware/auth.js';
 import { documentUpload, upload } from '../../middleware/upload.js';
 import * as verification from '../../services/verification.js';
 import { DOCUMENT_TYPES, ID_TYPES } from '../../services/verification.js';
-import { activeZones, placeIn } from '../../services/zones.js';
 import { readPoint } from '../../services/location.js';
 import { checkFile, saveFile, removeFile } from '../../utils/files.js';
 import {
@@ -197,8 +196,6 @@ router.post('/current-location', async (req, res) => {
   const city = text(req.body?.city).slice(0, 60);
   const pincode = text(req.body?.pincode).slice(0, 10);
 
-  const zones = await activeZones();
-  const { zone } = placeIn(zones, point);
   const now = new Date();
 
   req.driver.currentLocation = {
@@ -207,7 +204,6 @@ router.post('/current-location', async (req, res) => {
     area,
     city,
     pincode,
-    zone: zone?.name ?? '',
     at: now,
   };
   if (req.driver.status === 'approved' && req.driver.online) {
@@ -215,11 +211,7 @@ router.post('/current-location', async (req, res) => {
   }
   await req.driver.save();
 
-  res.json({
-    driver: req.driver.toClient(),
-    inUse: zones.length > 0,
-    zone: zone?.name ?? null,
-  });
+  res.json({ driver: req.driver.toClient() });
 });
 
 /** The live position, sent every few seconds while online. */
@@ -228,8 +220,7 @@ router.post('/location', requireApproved, async (req, res) => {
   const location = { ...readPoint(req.body), at: new Date() };
   // Only while still online, in case the driver has just switched off.
   await req.driver.constructor.updateOne({ _id: req.driver._id, online: true }, { location });
-  const zones = await activeZones();
-  res.json({ inUse: zones.length > 0, zone: placeIn(zones, location).zone?.name ?? null });
+  res.json({ ok: true });
 });
 
 export default router;

@@ -5,7 +5,6 @@ import { SellerService } from '../../models/SellerService.js';
 import { ShopPayout } from '../../models/ShopPayout.js';
 import { ShopPayoutRequest } from '../../models/ShopPayoutRequest.js';
 import { getSettings } from '../../models/Settings.js';
-import { activeZones, zoneAt } from '../../services/zones.js';
 import { totals, owedOrders, payShop, approveShopPayoutRequest, rejectShopPayoutRequest } from '../../services/shopEarnings.js';
 import {
   adminList as adminListCommissionDeposits,
@@ -20,14 +19,13 @@ import { HttpError, text, parseOptionalExpected } from '../../utils/http.js';
 const router = express.Router();
 
 async function respond(res, status = 200) {
-  const [shops, sellerServices, zones, settings, owed, payouts] = await Promise.all([
+  const [shops, sellerServices, settings, owed, payouts] = await Promise.all([
     // Drafts have not asked for approval yet.
     Shop.find({ status: { $ne: 'draft' } }).sort({ submittedAt: -1 }),
     SellerService.find()
       .populate('categoryId', 'name status')
       .populate('subcategoryId', 'name status')
       .sort({ itemName: 1 }),
-    activeZones(),
     getSettings(),
     owedOrders({}),
     ShopPayout.find().sort({ at: -1 }).limit(100).populate('shop', 'name'),
@@ -68,7 +66,6 @@ async function respond(res, status = 200) {
         address: shop.address,
         gstin: shop.gstin,
         location: shop.location,
-        zone: zoneAt(zones, shop.location)?.name ?? null,
         status: shop.status,
         note: shop.note,
         open: shop.open,

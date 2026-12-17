@@ -19,14 +19,14 @@ const VIEWS = {
     title: 'Seller applications',
     subtitle: 'Shops waiting for your approval, and those you turned down.',
     statuses: ['pending', 'rejected'],
-    columns: ['Shop', 'Owner', 'Zone', 'Status', ''],
+    columns: ['Shop', 'Owner', 'Status', ''],
     empty: 'No applications. Shops register at /laundaryseller.',
   },
   '/sellers/all': {
     title: 'All sellers',
-    subtitle: 'Approved shops are shown to customers in their zone.',
+    subtitle: 'Approved shops are shown to customers within the service radius of their location.',
     statuses: ['approved', 'blocked'],
-    columns: ['Shop', 'Owner', 'Zone', 'Status', ''],
+    columns: ['Shop', 'Owner', 'Status', ''],
     empty: 'No sellers yet.',
   },
   '/sellers/payouts': {
@@ -194,7 +194,6 @@ export default function Sellers() {
                   <br />
                   {shop.phone}
                 </td>
-                <td>{shop.zone ?? 'Outside zones'}</td>
                 <td title={shop.note}>
                   <Badge tone={STATUSES[shop.status][1]}>{STATUSES[shop.status][0]}</Badge>
                 </td>

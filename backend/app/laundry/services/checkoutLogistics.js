@@ -4,7 +4,7 @@
  * what anything costs.
  */
 import mongoose from 'mongoose';
-import { placeIn, rulesFor } from './zones.js';
+import { reachable, rulesFor } from './serviceArea.js';
 import { hasPoint } from './distance.js';
 import * as L from './logistics.js';
 import { atTime, addDays, dayKey } from '../utils/time.js';
@@ -44,43 +44,48 @@ const outsideMessage = (address) =>
     ? 'We do not serve this area yet. Choose another address.'
     : 'Add a map pin to this address so we can confirm we serve it.';
 
+/** The shop's own pin if there is one, else the general shop, as the origin for driver legs. */
+const originFor = (shop, settings) => (hasPoint(shop?.location) ? shop.location : settings.billing.shop);
+
 /**
- * Addresses and zones for the booking. The address of a self-service leg is
- * only the customer's contact, so it need not be in a zone.
+ * Addresses for the booking, and whether each is within the service radius.
+ * The address of a self-service leg is only the customer's contact, so it is
+ * never checked against the radius.
  */
-function placeLegs({ customer, body, methods, zones, shop, settings, strict = true }) {
+function placeLegs({ customer, body, methods, shop, settings, strict = true }) {
   const address = findAddress(customer, body?.addressId);
   if (!address && strict) throw new HttpError(400, 'Choose an address');
-  const main = address ? placeIn(zones, address.location) : { zone: null, outside: false };
+  const origin = originFor(shop, settings);
+  const main = address ? reachable(settings, origin, address.location) : { outside: false };
 
   let returnAddress = null;
-  let returnPlace = { zone: null, outside: false };
+  let returnPlace = { outside: false };
   if (methods.ret === L.RETURN.SELLER) {
     returnAddress = findAddress(customer, text(body?.returnAddressId) || body?.addressId);
     if (!returnAddress && strict) throw new HttpError(400, 'Choose the delivery address');
-    if (returnAddress) returnPlace = placeIn(zones, returnAddress.location);
+    if (returnAddress) returnPlace = reachable(settings, origin, returnAddress.location);
   }
 
   if (strict) {
-    // A general booking, or a driver going to an address, needs the address in a zone.
+    // A general booking, or a driver going to an address, needs the address within reach.
     const driverToMain = !shop || methods.pickup === L.PICKUP.SELLER;
     if (driverToMain && main.outside) throw new HttpError(409, outsideMessage(address));
     if (returnAddress && returnPlace.outside) throw new HttpError(409, outsideMessage(returnAddress));
-    if (shop && methods.pickup === L.PICKUP.SELLER) L.assertServesLeg(settings, shop, zones, main.zone, 'pickup');
-    if (shop && returnAddress) L.assertServesLeg(settings, shop, zones, returnPlace.zone, 'return');
+    if (shop && methods.pickup === L.PICKUP.SELLER) L.assertServesLeg(settings, shop, address?.location, 'pickup');
+    if (shop && returnAddress) L.assertServesLeg(settings, shop, returnAddress.location, 'return');
   }
-  return { address, zone: main.zone, outside: main.outside, returnAddress, returnZone: returnPlace.zone };
+  return { address, outside: main.outside, returnAddress, returnOutside: returnPlace.outside };
 }
 
-/** The general rules for the booking, from the customer's zone, or the shop's for a walk-in. */
-function rulesForBooking(settings, zones, shop, zone) {
-  return rulesFor(settings, zone ?? (shop ? L.shopZone(zones, shop) : null), L.vendorOf(shop));
+/** The general rules for the booking: the shop's own pin for a partner-shop trip. */
+function rulesForBooking(settings, shop) {
+  return rulesFor(settings, L.vendorOf(shop));
 }
 
 /** Fees and billing for the chosen methods. */
-function pricing({ settings, zones, shop, methods, zone, returnZone, address, returnAddress }) {
-  const rules = rulesForBooking(settings, zones, shop, zone);
-  const returnRules = returnZone ? rulesFor(settings, returnZone, L.vendorOf(shop)) : rules;
+function pricing({ settings, shop, methods, address, returnAddress }) {
+  const rules = rulesForBooking(settings, shop);
+  const returnRules = rules;
   const fees = L.legFees(settings, shop, methods, {
     pickupBilling: rules.billing,
     returnBilling: returnRules.billing,
@@ -152,14 +157,14 @@ const timing = (day, slot) => ({
 });
 
 /**
- * Everything checkout needs about the legs: methods, addresses, zones, times and
+ * Everything checkout needs about the legs: methods, addresses, times and
  * the billing rules with the right fees. Supports single-day and multi-day bookings.
  */
-function resolveForCheckout({ body, customer, settings, zones, shop, turnaround = DEFAULT_TURNAROUND }) {
+function resolveForCheckout({ body, customer, settings, shop, turnaround = DEFAULT_TURNAROUND }) {
   const methods = readMethods(body);
-  assertOffered(L.optionsFor(settings, shop, zones), methods);
-  const places = placeLegs({ customer, body, methods, zones, shop, settings });
-  const { rules, returnRules, fees, billing } = pricing({ settings, zones, shop, methods, ...places });
+  assertOffered(L.optionsFor(settings, shop), methods);
+  const places = placeLegs({ customer, body, methods, shop, settings });
+  const { rules, returnRules, fees, billing } = pricing({ settings, shop, methods, ...places });
 
   const requestedDays = normalizePickupDays(body);
   const perDaySchedules = requestedDays.map((dayInput) => {
@@ -210,25 +215,26 @@ function resolveForCheckout({ body, customer, settings, zones, shop, turnaround 
 }
 
 /** The legs for a price quote: no times needed, and the address may be missing. */
-function resolveForQuote({ body, customer, settings, zones, shop }) {
+function resolveForQuote({ body, customer, settings, shop }) {
   const methods = readMethods(body);
-  assertOffered(L.optionsFor(settings, shop, zones), methods);
-  const places = placeLegs({ customer, body, methods, zones, shop, settings, strict: Boolean(body?.addressId) });
-  return { methods, ...places, ...pricing({ settings, zones, shop, methods, ...places }) };
+  assertOffered(L.optionsFor(settings, shop), methods);
+  const places = placeLegs({ customer, body, methods, shop, settings, strict: Boolean(body?.addressId) });
+  return { methods, ...places, ...pricing({ settings, shop, methods, ...places }) };
 }
 
 /**
  * What the checkout screen shows: each method with whether it can be chosen,
  * what it costs, and its times by day.
  */
-function optionsView({ settings, zones, shop, customer, query }) {
-  const options = L.optionsFor(settings, shop, zones);
+function optionsView({ settings, shop, customer, query }) {
+  const options = L.optionsFor(settings, shop);
   const address = findAddress(customer, query?.addressId);
   const returnAddress = findAddress(customer, text(query?.returnAddressId) || query?.addressId);
-  const main = address ? placeIn(zones, address.location) : { zone: null, outside: false };
-  const back = returnAddress ? placeIn(zones, returnAddress.location) : { zone: null, outside: false };
-  const rules = rulesForBooking(settings, zones, shop, main.zone);
-  const returnRules = back.zone ? rulesFor(settings, back.zone, L.vendorOf(shop)) : rules;
+  const origin = originFor(shop, settings);
+  const main = address ? reachable(settings, origin, address.location) : { outside: false };
+  const back = returnAddress ? reachable(settings, origin, returnAddress.location) : { outside: false };
+  const rules = rulesForBooking(settings, shop);
+  const returnRules = rules;
   const fees = L.legFees(
     settings,
     shop,
@@ -239,9 +245,9 @@ function optionsView({ settings, zones, shop, customer, query }) {
   // A driver leg also needs the address served; say why not, without blocking the other choice.
   const reach = (leg, place, addr) => {
     if (!addr) return 'Choose an address';
-    if (place.outside || !place.zone) return outsideMessage(addr);
+    if (place.outside) return outsideMessage(addr);
     if (!shop) return null;
-    return L.servedZones(settings, shop, zones, leg).has(String(place.zone._id))
+    return L.withinServiceRadius(settings, shop, addr.location)
       ? null
       : `${shop.name} does not ${leg === 'pickup' ? 'pick up from' : 'deliver to'} this address`;
   };

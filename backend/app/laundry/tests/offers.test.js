@@ -126,6 +126,7 @@ describe('Offers & Discounts Management System (Full End-to-End)', () => {
     existingSettings.billing.pickupFee = 0;
     existingSettings.billing.deliveryFee = 30;
     existingSettings.billing.freeDeliveryAbove = 1000;
+    existingSettings.billing.shop = { address: 'Hub', lat: 22.7533, lng: 75.8937 };
     existingSettings.billing.gst = {
       enabled: true,
       serviceRate: 18,

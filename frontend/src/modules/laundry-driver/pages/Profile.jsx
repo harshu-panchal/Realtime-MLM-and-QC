@@ -29,19 +29,17 @@ export default function Profile() {
 
 function ProfileDetails({ driver }) {
   const { signOut } = useSession()
-  const { reply, accountLocation, refreshAccountLocation } = useDriverLocation()
+  const { accountLocation, refreshAccountLocation } = useDriverLocation()
   const { vehicle, personal, licence } = driver
   const alerts = driver.status === 'approved' ? approvedAlerts(driver) : []
   const status = STATE_TEXT[driver.verification.state]
   const currentLoc = driver.currentLocation
-  const activeZone = reply?.zone || accountLocation.zone || currentLoc?.zone || ''
 
   useEffect(() => {
     if (accountLocation.status === 'idle') refreshAccountLocation()
   }, [accountLocation.status, refreshAccountLocation])
 
   const rows = [
-    ['Current zone', activeZone],
     ['Vehicle', VEHICLE_TYPES.find((v) => v.id === vehicle.type)?.label],
     ['Number plate', vehicle.plate],
     ['Licence valid until', licence.expiresOn && fullDate(licence.expiresOn)],
@@ -95,17 +93,7 @@ function ProfileDetails({ driver }) {
           <>
             {currentLoc.address && <p className="current-loc-card__line">{currentLoc.address}</p>}
             <p className="current-loc-card__meta">
-              {[
-                currentLoc.area,
-                currentLoc.city,
-                activeZone
-                  ? `Zone: ${activeZone}`
-                  : accountLocation.inUse
-                    ? 'Outside service zones'
-                    : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {[currentLoc.area, currentLoc.city].filter(Boolean).join(' · ')}
             </p>
             <p className="current-loc-card__meta">
               GPS: {currentLoc.lat.toFixed(5)}, {currentLoc.lng.toFixed(5)}

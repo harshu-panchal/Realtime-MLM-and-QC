@@ -81,7 +81,7 @@ function DriverSchedule() {
   }
 
   useEffect(() => {
-    // Zones and pickup times may have changed.
+    // The service area and pickup times may have changed.
     reload()
     if (emptyCart || chosen.current || detected.current) return
     detected.current = true

@@ -21,7 +21,6 @@ import { CustomerSession } from '../models/CustomerSession.js';
 import { Shop, ShopSession } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
 import { Session } from '../models/Session.js';
-import { Zone } from '../models/Zone.js';
 import { Order, STAGE } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { PushToken } from '../models/PushToken.js';
@@ -117,15 +116,6 @@ describe('A laundry order across all the apps', () => {
     settings.billing.shop = { address: 'Hub', ...PIN };
     settings.dispatch.leadMinutes = 10_000;
     await settings.save();
-    await Zone.create({
-      name: 'Test zone',
-      boundary: [
-        { lat: 22.7, lng: 75.85 },
-        { lat: 22.8, lng: 75.85 },
-        { lat: 22.8, lng: 75.95 },
-        { lat: 22.7, lng: 75.95 },
-      ],
-    });
 
     const customer = await Customer.create({
       name: 'Test Customer',

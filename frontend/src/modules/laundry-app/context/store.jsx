@@ -81,7 +81,7 @@ function withCategoryImages(catalog) {
 }
 
 const SIGNED_OUT = { customer: null, catalog: null, error: null }
-const INITIAL_LOCATION = { status: 'idle', error: '', zone: null, outside: false, updatedAt: null }
+const INITIAL_LOCATION = { status: 'idle', error: '', outside: false, updatedAt: null }
 
 export function StoreProvider({ children }) {
   const [token] = useState(() => getStoredAuthToken(STORAGE_KEYS.AUTH_CUSTOMER))
@@ -166,7 +166,6 @@ export function StoreProvider({ children }) {
       setLocationState({
         status: 'ready',
         error: '',
-        zone: saved.zone ?? null,
         outside: Boolean(saved.outside),
         updatedAt: Date.now(),
       })
@@ -257,12 +256,11 @@ export const useDefaultAddress = () => {
   )
 }
 
-/** Zone, minimum order and pickup times for a saved address. */
+/** Service-radius, minimum order and pickup times for a saved address. */
 export const useArea = (address) => {
   const { catalog } = useStore()
   return (
     catalog.areas?.[address?.id] ?? {
-      zone: null,
       outside: false,
       pinned: true,
       minOrder: catalog.rules.minOrder,

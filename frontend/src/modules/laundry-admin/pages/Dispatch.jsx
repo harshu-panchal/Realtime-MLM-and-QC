@@ -10,7 +10,6 @@ export default function Dispatch() {
 
   // Kept between renders so the map only redraws when the data changes.
   const markers = useMemo(() => (data ? markersOf(data) : []), [data])
-  const zones = data?.zones ?? []
 
   if (!data) return <LoadState error={error} onRetry={reload} />
 
@@ -29,11 +28,11 @@ export default function Dispatch() {
       <div className="split">
         <div>
           <div className="card block">
-            <LiveMap markers={markers} zones={zones} className="live-map--tall" />
+            <LiveMap markers={markers} radiusKm={data.serviceRadiusKm} className="live-map--tall" />
           </div>
           <h2 className="section-title zone-form__heading">Online drivers</h2>
           <Table
-            columns={['#', 'Driver', 'Mobile', 'Zone now', 'Open jobs', 'Location']}
+            columns={['#', 'Driver', 'Mobile', 'Open jobs', 'Location']}
             empty="No driver is online."
           >
             {data.drivers.map((driver, i) => (
@@ -41,7 +40,6 @@ export default function Dispatch() {
                 <td>{i + 1}</td>
                 <td className="strong">{driver.name}</td>
                 <td>{formatPhone(driver.phone)}</td>
-                <td>{driver.live ? driver.zone || 'Outside zones' : '–'}</td>
                 <td>{plural(driver.openJobs, 'job')}</td>
                 <td>
                   {driver.live ? (
@@ -109,8 +107,8 @@ function Settings({ settings, busy, onSave }) {
     >
       <h2>Automatic assignment</h2>
       <p className="hint">
-        Each trip is offered to the nearest online driver inside the order&apos;s zone. The search radius
-        applies only to orders without a zone. If they decline or do not answer, the next nearest is asked.
+        Each trip is offered to the nearest online driver within the search radius. If they decline or do
+        not answer, the next nearest is asked.
       </p>
       <label className="check">
         <input

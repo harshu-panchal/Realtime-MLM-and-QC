@@ -7,13 +7,13 @@ const COLORS = { driver: '#1750d6', customer: '#e8590c', shop: '#101012', stale:
 
 /**
  * A map that follows moving markers: { id, position, kind, label, title }.
- * `zones` ({ id, boundary, active }) are drawn underneath. The view fits
- * everything whenever a marker or zone appears or disappears.
+ * `radiusKm`, when given, draws a service-radius circle around each shop
+ * marker. The view fits everything whenever a marker appears or disappears.
  */
-export default function LiveMap({ markers, zones = [], className = '' }) {
+export default function LiveMap({ markers, radiusKm = 0, className = '' }) {
   const canvas = useRef(null)
   const map = useRef(null)
-  const drawn = useRef({ markers: new Map(), zones: [], fitted: '' })
+  const drawn = useRef({ markers: new Map(), circles: [], fitted: '' })
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(!hasMapsKey)
 
@@ -34,7 +34,7 @@ export default function LiveMap({ markers, zones = [], className = '' }) {
           clickableIcons: false,
           gestureHandling: 'cooperative',
         })
-        drawn.current = { markers: new Map(), zones: [], fitted: '' }
+        drawn.current = { markers: new Map(), circles: [], fitted: '' }
         setReady(true)
       })
       .catch(() => !cancelled && setFailed(true))
@@ -46,22 +46,26 @@ export default function LiveMap({ markers, zones = [], className = '' }) {
 
   useEffect(() => {
     if (!ready) return
-    const { Marker, Polygon, LatLngBounds, SymbolPath } = window.google.maps
+    const { Marker, Circle, LatLngBounds, SymbolPath } = window.google.maps
     const store = drawn.current
+    const shopMarkers = markers.filter((m) => m.kind === 'shop')
 
-    store.zones.forEach((polygon) => polygon.setMap(null))
-    store.zones = zones.map(
-      (zone) =>
-        new Polygon({
-          map: map.current,
-          paths: zone.boundary,
-          clickable: false,
-          strokeColor: zone.active ? COLORS.driver : COLORS.stale,
-          strokeWeight: 2,
-          fillColor: zone.active ? COLORS.driver : COLORS.stale,
-          fillOpacity: 0.1,
-        }),
-    )
+    store.circles.forEach((circle) => circle.setMap(null))
+    store.circles = radiusKm
+      ? shopMarkers.map(
+          (shop) =>
+            new Circle({
+              map: map.current,
+              center: shop.position,
+              radius: radiusKm * 1000,
+              clickable: false,
+              strokeColor: COLORS.shop,
+              strokeWeight: 1,
+              fillColor: COLORS.shop,
+              fillOpacity: 0.06,
+            }),
+        )
+      : []
 
     const wanted = new Set(markers.map((m) => m.id))
     for (const [id, marker] of store.markers) {
@@ -88,10 +92,10 @@ export default function LiveMap({ markers, zones = [], className = '' }) {
     }
 
     // Moving markers must not keep resetting the view the person chose.
-    const shown = [...markers.map((m) => m.id), ...zones.map((z) => z.id)].sort().join()
+    const shown = markers.map((m) => m.id).sort().join()
     if (shown === store.fitted) return
     store.fitted = shown
-    const points = [...markers.map((m) => m.position), ...zones.flatMap((z) => z.boundary)]
+    const points = markers.map((m) => m.position)
     if (points.length === 1) {
       map.current.setCenter(points[0])
       map.current.setZoom(15)
@@ -100,7 +104,7 @@ export default function LiveMap({ markers, zones = [], className = '' }) {
       points.forEach((point) => bounds.extend(point))
       map.current.fitBounds(bounds, 40)
     }
-  }, [ready, markers, zones])
+  }, [ready, markers, radiusKm])
 
   if (failed) return <p className="live-map__missing">The map is not available.</p>
 

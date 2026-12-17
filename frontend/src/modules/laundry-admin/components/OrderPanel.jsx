@@ -50,7 +50,7 @@ export default function OrderPanel({ code, onChange, onClose }) {
   else if (order.openJob?.status === 'offered') assignHint = 'Waiting for the driver to accept.'
   else if (order.openJob) assignHint = `The driver accepted this ${order.openJob.type}.`
   else if (!order.drivers.length) {
-    assignHint = order.zone ? `No online driver is in ${order.zone} right now.` : 'No driver is online right now.'
+    assignHint = 'No driver is online nearby right now.'
   }
 
   const sendToNearest = () => act('dispatch', {}, 'Request sent to the nearest driver')
@@ -97,7 +97,7 @@ export default function OrderPanel({ code, onChange, onClose }) {
                   ['Name', order.customerName],
                   ['Phone', order.phone && formatPhone(order.phone)],
                   ['Address', [order.address, order.area].filter(Boolean).join(', ')],
-                  ['Zone', order.outsideZone ? 'Outside service zones' : order.zone],
+                  ['In service radius', order.outsideZone ? 'No' : 'Yes'],
                   ['Instructions', order.instructions || 'None'],
                 ]}
               />
@@ -247,7 +247,7 @@ export default function OrderPanel({ code, onChange, onClose }) {
 
           {order.outsideZone && !done && (
             <div className="notice">
-              <strong>Outside your service zones</strong>
+              <strong>Outside the service radius</strong>
               <p>Assign any driver yourself. General charges and rates apply.</p>
             </div>
           )}
@@ -285,7 +285,7 @@ export default function OrderPanel({ code, onChange, onClose }) {
                 disabled={!order.leg || !order.drivers.length}
                 onChange={(e) => setDriverId(e.target.value)}
               >
-                {!order.drivers.length && <option value="">{order.zone ? 'No drivers in this zone' : 'No drivers online'}</option>}
+                {!order.drivers.length && <option value="">No drivers nearby</option>}
                 {order.drivers.map((driver) => (
                   <option key={driver.id} value={driver.id}>
                     {driver.name} · {driver.km === null ? 'location unknown' : `${driver.km} km away`} ·{' '}

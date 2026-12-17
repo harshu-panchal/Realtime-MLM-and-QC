@@ -10,7 +10,6 @@ import { getSettings } from '../models/Settings.js';
 import { computeBill } from './billing.js';
 import { moveMoney } from './wallet.js';
 import { validateAndResolveOffer, reserveOfferRedemptions, confirmOfferRedemptions, releaseOfferRedemptions, buildOrderOfferSnapshot, expireStaleReservations } from './offerService.js';
-import { activeZones } from './zones.js';
 import { assertRoom } from './capacity.js';
 import { shopServices, openShop } from './shops.js';
 import { resolveForCheckout, resolveForQuote, normalizePickupDays } from './checkoutLogistics.js';
@@ -80,7 +79,7 @@ async function readItems(input, { session, shop } = {}) {
 
 /**
  * Charges, offers, wallet deduction, minimum order and pickup times follow
- * the zone of `address` and server-verified prices.
+ * server-verified prices.
  */
 async function quote(
   customer,
@@ -100,21 +99,19 @@ async function quote(
   const shop = shopId ? await openShop(shopId) : null;
   const items = await readItems(input, { shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-  const [freshCustomer, settings, zones] = await Promise.all([
+  const [freshCustomer, settings] = await Promise.all([
     Customer.findById(customer._id).select('walletBalance rewardWalletBalance joinedAt'),
     getSettings(),
-    activeZones(),
   ]);
-  // Methods, zones and leg fees come from the server, never from the app.
+  // Methods and leg fees come from the server, never from the app.
   const legs = resolveForQuote({
     body: { ...logistics, addressId: address?.id },
     // The signed-in customer: the fresh copy above holds only the wallet.
     customer,
     settings,
-    zones,
     shop,
   });
-  const { zone, outside } = legs;
+  const { outside } = legs;
   const rules = { ...legs.rules, billing: legs.billing };
 
   let resolvedOffer = null;
@@ -211,7 +208,6 @@ async function quote(
     couponError,
     rules,
     slots: rules.slots,
-    zone,
     outside,
     settings,
     legs,
@@ -273,16 +269,13 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
   const shop = text(body?.shopId) ? await openShop(text(body.shopId), { session }) : null;
   const items = await readItems(body?.items, { session, shop });
   const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-  const [settings, zones] = await Promise.all([
-    getSettings(),
-    activeZones().session(session),
-  ]);
+  const settings = await getSettings();
   // The slowest item sets the return day.
   const turnaround = Math.max(...items.map((item) => item.days ?? DELIVERY_AFTER_DAYS));
-  // Methods, addresses, zones, times and leg fees, all checked here. Once zones
-  // exist, an address a driver goes to must be inside one the shop serves.
-  const legs = resolveForCheckout({ body, customer: freshCustomer, settings, zones, shop, turnaround });
-  const { zone, outside } = legs;
+  // Methods, addresses, times and leg fees, all checked here. An address a
+  // driver goes to must be within the shop's service radius.
+  const legs = resolveForCheckout({ body, customer: freshCustomer, settings, shop, turnaround });
+  const { outside } = legs;
   const rules = { ...legs.rules, billing: legs.billing };
 
   if (subtotal < rules.minOrder) {
@@ -377,7 +370,6 @@ async function prepareTransactionalCheckout({ customer, body, method, session })
     address: address.line,
     area: address.area,
     location: address.location,
-    zone: zone ? { id: zone._id, name: zone.name } : undefined,
     outsideZone: outside,
     shop: shop
       ? {

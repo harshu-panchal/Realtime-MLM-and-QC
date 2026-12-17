@@ -1,11 +1,11 @@
-import { LayoutDashboard, ClipboardList, Users, Truck, MapPinned, Map, WashingMachine, Image, Network, Wallet, Receipt, BadgePercent, BarChart3, LifeBuoy, IndianRupee, Undo2, LogOut } from 'lucide-react'
+import { LayoutDashboard, ClipboardList, Users, Truck, Radar, Map, WashingMachine, Image, Network, Wallet, Receipt, BadgePercent, BarChart3, LifeBuoy, IndianRupee, Undo2, LogOut } from 'lucide-react'
 
 const ICONS = {
   dashboard: LayoutDashboard,
   orders: ClipboardList,
   customers: Users,
   drivers: Truck,
-  zones: MapPinned,
+  serviceArea: Radar,
   live: Map,
   services: WashingMachine,
   banners: Image,

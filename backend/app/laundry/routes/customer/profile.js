@@ -2,7 +2,8 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { HttpError, text } from '../../utils/http.js';
 import { readPoint } from '../../services/location.js';
-import { activeZones, placeIn } from '../../services/zones.js';
+import { reachable } from '../../services/serviceArea.js';
+import { getSettings } from '../../models/Settings.js';
 
 const MAX_ADDRESSES = 10;
 // The app shrinks the picture first; this also keeps it inside the body limit.
@@ -105,15 +106,13 @@ router.post('/addresses/current', async (req, res) => {
     if (!req.customer.defaultAddress) req.customer.defaultAddress = address._id;
   }
 
-  const zones = await activeZones();
-  const { zone, outside } = placeIn(zones, point);
+  const settings = await getSettings();
+  const { outside } = reachable(settings, settings.billing.shop, point);
 
   await req.customer.save();
   res.json({
     customer: view(req.customer),
     addressId: address?.id ?? null,
-    inUse: zones.length > 0,
-    zone: zone?.name ?? null,
     outside,
   });
 });

@@ -55,7 +55,6 @@ function describe(entry, fields) {
 }
 
 const METHOD_FLAGS = ['selfDropOffEnabled', 'sellerPickupEnabled', 'selfCollectionEnabled', 'sellerDeliveryEnabled']
-const ZONE_FLAGS = ['sellerZoneOverride']
 const CHANGE_FLAGS = ['customerChangesEnabled', 'returnChangeAfterHandover']
 const CHARGE_FLAGS = ['pickupChargesEnabled', 'returnChargesEnabled']
 
@@ -102,11 +101,6 @@ function SettingsForm({ data, busy, onSave }) {
         <h2>Methods customers can choose</h2>
         <p className="muted">Switching one off hides it at checkout for every seller. Sellers cannot switch it back on.</p>
         <div className="choice-list">{checks(METHOD_FLAGS)}</div>
-      </section>
-
-      <section className="card block">
-        <h2>Service areas</h2>
-        <div className="choice-list">{checks(ZONE_FLAGS)}</div>
       </section>
 
       <section className="card block">

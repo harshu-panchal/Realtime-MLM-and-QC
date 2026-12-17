@@ -11,7 +11,7 @@ const FILTERS = [
   ['in-progress', 'In progress'],
   ['out-for-delivery', 'Out for delivery'],
   ['delivered', 'Delivered'],
-  ['outside-zone', 'Outside zones'],
+  ['outside-zone', 'Outside service radius'],
 ]
 
 /** True once the day of the next hand-over has passed. */
@@ -72,7 +72,7 @@ export default function Orders() {
           <div className="orders-list">
             <Stale error={error} />
             <Table
-              columns={['Order', 'Date', 'Customer', 'Zone', 'Amount', 'Payment', 'Status', 'Driver', 'Details']}
+              columns={['Order', 'Date', 'Customer', 'Service radius', 'Amount', 'Payment', 'Status', 'Driver', 'Details']}
               empty="No orders match."
             >
               {data.orders.map((order) => {
@@ -89,7 +89,7 @@ export default function Orders() {
                     <td>{order.placedAt ? dateTime(order.placedAt) : '–'}</td>
                     <td>{order.customerName}</td>
                     <td>
-                      {order.outsideZone ? <Badge tone="amber">Outside</Badge> : order.zone || '–'}
+                      {order.outsideZone ? <Badge tone="amber">Outside</Badge> : <Badge tone="green">Within</Badge>}
                     </td>
                     <td className="strong">{formatRupees(order.total)}</td>
                     <td>{METHODS[order.method]}</td>

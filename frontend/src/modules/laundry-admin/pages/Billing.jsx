@@ -150,7 +150,7 @@ function BillingForm({
 
       <ShopLocation
         shop={values.shop}
-        note={`Trip distance is measured one way, from here to the customer. Zones can have their own shop. ${
+        note={`Trip distance is measured one way, from here to the customer. ${
           roadDistance
             ? 'Google road distance is on.'
             : 'No Google server key is set, so distances are straight-line estimates between map pins.'

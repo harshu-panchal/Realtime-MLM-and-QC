@@ -1,8 +1,9 @@
-/** Which shops serve an address: approved, open, and pinned in the same zone. */
+/** Which shops serve an address: approved, open, and near enough to it. */
 import mongoose from 'mongoose';
 import { Shop } from '../models/Shop.js';
 import { SellerService } from '../models/SellerService.js';
-import { zoneAt } from './zones.js';
+import { distanceKm } from './serviceArea.js';
+import { hasPoint } from './distance.js';
 import { HttpError } from '../utils/http.js';
 import * as __logistics from './logistics.js';
 
@@ -98,24 +99,23 @@ const summary = (shop, categoryNames = null) => ({
 });
 
 /**
- * Shops a customer in this zone can book: in the zone, or picking up or
- * delivering there, and offering one way in and one way back under today's
- * settings. Without a zone there are none.
+ * Shops a customer can book: approved, open, within the admin's service
+ * radius of the customer's location, and offering one way in and one way
+ * back under today's settings. Without a pinned location there are none.
  */
-async function shopsIn(zones, zone, settings) {
-  if (!zone) return [];
+async function shopsNear(customerLocation, settings) {
+  if (!hasPoint(customerLocation)) return [];
   const shops = await Shop.find({ status: 'approved', open: true }).sort({ name: 1 });
   const logistics = __logistics;
-  const inZone = shops.filter((shop) => {
-    if (!settings) return zoneAt(zones, shop.location)?.id === zone.id;
-    return (
-      logistics.servesCustomerZone(settings, shop, zones, zone) &&
-      logistics.bookable(logistics.optionsFor(settings, shop, zones))
-    );
+  const nearby = shops.filter((shop) => {
+    if (!hasPoint(shop.location)) return false;
+    const km = distanceKm(shop.location, customerLocation);
+    if (km == null || km > settings.discovery.radiusKm) return false;
+    return logistics.bookable(logistics.optionsFor(settings, shop));
   });
-  if (!inZone.length) return [];
+  if (!nearby.length) return [];
 
-  const shopIds = inZone.map((s) => s._id);
+  const shopIds = nearby.map((s) => s._id);
   const sellerServices = await SellerService.find({ sellerId: { $in: shopIds }, status: 'active' })
     .populate('categoryId', 'name status displayOrder')
     .populate('subcategoryId', 'status');
@@ -132,7 +132,7 @@ async function shopsIn(zones, zone, settings) {
     catsByShop.set(sid, map);
   }
 
-  return inZone
+  return nearby
     .map((shop) => {
       const activeCats = [...(catsByShop.get(shop.id)?.values() ?? [])]
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
@@ -156,10 +156,11 @@ async function openShop(id, { session } = {}) {
   return shop;
 }
 
-function assertServes(shop, zones, zone) {
-  if (!zone || zoneAt(zones, shop.location)?.id !== zone.id) {
+function assertServes(shop, customerLocation, settings) {
+  const km = hasPoint(shop.location) && hasPoint(customerLocation) ? distanceKm(shop.location, customerLocation) : null;
+  if (km == null || km > settings.discovery.radiusKm) {
     throw new HttpError(409, `${shop.name} does not serve this address. Choose another address or shop.`);
   }
 }
 
-export { photoPath, shopServices, summary, shopsIn, openShop, assertServes };
+export { photoPath, shopServices, summary, shopsNear, openShop, assertServes };

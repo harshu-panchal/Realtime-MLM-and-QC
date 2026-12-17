@@ -13,7 +13,7 @@
  * as seller pickup + seller delivery, which is what they were.
  */
 import { STAGE, STAGES } from '../models/Order.js';
-import { zoneAt } from './zones.js';
+import { distanceKm } from './serviceArea.js';
 import { hasPoint, straightLineKm, ROAD_FACTOR } from './distance.js';
 import { tieredFee } from './billing.js';
 import { dayKey, atTime, addDays } from '../utils/time.js';
@@ -52,14 +52,18 @@ const hasShopAddress = (shop) => text(shop?.address).length >= 5 && hasPoint(sho
 const vendorOf = (shop) =>
   hasPoint(shop?.location) ? { address: shop.address, lat: shop.location.lat, lng: shop.location.lng } : null;
 
-/** The zone the shop is pinned in, or null. */
-const shopZone = (zones, shop) => zoneAt(zones, shop?.location);
+/** Whether `location` is within the admin's service radius of the shop's own pin. */
+function withinServiceRadius(settings, shop, location) {
+  if (!hasPoint(shop?.location) || !hasPoint(location)) return false;
+  const km = distanceKm(shop.location, location);
+  return km != null && km <= settings.discovery.radiusKm;
+}
 
 /**
  * Each method with whether this shop offers it right now, and why not. The admin
  * decides first, then the seller, then whether the shop's details allow it.
  */
-function optionsFor(settings, shop, zones) {
+function optionsFor(settings, shop) {
   const rules = settings.logistics;
   // A general booking (no partner shop) has nowhere to drop off: driver both ways.
   if (!shop) {
@@ -73,7 +77,6 @@ function optionsFor(settings, shop, zones) {
   }
   const own = shop.logistics ?? {};
   const addressOk = hasShopAddress(shop);
-  const zoneOk = Boolean(shopZone(zones, shop));
   const option = (adminOn, sellerOn, valid, invalid) => {
     if (!adminOn) return { enabled: false, reason: 'Not offered on the platform right now' };
     if (sellerOn === false) return { enabled: false, reason: `${shop.name || 'This shop'} does not offer this` };
@@ -81,12 +84,11 @@ function optionsFor(settings, shop, zones) {
     return { enabled: true, reason: null };
   };
   const noAddress = 'The shop has not set its address and map pin yet';
-  const noZone = 'The shop is outside our service zones';
   return {
     SELF_DROP_OFF: option(rules.selfDropOffEnabled, own.selfDropOff, addressOk, noAddress),
-    SELLER_PICKUP: option(rules.sellerPickupEnabled, own.sellerPickup, zoneOk, noZone),
+    SELLER_PICKUP: option(rules.sellerPickupEnabled, own.sellerPickup, addressOk, noAddress),
     SELF_COLLECTION: option(rules.selfCollectionEnabled, own.selfCollection, addressOk, noAddress),
-    SELLER_DELIVERY: option(rules.sellerDeliveryEnabled, own.sellerDelivery, zoneOk, noZone),
+    SELLER_DELIVERY: option(rules.sellerDeliveryEnabled, own.sellerDelivery, addressOk, noAddress),
   };
 }
 
@@ -98,21 +100,10 @@ function bookable(options) {
   );
 }
 
-/** The zones a shop drives to for one leg: its own, plus any extra the admin allows. */
-function servedZones(settings, shop, zones, leg) {
-  const own = shopZone(zones, shop);
-  const ids = new Set(own ? [String(own._id)] : []);
-  if (settings.logistics.sellerZoneOverride) {
-    const extra = leg === 'pickup' ? shop.logistics?.pickupZones : shop.logistics?.deliveryZones;
-    for (const id of extra ?? []) ids.add(String(id));
-  }
-  return ids;
-}
-
-/** Throws unless the shop sends a driver to `zone` for this leg. */
-function assertServesLeg(settings, shop, zones, zone, leg) {
+/** Throws unless the shop's own location is near enough to drive to `location` for this leg. */
+function assertServesLeg(settings, shop, location, leg) {
   if (!shop) return;
-  if (!zone || !servedZones(settings, shop, zones, leg).has(String(zone._id))) {
+  if (!withinServiceRadius(settings, shop, location)) {
     throw new HttpError(
       409,
       leg === 'pickup'
@@ -122,15 +113,9 @@ function assertServesLeg(settings, shop, zones, zone, leg) {
   }
 }
 
-/** Whether the shop would serve a customer whose address is in `zone`, for listing shops. */
-function servesCustomerZone(settings, shop, zones, zone) {
-  if (!zone) return false;
-  const id = String(zone._id);
-  return (
-    String(shopZone(zones, shop)?._id) === id ||
-    servedZones(settings, shop, zones, 'pickup').has(id) ||
-    servedZones(settings, shop, zones, 'return').has(id)
-  );
+/** Whether the shop would serve a customer at `location`, for listing shops. */
+function servesCustomer(settings, shop, location) {
+  return withinServiceRadius(settings, shop, location);
 }
 
 // ---------------------------------------------------------------- fees
@@ -202,7 +187,7 @@ function hoursView(shop) {
 
 /**
  * The slots offered for one leg, before day and lead-time checks. A driver leg
- * uses the zone's pickup times; a self-service leg uses the shop's chosen times.
+ * uses the general pickup times; a self-service leg uses the shop's chosen times.
  */
 function legSlots(kind, { settings, shop, zoneSlots }) {
   if (kind === PICKUP.SELLER || kind === RETURN.SELLER) return zoneSlots.filter((s) => s.open);
@@ -463,4 +448,4 @@ function legView(order, leg) {
   };
 }
 
-export { PICKUP, RETURN, LABELS, LEGS, STATUS, methodsOf, isSelfDropOff, isSelfCollection, hasShopAddress, vendorOf, shopZone, optionsFor, bookable, servedZones, assertServesLeg, servesCustomerZone, legFees, billingWithFees, weekday, shopOpen, hoursView, legSlots, leadMinutes, whySlotClosed, bookingDays, nextOpenDay, slotView, slotTable, legPlace, sellerEngaged, legStatus, statusOf, timeline, cashDue, legView };
+export { PICKUP, RETURN, LABELS, LEGS, STATUS, methodsOf, isSelfDropOff, isSelfCollection, hasShopAddress, vendorOf, withinServiceRadius, optionsFor, bookable, assertServesLeg, servesCustomer, legFees, billingWithFees, weekday, shopOpen, hoursView, legSlots, leadMinutes, whySlotClosed, bookingDays, nextOpenDay, slotView, slotTable, legPlace, sellerEngaged, legStatus, statusOf, timeline, cashDue, legView };

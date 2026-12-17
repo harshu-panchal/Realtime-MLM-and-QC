@@ -17,9 +17,8 @@ import { driverPay, sellerDriverPay } from './billing.js';
 import { SellerDriverPayout } from '../models/SellerDriverPayout.js';
 import { handleOrderCancellationOffer } from './offerService.js';
 import { tripDistance, hasPoint } from './distance.js';
-import { activeZones, rulesFor } from './zones.js';
+import { rulesFor } from './serviceArea.js';
 import * as trips from './trips.js';
-import { Zone } from '../models/Zone.js';
 import { dayKey, atTime, addDays } from '../utils/time.js';
 import { HttpError } from '../utils/http.js';
 import * as __shopEarnings from './shopEarnings.js';
@@ -95,12 +94,11 @@ async function prepareReturn(order) {
   order.set('returnDetails.missedAt', undefined);
 
   if (order.shop?.id && !order.shopDelivers && !order.returnAssignment?.state && !order.returnDetails?.choiceConfirmedAt) {
-    const [settings, shop, zones] = await Promise.all([
+    const [settings, shop] = await Promise.all([
       getSettings(),
       Shop.findById(order.shop.id),
-      activeZones(),
     ]);
-    const options = logistics.optionsFor(settings, shop, zones);
+    const options = logistics.optionsFor(settings, shop);
     if (options.SELF_COLLECTION.enabled && options.SELLER_DELIVERY.enabled) {
       order.set('returnDetails.choicePending', true);
       order.set('returnDetails.choiceRequestedAt', now);
@@ -164,12 +162,11 @@ async function assignDriver(
   const leg = legFor(order);
   if (!leg) throw new HttpError(409, noDriverReason(order));
 
-  const [settings, zone, shopDoc] = await Promise.all([
+  const [settings, shopDoc] = await Promise.all([
     getSettings(),
-    order.zone?.id ? Zone.findById(order.zone.id) : null,
     order.shop?.id ? Shop.findById(order.shop.id).select('phone driverPricing') : null,
   ]);
-  const { billing } = rulesFor(settings, zone, order.shop);
+  const { billing } = rulesFor(settings, order.shop);
   const { slots, dispatch } = settings;
   const slot = slots.find((s) => s.id === order.pickupSlot) ?? slots[0];
   const returnSlot = order.returnSlot ? slots.find((s) => s.id === order.returnSlot) : null;

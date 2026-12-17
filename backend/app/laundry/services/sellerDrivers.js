@@ -10,7 +10,6 @@ import mongoose from 'mongoose';
 import { SellerDriverLink } from '../models/SellerDriverLink.js';
 import { Driver, VEHICLE_TYPES } from '../models/Driver.js';
 import { Job } from '../models/Job.js';
-import { Zone } from '../models/Zone.js';
 import { getSettings } from '../models/Settings.js';
 import { OPEN_JOB } from './orders.js';
 import { notify } from './notifications.js';
@@ -18,16 +17,6 @@ import { HttpError, text, parsePhone } from '../utils/http.js';
 
 /** Whether the seller has to wait for admin approval before using a driver. */
 const isUsable = (link, driver) => link.status === 'active' && driver?.status === 'approved';
-
-async function readZones(value) {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > 20) throw new HttpError(400, 'Choose valid zones');
-  const ids = [...new Set(value.map(String))];
-  if (!ids.every((id) => mongoose.isValidObjectId(id))) throw new HttpError(400, 'Choose valid zones');
-  const found = await Zone.countDocuments({ _id: { $in: ids }, active: true });
-  if (found !== ids.length) throw new HttpError(400, 'Choose valid zones');
-  return ids;
-}
 
 function readVehicle(body) {
   const type = text(body?.vehicleType);
@@ -76,7 +65,6 @@ async function invite(shop, body) {
   const settings = await assertMayAdd(shop);
   const phone = parsePhone(body?.phone);
   const { name, email, vehicle } = readProfile(body);
-  const zones = await readZones(body?.zones);
 
   const driver = await Driver.findOne({ phone }).select('_id status');
   if (driver?.status === 'blocked') throw new HttpError(409, 'This driver cannot be added.');
@@ -88,7 +76,6 @@ async function invite(shop, body) {
       name,
       email,
       vehicle,
-      zones,
       // Known driver: link now. Unknown number: the invitation waits for them to register.
       driver: driver?._id ?? null,
     });
@@ -117,7 +104,6 @@ async function createDriver(shop, body) {
   await assertMayAdd(shop);
   const phone = parsePhone(body?.phone);
   const { name, email, vehicle } = readProfile(body);
-  const zones = await readZones(body?.zones);
   const password = readPassword(body);
 
   if (await Driver.exists({ phone })) {
@@ -146,7 +132,6 @@ async function createDriver(shop, body) {
       name,
       email,
       vehicle,
-      zones,
       password,
       status: 'active',
       acceptedAt: new Date(),
@@ -203,7 +188,6 @@ async function listForShop(shopId) {
       online: Boolean(driver?.online),
       activeBookings: driver ? (activeJobs.get(String(driver._id)) ?? 0) : 0,
       vehicle: { type: driver?.vehicle?.type ?? link.vehicle.type, plate: driver?.vehicle?.plate || link.vehicle.plate },
-      zones: link.zones.map(String),
       invitedAt: link.invitedAt,
       acceptedAt: link.acceptedAt ?? null,
       // Only set for a driver this seller created directly with a password.

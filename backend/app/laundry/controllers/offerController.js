@@ -8,7 +8,7 @@ import { Service, SERVICE_CATEGORIES } from '../models/Catalog.js';
 import { getSettings } from '../models/Settings.js';
 import * as offerService from '../services/offerService.js';
 import { readItems, quote, findAddress } from '../services/checkout.js';
-import { activeZones, placeIn, rulesFor } from '../services/zones.js';
+import { rulesFor } from '../services/serviceArea.js';
 import { openShop } from '../services/shops.js';
 import { uploadRoot } from '../utils/files.js';
 import { toCsv } from '../utils/csv.js';
@@ -214,9 +214,8 @@ async function getAvailableOffers(req, res) {
   if (req.query.addressId && mongoose.isValidObjectId(req.query.addressId)) {
     const address = findAddress(req.customer, req.query.addressId);
     if (address) {
-      const [settings, zones] = await Promise.all([getSettings(), activeZones()]);
-      const { zone } = placeIn(zones, address.location);
-      billing = rulesFor(settings, zone).billing;
+      const settings = await getSettings();
+      billing = rulesFor(settings).billing;
     }
   } else {
     const settings = await getSettings();

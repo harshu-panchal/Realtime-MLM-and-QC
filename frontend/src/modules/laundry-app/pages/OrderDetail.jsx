@@ -274,7 +274,7 @@ function Order({ order, reload, onBack }) {
 
         {isActive && order.outsideZone && (
           <p className="note note--warn">
-            This address is outside our service areas. Our team will confirm your driver.
+            This address is outside our service area. Our team will confirm your driver.
           </p>
         )}
 

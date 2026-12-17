@@ -5,7 +5,7 @@ import {
   Truck,
   Route,
   Settings2,
-  MapPinned,
+  Radar,
   Map,
   Store,
   WashingMachine,
@@ -32,7 +32,7 @@ export const laundryNavItems = [
   { label: "Assignment Settings", path: `${BASE}/assignment-settings`, icon: Settings2 },
   { label: "Logistics Settings", path: `${BASE}/logistics-settings`, icon: PackageCheck },
   { label: "Live Map & Dispatch", path: `${BASE}/live`, icon: Map },
-  { label: "Service Zones", path: `${BASE}/zones`, icon: MapPinned },
+  { label: "Service Area", path: `${BASE}/service-area`, icon: Radar },
   {
     label: "Laundry Sellers",
     icon: Store,

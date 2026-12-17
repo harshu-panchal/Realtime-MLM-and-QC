@@ -1,9 +1,8 @@
 import express from 'express';
 import { Driver } from '../../models/Driver.js';
-import { Zone } from '../../models/Zone.js';
+import { Shop } from '../../models/Shop.js';
 import { getSettings } from '../../models/Settings.js';
 import { driverStats, activity } from '../../services/driverStats.js';
-import { zoneAt } from '../../services/zones.js';
 import { hasPoint } from '../../services/distance.js';
 import { isFresh } from '../../services/location.js';
 import { HttpError, parseWholeNumber } from '../../utils/http.js';
@@ -11,14 +10,13 @@ import { HttpError, parseWholeNumber } from '../../utils/http.js';
 const router = express.Router();
 
 async function respond(res) {
-  const [drivers, zones, settings, statsFor] = await Promise.all([
+  const [drivers, shops, settings, statsFor] = await Promise.all([
     Driver.find({ status: 'approved', online: true }).sort({ name: 1 }),
-    Zone.find().sort({ name: 1 }),
+    Shop.find({ status: 'approved' }).select('name location'),
     getSettings(),
     driverStats(),
   ]);
-  const { billing, dispatch } = settings.toObject();
-  const active = zones.filter((zone) => zone.active);
+  const { billing, dispatch, discovery } = settings.toObject();
 
   res.json({
     drivers: drivers.map((driver) => {
@@ -33,18 +31,13 @@ async function respond(res) {
         live,
         seenAt: driver.location?.at ?? null,
         location: driver.location ? { lat: driver.location.lat, lng: driver.location.lng } : null,
-        zone: live ? (zoneAt(active, driver.location)?.name ?? '') : '',
       };
     }),
-    zones: zones.map(({ id, name, active: isActive, boundary }) => ({
-      id,
-      name,
-      active: isActive,
-      boundary: boundary.map(({ lat, lng }) => ({ lat, lng })),
-    })),
+    // Drawn as a service-radius circle around each shop.
+    serviceRadiusKm: discovery.radiusKm,
     shops: [
       { name: 'Main shop', ...billing.shop },
-      ...zones.map((zone) => ({ name: `${zone.name} shop`, ...zone.shop?.toObject() })),
+      ...shops.map((shop) => ({ name: shop.name, ...shop.location?.toObject() })),
     ].filter(hasPoint),
     dispatch,
   });

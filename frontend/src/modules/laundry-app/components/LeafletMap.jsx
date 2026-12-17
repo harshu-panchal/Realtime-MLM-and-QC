@@ -28,12 +28,11 @@ function makeBadgeIcon(kind, label) {
 
 /**
  * Interactive OpenStreetMap fallback powered by Leaflet.
- * Supports live markers, route polylines, zone polygons, and optional center-follow.
+ * Supports live markers, route polylines, and optional center-follow.
  */
 export default function LeafletMap({
   markers = [],
   routes = [],
-  zones = [],
   follow = null,
   onDragStart,
   className = '',
@@ -41,7 +40,7 @@ export default function LeafletMap({
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const onDragStartRef = useRef(onDragStart)
-  const drawnRef = useRef({ markers: new Map(), routes: [], zones: [], fitted: '' })
+  const drawnRef = useRef({ markers: new Map(), routes: [], fitted: '' })
 
   useEffect(() => {
     onDragStartRef.current = onDragStart
@@ -65,7 +64,7 @@ export default function LeafletMap({
     map.on('dragstart', () => onDragStartRef.current?.())
 
     mapRef.current = map
-    drawnRef.current = { markers: new Map(), routes: [], zones: [], fitted: '' }
+    drawnRef.current = { markers: new Map(), routes: [], fitted: '' }
 
     const resize = () => map.invalidateSize({ animate: false })
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
@@ -77,7 +76,7 @@ export default function LeafletMap({
       observer?.disconnect()
       map.remove()
       mapRef.current = null
-      drawnRef.current = { markers: new Map(), routes: [], zones: [], fitted: '' }
+      drawnRef.current = { markers: new Map(), routes: [], fitted: '' }
     }
   }, [])
 
@@ -85,19 +84,6 @@ export default function LeafletMap({
     const map = mapRef.current
     if (!map) return
     const store = drawnRef.current
-
-    store.zones.forEach((polygon) => polygon.remove())
-    store.zones = zones
-      .filter((zone) => Array.isArray(zone.boundary) && zone.boundary.length > 0)
-      .map((zone) =>
-        L.polygon(zone.boundary.map(toLatLng), {
-          interactive: false,
-          color: zone.active ? COLORS.driver : COLORS.stale,
-          weight: 2,
-          fillColor: zone.active ? COLORS.driver : COLORS.stale,
-          fillOpacity: 0.1,
-        }).addTo(map),
-      )
 
     store.routes.forEach((line) => line.remove())
     store.routes = routes
@@ -140,7 +126,6 @@ export default function LeafletMap({
 
     const shown = [
       ...validMarkers.map((m) => m.id),
-      ...zones.map((z) => z.id),
       ...routes.map((r) => r.id ?? ''),
     ]
       .filter(Boolean)
@@ -167,14 +152,13 @@ export default function LeafletMap({
     const points = [
       ...validMarkers.map((m) => toLatLng(m.position)),
       ...routes.flatMap((r) => (r.points ?? []).map(toLatLng)),
-      ...zones.flatMap((z) => (z.boundary ?? []).map(toLatLng)),
     ]
     if (points.length === 1) {
       map.setView(points[0], 15)
     } else if (points.length > 1) {
       map.fitBounds(points, { padding: [32, 32], maxZoom: 16 })
     }
-  }, [markers, routes, zones, follow])
+  }, [markers, routes, follow])
 
   return <div ref={containerRef} className={`live-map__canvas ${className}`} />
 }

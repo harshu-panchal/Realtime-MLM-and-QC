@@ -249,7 +249,7 @@ function Dashboard() {
           {driver.online && zoneRequests.length > 0 && !visibleZoneRequest && (
             <Link to="/requests" className="zone-banner">
               <strong>
-                {zoneRequests.length} {zoneRequests.length === 1 ? 'zone request' : 'zone requests'} waiting
+                {zoneRequests.length} {zoneRequests.length === 1 ? 'request' : 'requests'} waiting
               </strong>
               <span>Tap to view and accept →</span>
             </Link>

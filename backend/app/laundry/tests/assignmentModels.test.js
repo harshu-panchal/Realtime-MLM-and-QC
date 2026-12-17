@@ -48,8 +48,7 @@ test('only one active broadcast per order', async () => {
   await Broadcast.create({ ...base, attempt: 2 });
 });
 
-test('drivers default to laundry enabled with no zones', async () => {
+test('drivers default to laundry enabled', async () => {
   const driver = await Driver.create({ name: 'A', phone: '9111111111' });
   assert.equal(driver.laundryEnabled, true);
-  assert.equal(driver.serviceZones.length, 0);
 });

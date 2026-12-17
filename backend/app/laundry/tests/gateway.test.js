@@ -72,13 +72,13 @@ describe('Laundry gateway in the main API', () => {
   });
 
   it('lets a main-app admin use the laundry admin API', async () => {
-    const res = await call('/api/laundry-admin/zones', { token: adminToken });
+    const res = await call('/api/laundry-admin/service-area', { token: adminToken });
     assert.equal(res.status, 200, JSON.stringify(res.body));
   });
 
   it('refuses the laundry admin API without an admin login', async () => {
-    assert.equal((await call('/api/laundry-admin/zones')).status, 401);
-    assert.equal((await call('/api/laundry-admin/zones', { token: customerToken })).status, 403);
+    assert.equal((await call('/api/laundry-admin/service-area')).status, 401);
+    assert.equal((await call('/api/laundry-admin/service-area', { token: customerToken })).status, 403);
   });
 
   it('ignores the old gateway headers sent by a client', async () => {

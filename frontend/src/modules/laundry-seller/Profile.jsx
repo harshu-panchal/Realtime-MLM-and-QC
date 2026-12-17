@@ -86,7 +86,6 @@ export default function Profile({ shop, act, request, onLogout }) {
           </li>
           <li>
             <MapPin size={16} /> {shop.address}
-            {shop.zone && ` · ${shop.zone}`}
           </li>
         </ul>
       </section>
@@ -96,7 +95,7 @@ export default function Profile({ shop, act, request, onLogout }) {
           <div>
             <strong>{shop.open ? 'Taking orders' : 'Shop closed'}</strong>
             <p className="ls-muted">
-              {shop.open ? 'Customers in your zone can book you.' : 'Customers do not see your shop.'}
+              {shop.open ? 'Customers nearby can book you.' : 'Customers do not see your shop.'}
             </p>
           </div>
           <button

@@ -4,10 +4,8 @@
  * that (Seller → Settings → Pickup & Delivery Preferences). Every change is
  * validated here and written to the audit log.
  */
-import mongoose from 'mongoose';
 import { getSettings } from '../models/Settings.js';
 import { AssignmentAuditLog } from '../models/AssignmentAuditLog.js';
-import { activeZones } from './zones.js';
 import * as L from './logistics.js';
 import { HttpError, text } from '../utils/http.js';
 
@@ -18,7 +16,6 @@ const FLAGS = [
   ['sellerPickupEnabled', 'Seller pickup'],
   ['selfCollectionEnabled', 'Customer self collection'],
   ['sellerDeliveryEnabled', 'Seller return delivery'],
-  ['sellerZoneOverride', 'Sellers may serve zones beyond their own'],
   ['customerChangesEnabled', 'Customers may change their pickup or return method'],
   ['returnChangeAfterHandover', 'Allow return changes after the clothes reach the shop (with seller approval)'],
   ['pickupChargesEnabled', 'Charge customers a pickup fee (Billing → customer pickup rate)'],
@@ -132,13 +129,11 @@ const SELLER_FLAGS = [
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** The seller's preferences with what the admin allows and what the shop's details permit. */
-async function describeSeller(shop, settings, zones) {
+async function describeSeller(shop, settings) {
   settings = settings ?? (await getSettings());
-  zones = zones ?? (await activeZones());
   const own = shop.logistics ?? {};
   const rules = settings.logistics;
-  const options = L.optionsFor(settings, shop, zones);
-  const zone = L.shopZone(zones, shop);
+  const options = L.optionsFor(settings, shop);
   return {
     values: {
       selfDropOff: own.selfDropOff !== false,
@@ -148,8 +143,6 @@ async function describeSeller(shop, settings, zones) {
       hours: (own.hours ?? []).map(({ day, closed, open, close }) => ({ day, closed, open, close })),
       dropOffSlots: [...(own.dropOffSlots ?? [])],
       collectionSlots: [...(own.collectionSlots ?? [])],
-      pickupZones: (own.pickupZones ?? []).map(String),
-      deliveryZones: (own.deliveryZones ?? []).map(String),
       pickupFee: own.pickupFee ?? null,
       returnFee: own.returnFee ?? null,
       pickupPrepMinutes: own.pickupPrepMinutes ?? 0,
@@ -164,7 +157,6 @@ async function describeSeller(shop, settings, zones) {
       selfCollection: rules.selfCollectionEnabled,
       sellerDelivery: rules.sellerDeliveryEnabled,
       ownFees: false,
-      extraZones: rules.sellerZoneOverride,
     },
     platform: {
       pickupFee: settings.billing.customerFee.pickup,
@@ -176,11 +168,9 @@ async function describeSeller(shop, settings, zones) {
       name: shop.name,
       address: shop.address,
       location: shop.location ? { lat: shop.location.lat, lng: shop.location.lng } : null,
-      zone: zone ? { id: zone.id, name: zone.name } : null,
       addressValid: L.hasShopAddress(shop),
     },
     slots: settings.slots.map(({ id, label, start, end, open }) => ({ id, label, start, end, open })),
-    zones: zones.map((z) => ({ id: z.id, name: z.name, own: String(z._id) === String(zone?._id) })),
     updatedAt: own.updatedAt ?? null,
   };
 }
@@ -215,14 +205,6 @@ function readSlotIds(value, settings, label) {
   return ids;
 }
 
-function readZoneIds(value, zones, label) {
-  if (!Array.isArray(value)) throw new HttpError(400, `${label} are not valid`);
-  const known = new Set(zones.map((z) => z.id));
-  const ids = [...new Set(value.map(text))];
-  if (ids.some((id) => !mongoose.isValidObjectId(id) || !known.has(id))) throw new HttpError(400, `${label} must be active zones`);
-  return ids;
-}
-
 function readFee(value, label) {
   if (value === null || value === '') return null;
   const n = Number(value);
@@ -238,14 +220,14 @@ function readMinutes(value, label) {
 
 /**
  * Saves a seller's preferences. A seller cannot switch on what the admin has
- * switched off, needs an address for self-service options and a zone for driver
+ * switched off, needs an address for self-service options and for driver
  * options, and must leave customers one way in and one way back.
  */
 async function updateSeller(shop, input, actor) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new HttpError(400, 'Invalid request');
-  const [settings, zones] = await Promise.all([getSettings(), activeZones()]);
+  const settings = await getSettings();
   const rules = settings.logistics;
-  const current = (await describeSeller(shop, settings, zones)).values;
+  const current = (await describeSeller(shop, settings)).values;
   const next = { ...current };
 
   for (const [key, adminKey, label] of SELLER_FLAGS) {
@@ -258,12 +240,6 @@ async function updateSeller(shop, input, actor) {
   if (input.hours !== undefined) next.hours = readHours(input.hours);
   if (input.dropOffSlots !== undefined) next.dropOffSlots = readSlotIds(input.dropOffSlots, settings, 'Drop-off times');
   if (input.collectionSlots !== undefined) next.collectionSlots = readSlotIds(input.collectionSlots, settings, 'Collection times');
-  for (const [key, label] of [['pickupZones', 'Pickup zones'], ['deliveryZones', 'Delivery zones']]) {
-    if (input[key] === undefined) continue;
-    next[key] = readZoneIds(input[key], zones, label);
-    const added = next[key].some((id) => !current[key].includes(id));
-    if (added && !rules.sellerZoneOverride) throw new HttpError(409, 'Serving extra zones is not allowed on the platform');
-  }
   for (const [key, label] of [['pickupFee', 'Pickup fee'], ['returnFee', 'Return delivery fee']]) {
     if (input[key] === undefined) continue;
     next[key] = readFee(input[key], label);
@@ -279,12 +255,11 @@ async function updateSeller(shop, input, actor) {
   }
 
   const addressOk = L.hasShopAddress(shop);
-  const zoneOk = Boolean(L.shopZone(zones, shop));
   if ((next.selfDropOff && !current.selfDropOff) || (next.selfCollection && !current.selfCollection)) {
     if (!addressOk) throw new HttpError(409, 'Add your shop address and map pin before customers can come to the shop');
   }
   if ((next.sellerPickup && !current.sellerPickup) || (next.sellerDelivery && !current.sellerDelivery)) {
-    if (!zoneOk) throw new HttpError(409, 'Your shop must be inside a service zone to offer pickup or delivery');
+    if (!addressOk) throw new HttpError(409, 'Add your shop address and map pin before you can offer pickup or delivery');
   }
   // What customers will actually be able to choose.
   const on = (key, adminKey) => next[key] && rules[adminKey];
@@ -304,11 +279,11 @@ async function updateSeller(shop, input, actor) {
       .filter((key) => JSON.stringify(next[key]) !== JSON.stringify(current[key]))
       .map((key) => [key, { from: current[key], to: next[key] }]),
   );
-  if (!Object.keys(changes).length) return describeSeller(shop, settings, zones);
+  if (!Object.keys(changes).length) return describeSeller(shop, settings);
   shop.logistics = { ...next, updatedAt: new Date() };
   await shop.save();
   await AssignmentAuditLog.create({ actor, action: 'seller_logistics_updated', changes: { shop: String(shop._id), ...changes } });
-  return describeSeller(shop, settings, zones);
+  return describeSeller(shop, settings);
 }
 
 export { readAdmin, updateAdmin, adminAudit, describeAdmin, describeSeller, updateSeller, FLAGS, NUMBERS, FEES };

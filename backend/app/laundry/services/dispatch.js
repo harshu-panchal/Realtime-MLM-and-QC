@@ -1,17 +1,14 @@
 /**
- * Offers each trip to the nearest driver by live location. An order in a zone
- * goes only to a driver standing in that zone; an order without one goes to a
- * driver within the search radius. If they
- * decline or do not answer in time, the next nearest is asked.
+ * Offers each trip to the nearest driver by live location, within the search
+ * radius. If they decline or do not answer in time, the next nearest is asked.
  */
 import { Order, STAGE } from '../models/Order.js';
 import { Job } from '../models/Job.js';
 import { Driver } from '../models/Driver.js';
-import { Zone } from '../models/Zone.js';
 import { getSettings } from '../models/Settings.js';
 import { OPEN_JOB, legFor, assignDriver, syncFromJob, noDriverReason } from './orders.js';
 import { legPlace } from './logistics.js';
-import { contains, rulesFor } from './zones.js';
+import { rulesFor } from './serviceArea.js';
 import { hasPoint, straightLineKm } from './distance.js';
 import { licenceExpiry } from './verification.js';
 import { FRESH_MS } from './location.js';
@@ -50,8 +47,8 @@ async function availableDrivers() {
 }
 
 async function loadContext() {
-  const [settings, zones, drivers] = await Promise.all([getSettings(), Zone.find(), availableDrivers()]);
-  return { settings, zones, drivers };
+  const [settings, drivers] = await Promise.all([getSettings(), availableDrivers()]);
+  return { settings, drivers };
 }
 
 /** When the search for a driver begins: shortly before the trip's time. */
@@ -68,16 +65,15 @@ function searchStart(order, leg, settings) {
  * jobs, newest first. `immediate` is the admin asking for a driver right away.
  */
 function plan(order, leg, history, context, { immediate = false } = {}) {
-  const { settings, zones, drivers } = context;
+  const { settings, drivers } = context;
   const manual = (message) => ({ state: 'manual', message });
 
   if (!settings.dispatch.enabled && !immediate) return manual('Automatic assignment is switched off.');
-  if (order.outsideZone) return manual('The address is outside your zones. Assign a driver yourself.');
+  if (order.outsideZone) return manual('The address is outside our service radius. Assign a driver yourself.');
   if (!hasPoint(legPlace(order, leg).location)) {
     return manual('The address has no map pin. Assign a driver yourself.');
   }
-  const zone = order.zone?.id ? zones.find((z) => z._id.equals(order.zone.id)) : null;
-  const { billing } = rulesFor(settings, zone, order.shop);
+  const { billing } = rulesFor(settings, order.shop);
   if (!billing.driver[`${leg}PerKm`]) return manual(`Set the ${leg} rate per km first.`);
   if (!hasPoint(billing.shop)) return manual('Set the shop location first.');
 
@@ -104,18 +100,13 @@ function plan(order, leg, history, context, { immediate = false } = {}) {
   const candidates = drivers
     .filter((d) => !refused.has(d.driver.id) && !d.waiting && d.openJobs < MAX_OPEN_JOBS)
     .map((d) => ({ ...d, km: straightLineKm(target, d.driver.location) }))
-    // An order in a zone goes only to drivers inside it; the radius is for orders without one.
-    .filter((d) =>
-      zone ? contains(zone.boundary, d.driver.location) : d.km <= settings.dispatch.radiusKm,
-    )
+    .filter((d) => d.km <= settings.dispatch.radiusKm)
     .sort((a, b) => a.km - b.km || a.openJobs - b.openJobs);
 
   if (!candidates.length) {
     return {
       state: 'searching',
-      message: zone
-        ? `No online driver with a live location is in ${zone.name} yet.`
-        : 'No online driver with a live location is nearby yet.',
+      message: 'No online driver with a live location is nearby yet.',
     };
   }
   return { state: 'ready', message: `Asking ${candidates[0].driver.name} next.`, candidates };

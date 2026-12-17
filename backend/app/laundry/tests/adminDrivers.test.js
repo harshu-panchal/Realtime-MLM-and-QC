@@ -13,7 +13,6 @@ const { MongoMemoryServer } = __mongodb_memory_server;
 import { notFound, errorHandler } from '../middleware/errors.js';
 import { Shop } from '../models/Shop.js';
 import { Driver } from '../models/Driver.js';
-import { Zone } from '../models/Zone.js';
 import { SellerDriverLink } from '../models/SellerDriverLink.js';
 import { AssignmentAuditLog } from '../models/AssignmentAuditLog.js';
 import { getSettings } from '../models/Settings.js';
@@ -117,34 +116,14 @@ describe('Admin driver management', () => {
     assert.equal(by.D14.review, 'pending');
   });
 
-  it('sets the zones a driver serves, and shows zone availability', async () => {
-    const zone = await Zone.create({ name: 'Vijay Nagar' });
-    await Zone.create({ name: 'Palasia' });
+  it('toggles whether a driver takes laundry trips at all', async () => {
     const covering = await Driver.create({ name: 'Zoned', phone: '9700000021', status: 'approved', online: true });
-    await Driver.create({ name: 'Anywhere', phone: '9700000022', status: 'approved', online: false });
 
     assert.equal((await call(`/admin/assignments/drivers/${covering.id}/service`, { body: {} })).status, 400);
-    assert.equal((await call(`/admin/assignments/drivers/${covering.id}/service`, { body: { serviceZones: ['nope'] } })).status, 404);
-    assert.equal(
-      (await call(`/admin/assignments/drivers/${covering.id}/service`, { body: { serviceZones: [new mongoose.Types.ObjectId().toString()] } })).status,
-      404,
-    );
-    const ok = await call(`/admin/assignments/drivers/${covering.id}/service`, { body: { serviceZones: [zone.id] } });
-    assert.equal(ok.status, 200);
-    assert.deepEqual((await Driver.findById(covering._id)).serviceZones.map(String), [zone.id]);
-
-    const rows = (await call('/admin/assignments/zone-availability')).data.zones;
-    const vijay = rows.find((z) => z.name === 'Vijay Nagar');
-    const palasia = rows.find((z) => z.name === 'Palasia');
-    // The zoned driver counts only where they serve; drivers with no zones count everywhere.
-    assert.equal(vijay.assignedOnly, 1);
-    assert.ok(vijay.drivers > palasia.drivers);
-    assert.ok(vijay.online >= 1);
 
     const off = await call(`/admin/assignments/drivers/${covering.id}/service`, { body: { laundryEnabled: false } });
     assert.equal(off.status, 200);
-    const after = (await call('/admin/assignments/zone-availability')).data.zones.find((z) => z.name === 'Vijay Nagar');
-    assert.equal(after.assignedOnly, 0);
-    assert.ok((await AssignmentAuditLog.countDocuments({ action: 'driver_service_updated' })) >= 2);
+    assert.equal((await Driver.findById(covering._id)).laundryEnabled, false);
+    assert.ok((await AssignmentAuditLog.countDocuments({ action: 'driver_service_updated' })) >= 1);
   });
 });

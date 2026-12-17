@@ -7,7 +7,6 @@ import { Badge, Chips, LoadState, PageHeader, Stale, Stats, Table } from '../com
 
 const VIEWS = [
   ['drivers', 'Drivers'],
-  ['zones', 'Zone availability'],
   ['broadcasts', 'Broadcast history'],
   ['escalations', 'Needs attention'],
 ]
@@ -50,7 +49,6 @@ export default function DriverManagement() {
       />
       <Chips label="Section" options={VIEWS} value={view} onChange={setView} />
       {view === 'drivers' && <Drivers />}
-      {view === 'zones' && <ZoneAvailability />}
       {view === 'broadcasts' && <Broadcasts />}
       {view === 'escalations' && <Escalations />}
     </>
@@ -77,7 +75,7 @@ function Drivers() {
         value={filter}
         onChange={setFilter}
       />
-      <Table columns={['Driver', 'Type', 'Review', 'Zones', 'Now', 'Bookings', '']} empty="No drivers match this filter.">
+      <Table columns={['Driver', 'Type', 'Review', 'Laundry trips', 'Now', 'Bookings', '']} empty="No drivers match this filter.">
         {rows.map((driver) => {
           const [tone, label] = REVIEW[driver.review]
           return (
@@ -96,19 +94,13 @@ function Drivers() {
               <td>
                 <Badge tone={tone}>{label}</Badge>
               </td>
-              <td>
-                {!driver.laundryEnabled
-                  ? 'Laundry off'
-                  : driver.zones.length
-                    ? driver.zones.map((z) => z.name).join(', ')
-                    : 'Any zone'}
-              </td>
+              <td>{driver.laundryEnabled ? <Badge tone="green">On</Badge> : <Badge tone="grey">Off</Badge>}</td>
               <td>{driver.online ? <Badge tone="green">Online</Badge> : <Badge tone="grey">Offline</Badge>}</td>
               <td>{driver.activeBookings}</td>
               <td>
                 <div className="row-actions">
                   <button type="button" className="button button--soft button--small" onClick={() => setEditing(driver)}>
-                    Zones
+                    Laundry trips
                   </button>
                   <button
                     type="button"
@@ -130,7 +122,6 @@ function Drivers() {
       {editing && (
         <ServiceModal
           driver={editing}
-          zones={data.zones}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
@@ -142,43 +133,24 @@ function Drivers() {
   )
 }
 
-function ServiceModal({ driver, zones, onClose, onSaved }) {
+function ServiceModal({ driver, onClose, onSaved }) {
   const [run, busy] = useAction()
-  const [chosen, setChosen] = useState(() => new Set(driver.zones.map((z) => z.id)))
   const [enabled, setEnabled] = useState(driver.laundryEnabled)
-
-  const toggle = (id) =>
-    setChosen((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
 
   const save = async () => {
     const done = await run(`/assignments/drivers/${driver.id}/service`, {
-      body: { serviceZones: [...chosen], laundryEnabled: enabled },
+      body: { laundryEnabled: enabled },
       message: 'Saved',
     })
     if (done) onSaved()
   }
 
   return (
-    <Modal title={`Where ${driver.name} works`} onClose={onClose}>
+    <Modal title={`${driver.name}'s laundry trips`} onClose={onClose}>
       <label className="check">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Takes laundry trips
       </label>
-      <p className="hint">Pick the zones this driver serves. With none picked, the driver can take bookings in any zone.</p>
-      <div className="choice-list">
-        {zones.map((zone) => (
-          <label key={zone.id} className="check">
-            <input type="checkbox" checked={chosen.has(zone.id)} onChange={() => toggle(zone.id)} />
-            {zone.name}
-          </label>
-        ))}
-        {zones.length === 0 && <p className="hint">No service zones have been drawn yet.</p>}
-      </div>
       <div className="row-actions">
         <button type="button" className="button button--outline" onClick={onClose}>
           Cancel
@@ -188,30 +160,6 @@ function ServiceModal({ driver, zones, onClose, onSaved }) {
         </button>
       </div>
     </Modal>
-  )
-}
-
-function ZoneAvailability() {
-  const { data, error, reload } = useResource('/assignments/zone-availability', { interval: 20000 })
-  if (!data) return <LoadState error={error} onRetry={reload} />
-
-  return (
-    <>
-      <Stale error={error} />
-      <Table columns={['Zone', 'Drivers who can work here', 'Online now', 'Only this zone']} empty="No service zones yet.">
-        {data.zones.map((zone) => (
-          <tr key={zone.id}>
-            <td className="strong">
-              {zone.name} {!zone.active && <Badge tone="grey">Inactive</Badge>}
-            </td>
-            <td>{zone.drivers}</td>
-            <td>{zone.online === 0 ? <Badge tone="red">0</Badge> : zone.online}</td>
-            <td>{zone.assignedOnly}</td>
-          </tr>
-        ))}
-      </Table>
-      <p className="hint">Counts approved drivers with laundry switched on. A driver with no zones picked counts in every zone.</p>
-    </>
   )
 }
 
@@ -234,13 +182,12 @@ function Broadcasts() {
         onChange={setStatus}
       />
       <Stats items={[{ label: 'Broadcasts', value: data.total }]} />
-      <Table columns={['Booking', 'Zone', 'Attempt', 'Status', 'Drivers asked', 'Started', 'Result', '']} empty="No broadcasts yet.">
+      <Table columns={['Booking', 'Attempt', 'Status', 'Drivers asked', 'Started', 'Result', '']} empty="No broadcasts yet.">
         {data.broadcasts.map((b) => {
           const [tone, label] = BROADCAST[b.status]
           return (
             <tr key={b.id}>
               <td className="strong">#{b.booking}</td>
-              <td>{b.zone}</td>
               <td>{b.attempt}</td>
               <td>
                 <Badge tone={tone}>{label}</Badge>
@@ -296,14 +243,14 @@ function Escalations() {
     <>
       <Stale error={error} />
       <Table
-        columns={['Booking', 'Shop', 'Zone', 'Pickup day', 'Broadcasts tried']}
+        columns={['Booking', 'Shop', 'Area', 'Pickup day', 'Broadcasts tried']}
         empty="No bookings are waiting for a driver."
       >
         {data.bookings.map((b) => (
           <tr key={b.code}>
             <td className="strong">#{b.code}</td>
             <td>{b.shop}</td>
-            <td>{b.zone || b.area}</td>
+            <td>{b.area}</td>
             <td>{b.pickupDay ?? '–'}</td>
             <td>{b.broadcasts}</td>
           </tr>

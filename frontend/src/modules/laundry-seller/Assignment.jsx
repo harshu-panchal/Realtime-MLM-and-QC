@@ -21,7 +21,7 @@ const dayLabel = (day) =>
 
 /**
  * Who takes one trip of a booking, the pickup or the return delivery (`leg`):
- * the shop's own driver first, then drivers in the zone. All timing comes from
+ * the shop's own driver first, then nearby independent drivers. All timing comes from
  * the server; this screen only shows it.
  */
 export default function Assignment({ request, order, onChange, leg = 'pickup' }) {
@@ -158,7 +158,7 @@ export default function Assignment({ request, order, onChange, leg = 'pickup' })
 
       {view.driver && (
         <p>
-          {view.driver.name} ({view.driver.type === 'personal' ? 'your driver' : view.driver.type === 'broadcast' ? 'zone driver' : 'platform driver'})
+          {view.driver.name} ({view.driver.type === 'personal' ? 'your driver' : view.driver.type === 'broadcast' ? 'nearby driver' : 'platform driver'})
           {view.driver.trip?.label && ` · ${view.driver.trip.label}`}
           {view.driver.status === 'offered' && view.driver.offerExpiresAt && ` · answer due in ${clock(view.driver.offerExpiresAt, now)}`}
         </p>
@@ -184,7 +184,7 @@ export default function Assignment({ request, order, onChange, leg = 'pickup' })
               onChange={(e) => setMinutes(e.target.value)}
             />
           </label>
-          <p className="ls-muted">You can ask for {range} minutes. After that, drivers in your zone can be asked.</p>
+          <p className="ls-muted">You can ask for {range} minutes. After that, nearby drivers can be asked.</p>
           <button type="submit" className="ls-primary" disabled={busy}>
             Start
           </button>
@@ -234,7 +234,7 @@ export default function Assignment({ request, order, onChange, leg = 'pickup' })
             </p>
           )}
           <button type="button" className="ls-primary" disabled={busy} onClick={() => act('/broadcast')}>
-            {view.state === 'BROADCAST_FAILED' ? 'Ask drivers again' : 'Ask drivers in my zone'}
+            {view.state === 'BROADCAST_FAILED' ? 'Ask drivers again' : 'Ask nearby drivers'}
           </button>
         </>
       )}

@@ -556,7 +556,7 @@ export default function Orders({ request, orders, error, load, commissionHold, o
 /**
  * Either assigns many selected bookings' pickup to one of the shop's own
  * drivers at once, in route order out from the shop, or broadcasts each of
- * them to zone drivers independently (each booking gets its own broadcast).
+ * them to nearby independent drivers (each booking gets its own broadcast).
  */
 function BulkAssignDialog({ request, codes, leg, onDone, onClose }) {
   const [mode, setMode] = useState('personal')
@@ -588,7 +588,7 @@ function BulkAssignDialog({ request, codes, leg, onDone, onClose }) {
     return (
       <Dialog title="Bulk assign" message="" submitLabel="Done" onSubmit={async () => {}} onClose={onDone}>
         <p className="ls-info">
-          {ok} of {result.results.length} {mode === 'personal' ? 'assigned' : 'sent to zone drivers'}.
+          {ok} of {result.results.length} {mode === 'personal' ? 'assigned' : 'sent to nearby drivers'}.
         </p>
         {result.results
           .filter((r) => !r.ok)
@@ -609,7 +609,7 @@ function BulkAssignDialog({ request, codes, leg, onDone, onClose }) {
       message={
         mode === 'personal'
           ? 'Stops are ordered out from your shop automatically.'
-          : 'Each booking is offered to nearby zone drivers on its own; the first to accept gets it.'
+          : 'Each booking is offered to nearby independent drivers on its own; the first to accept gets it.'
       }
       submitLabel={mode === 'personal' ? 'Assign' : 'Broadcast'}
       disabled={mode === 'personal' && !linkId}
@@ -623,7 +623,7 @@ function BulkAssignDialog({ request, codes, leg, onDone, onClose }) {
           My driver
         </button>
         <button type="button" aria-pressed={mode === 'broadcast'} onClick={() => setMode('broadcast')}>
-          Zone drivers
+          Nearby drivers
         </button>
       </div>
       {mode === 'personal' ? (

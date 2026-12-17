@@ -83,8 +83,7 @@ export default function Account() {
               <p className="muted">
                 {[
                   customer.currentLocation.area,
-                  locationState.zone && `Zone: ${locationState.zone}`,
-                  locationState.outside && 'Outside service areas',
+                  locationState.outside && 'Outside service area',
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -144,8 +143,7 @@ export default function Account() {
                     {a.id === customer.defaultAddressId && ' · Default'}
                   </h3>
                   <p>{a.line}</p>
-                  {catalog.areas?.[a.id]?.zone && <p>Service area: {catalog.areas[a.id].zone}</p>}
-                  {catalog.areas?.[a.id]?.outside && <p>Outside our service areas</p>}
+                  {catalog.areas?.[a.id]?.outside && <p>Outside our service area</p>}
                 </div>
               </button>
             </li>
