@@ -17,7 +17,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import Button from "@/shared/components/ui/Button";
-import { deliveryApi } from "../../services/deliveryApi";
+import { deliveryApi, RIDER_SIGNUP_MIN_DEPOSIT } from "../../services/deliveryApi";
 import { useSettings } from "@core/context/SettingsContext";
 import { useAuth } from "@core/context/AuthContext";
 import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
@@ -161,7 +161,7 @@ const Withdrawals = () => {
                 )}
 
                 {/* Add money by bank transfer */}
-                <WalletDepositSection api={depositApi} onCredited={() => { fetchData(); refreshUser?.(); }} />
+                <WalletDepositSection api={depositApi} minDeposit={onboardingFeeDue ? Math.max(RIDER_SIGNUP_MIN_DEPOSIT, Number(user?.onboardingPayment?.amount || 0)) : 1} onCredited={() => { fetchData(); refreshUser?.(); }} />
 
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

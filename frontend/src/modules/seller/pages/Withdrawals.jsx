@@ -35,6 +35,9 @@ import { useAuth } from "@core/context/AuthContext";
 import Pagination from "@shared/components/ui/Pagination";
 import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
 
+// New shop (onboarding fee still due): same minimum as the signup Add Money step
+const SELLER_SIGNUP_MIN_DEPOSIT = 500;
+
 // Add money by bank transfer (receipt + UTR, credited after admin verification)
 const depositApi = {
     list: sellerApi.getWalletDeposits,
@@ -391,7 +394,7 @@ const Withdrawals = () => {
             )}
 
             <div id="wallet-add-money" className="scroll-mt-24">
-                <WalletDepositSection api={depositApi} onCredited={() => { loadCommission(1); refreshUser?.(); }} />
+                <WalletDepositSection api={depositApi} minDeposit={onboardingFeeDue ? Math.max(SELLER_SIGNUP_MIN_DEPOSIT, Number(user?.onboardingPayment?.amount || 0)) : 1} onCredited={() => { loadCommission(1); refreshUser?.(); }} />
             </div>
 
             {/* Stats Grid */}

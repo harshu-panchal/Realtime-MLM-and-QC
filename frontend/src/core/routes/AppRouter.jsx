@@ -1,7 +1,8 @@
 import React, { lazy, useMemo, useEffect, Suspense } from 'react';
-import { createBrowserRouter, RouterProvider, Outlet, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Navigate, useLocation } from 'react-router-dom';
 import ProtectedRoute from '../guards/ProtectedRoute';
 import RoleGuard from '../guards/RoleGuard';
+import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../constants/roles';
 import RootErrorBoundary from '../../shared/components/RootErrorBoundary';
 import { setActiveRole, ROLES } from '../auth/activeRoleStore';
@@ -23,6 +24,7 @@ import ApplicationPending from '../../modules/seller/pages/ApplicationPending';
 import AdminAuth from '../../modules/admin/pages/AdminAuth';
 import DeliveryAuth from '../../modules/delivery/pages/DeliveryAuth';
 import CustomerAuth from '../../modules/customer/pages/CustomerAuth';
+import { isAddMoneyPending } from '../../modules/customer/utils/signupAddMoney';
 import LaundryRoute from '../../modules/laundry-app/LaundryRoute';
 
 // Customer Pages (lazy-loaded)
@@ -76,6 +78,13 @@ const CustomerLayoutWrapper = () => {
     useEffect(() => {
         setActiveRole(ROLES.CUSTOMER);
     }, []);
+
+    // Signup add-money step not finished: only the legal pages stay open.
+    const { pathname } = useLocation();
+    const { authData } = useAuth();
+    if (authData?.customer && isAddMoneyPending() && !['/support', '/privacy'].includes(pathname)) {
+        return <Navigate to="/login" replace />;
+    }
 
     return (
         <CommerceModeProvider>

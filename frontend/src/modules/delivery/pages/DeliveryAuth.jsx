@@ -24,12 +24,26 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import Lottie from "lottie-react";
 import deliveryRiding from "@/assets/lottie/Delivery Riding.json";
-import { deliveryApi } from "../services/deliveryApi";
+import {
+  deliveryApi,
+  hasRiderDepositRequest,
+  RIDER_ADD_MONEY_STEP_KEY,
+  RIDER_SIGNUP_MIN_DEPOSIT,
+} from "../services/deliveryApi";
+import { setActiveRole, ROLES } from "@core/auth/activeRoleStore";
+import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { toast } from "sonner";
 import DynamicLegalPage from "@/shared/components/DynamicLegalPage";
 import DefaultLogo from "@/assets/DefaultLogo.svg";
+
+// Last signup step: add money to the rider wallet (same bank transfer flow as Money Request)
+const depositApi = {
+  list: deliveryApi.getWalletDeposits,
+  submit: deliveryApi.submitWalletDeposit,
+  receipt: deliveryApi.getWalletDepositReceipt,
+};
 
 // Live Standard Input Validation Helpers
 const isValidName = (val) => /^[a-zA-Z\s]{2,50}$/.test((val || "").trim());
@@ -55,7 +69,17 @@ const DeliveryAuth = () => {
   const { settings } = useSettings();
   const appName = settings?.appName || "App";
   const logoUrl = settings?.logoUrl || "";
-  const { login } = useAuth();
+  const { login, logout, authData } = useAuth();
+  // Onboarding fee of the rider who still has to add money (kept while switching to the bank / UPI app).
+  const [addMoneyFee, setAddMoneyFee] = useState(() => Number(sessionStorage.getItem(RIDER_ADD_MONEY_STEP_KEY)) || 0);
+  const showAddMoneyStep = addMoneyFee > 0 && Boolean(authData?.delivery);
+  const signupMinDeposit = Math.max(RIDER_SIGNUP_MIN_DEPOSIT, addMoneyFee);
+  const signupStepsShown = Number(settings?.riderRegistrationFee ?? 500) > 0 ? 5 : 4;
+  const updateAddMoneyFee = (fee) => {
+    if (fee > 0) sessionStorage.setItem(RIDER_ADD_MONEY_STEP_KEY, String(fee));
+    else sessionStorage.removeItem(RIDER_ADD_MONEY_STEP_KEY);
+    setAddMoneyFee(fee);
+  };
 
   const [touched, setTouched] = useState({
     signupName: false,
@@ -92,7 +116,8 @@ const DeliveryAuth = () => {
 
   // mode: "login" | "signup"
   const [mode, setMode] = useState(() => getSaved("mode", "login"));
-  const [step, setStep] = useState(() => getSaved("step", "form")); // "form" | "otp"
+  const [savedStep, setStep] = useState(() => getSaved("step", "form")); // "form" | "otp"
+  const step = showAddMoneyStep ? "addMoney" : savedStep;
 
   // Login state
   const [loginPhone, setLoginPhone] = useState(() => getSaved("loginPhone", ""));
@@ -119,7 +144,7 @@ const DeliveryAuth = () => {
 
   useEffect(() => {
     sessionStorage.setItem("delivery_mode", JSON.stringify(mode));
-    sessionStorage.setItem("delivery_step", JSON.stringify(step));
+    sessionStorage.setItem("delivery_step", JSON.stringify(savedStep));
     sessionStorage.setItem("delivery_loginPhone", JSON.stringify(loginPhone));
     sessionStorage.setItem("delivery_signupStep", JSON.stringify(signupStep));
     sessionStorage.setItem("delivery_signupName", JSON.stringify(signupName));
@@ -139,7 +164,7 @@ const DeliveryAuth = () => {
     sessionStorage.setItem("delivery_agreed", JSON.stringify(agreed));
     sessionStorage.setItem("delivery_paymentToken", JSON.stringify(paymentToken));
   }, [
-    mode, step, loginPhone, signupStep, signupName, signupPhone, signupEmail, signupAddress,
+    mode, savedStep, loginPhone, signupStep, signupName, signupPhone, signupEmail, signupAddress,
     signupVehicle, signupVehicleNumber, signupDLNumber, signupPanNumber, signupAadharNumber,
     signupAccountNumber, signupIfsc, signupAccountHolder, hasClickedTerms, signupAgreed, agreed,
     paymentToken
@@ -221,9 +246,18 @@ const DeliveryAuth = () => {
       const response = await deliveryApi.verifyOtp({ phone, otp: otpString });
       const { token, delivery } = response.data.result;
 
+      // Opened from another app of ours: wallet requests below must use the rider token.
+      setActiveRole(ROLES.DELIVERY);
       login({ ...delivery, token, role: "delivery" });
+      updateAddMoneyFee(0);
 
       if (delivery?.onboardingPayment?.status === "due") {
+        // Add Money is compulsory for a new rider: no deposit request yet → Add Money step.
+        const hasDeposit = await hasRiderDepositRequest().catch(() => false);
+        if (!hasDeposit) {
+          updateAddMoneyFee(Number(delivery.onboardingPayment.amount) || 1);
+          return;
+        }
         // Onboarding fee is paid from the rider wallet → go straight to Add Money.
         toast.warning(`Please add ₹${delivery.onboardingPayment.amount || 0} to your wallet for the onboarding fee. It is deducted automatically, then you can go online.`);
         navigate("/delivery/profile/withdrawals", { replace: true });
@@ -348,7 +382,16 @@ const DeliveryAuth = () => {
                   Login / Signup
                 </h2>
                 <p className="mt-1 text-sm text-gray-500">
-                  {mode === "login" ? 'Enter your mobile number' : `Partner Registration - Step ${signupStep} of 4`}
+                  {mode === "login" ? 'Enter your mobile number' : `Partner Registration - Step ${signupStep} of ${signupStepsShown}`}
+                </p>
+              </div>
+            )}
+
+            {step === "addMoney" && (
+              <div className="text-left mb-6">
+                <h2 className="text-xl font-bold text-gray-900">Add Money</h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  Partner Registration - Step {signupStepsShown} of {signupStepsShown}
                 </p>
               </div>
             )}
@@ -1127,6 +1170,38 @@ const DeliveryAuth = () => {
                     </button>
                   </div>
 
+                </motion.div>
+              )}
+
+              {/* ─── ADD MONEY STEP (compulsory for a new rider) ─── */}
+              {step === "addMoney" && (
+                <motion.div
+                  key="addMoney"
+                  variants={slideVariants}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="space-y-4"
+                >
+                  <p className="text-sm font-medium text-gray-500">
+                    Add minimum ₹{signupMinDeposit} to your rider wallet to complete your signup. You can go online after admin verifies the payment.
+                  </p>
+                  <WalletDepositSection
+                    api={depositApi}
+                    minDeposit={signupMinDeposit}
+                    stacked
+                    onCredited={() => {
+                      updateAddMoneyFee(0);
+                      navigate("/delivery/profile/withdrawals", { replace: true });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { switchMode("login"); logout(); }}
+                    className="w-full text-center text-xs text-gray-400 hover:text-gray-600 underline"
+                  >
+                    Cancel &amp; back to login
+                  </button>
                 </motion.div>
               )}
 

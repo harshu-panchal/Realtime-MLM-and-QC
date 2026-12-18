@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@core/context/AuthContext";
 import { useSettings } from "@core/context/SettingsContext";
 import { UserRole } from "@core/constants/roles";
+import { setActiveRole, ROLES } from "@core/auth/activeRoleStore";
 import {
   Mail,
   Lock,
@@ -32,6 +33,16 @@ import Lottie from "lottie-react";
 import sellerAnimation from "../../../assets/INSTANT_6.json";
 import { sellerApi } from "../services/sellerApi";
 import MapPicker from "../../../shared/components/MapPicker";
+import WalletDepositSection from "@shared/components/wallet/WalletDepositSection";
+
+// Last signup step: add money to the seller wallet (same bank transfer flow as Money Requests)
+const SIGNUP_MIN_DEPOSIT = 500;
+const ADD_MONEY_STEP_KEY = "seller_addMoneyStep";
+const depositApi = {
+  list: sellerApi.getWalletDeposits,
+  submit: sellerApi.submitWalletDeposit,
+  receipt: sellerApi.getWalletDepositReceipt,
+};
 
 // --- Live Standard Input Validation Helpers ---
 const isValidEmail = (val) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((val || "").trim());
@@ -157,11 +168,20 @@ const Auth = () => {
       ? "border-emerald-500 bg-emerald-50/20 focus:border-emerald-600 focus:bg-white"
       : "border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:bg-white";
   };
-  const { login } = useAuth();
+  const { login, logout, authData } = useAuth();
+  // Onboarding fee of the shop that still has to add money (kept while switching to the bank / UPI app).
+  const [addMoneyFee, setAddMoneyFee] = useState(() => Number(sessionStorage.getItem(ADD_MONEY_STEP_KEY)) || 0);
+  const showAddMoneyStep = addMoneyFee > 0 && Boolean(authData?.seller);
+  const updateAddMoneyFee = (fee) => {
+    if (fee > 0) sessionStorage.setItem(ADD_MONEY_STEP_KEY, String(fee));
+    else sessionStorage.removeItem(ADD_MONEY_STEP_KEY);
+    setAddMoneyFee(fee);
+  };
   const { settings } = useSettings();
   const navigate = useNavigate();
   const appName = settings?.appName || "App";
   const logoUrl = settings?.logoUrl || "";
+  const signupStepsShown = Number(settings?.vendorRegistrationFee ?? 1000) > 0 ? TOTAL_SIGNUP_STEPS + 1 : TOTAL_SIGNUP_STEPS;
   const [signupStep, setSignupStep] = useState(() => {
     const saved = sessionStorage.getItem("seller_signupStep");
     return saved !== null ? JSON.parse(saved) : 1;
@@ -641,7 +661,7 @@ const Auth = () => {
         })();
 
       if (isLogin) {
-        finishSellerLogin(response);
+        await finishSellerLogin(response);
       } else {
         setIsLogin(true);
         setSignupStep(1);
@@ -661,6 +681,20 @@ const Auth = () => {
           password: "",
         }));
         const onboardingFee = Number(settings?.vendorRegistrationFee ?? 1000);
+        if (onboardingFee > 0) {
+          // Open the new shop's wallet so the seller can add money right away.
+          try {
+            const loginResponse = await sellerApi.login({
+              emailOrPhone: formData.email,
+              password: formData.password,
+              sellerId: response.data?.result?.seller?._id,
+            });
+            await finishSellerLogin(loginResponse);
+            return;
+          } catch {
+            // Shop is created; the Add Money step opens on the next login.
+          }
+        }
         toast.success(
           onboardingFee > 0
             ? "Application submitted. Please log in to continue."
@@ -685,14 +719,29 @@ const Auth = () => {
     }
   };
 
-  function finishSellerLogin(response) {
+  async function finishSellerLogin(response) {
     const { token, seller } = response.data.result;
+    // Opened from the customer app: wallet requests below must use the seller token.
+    setActiveRole(ROLES.SELLER);
     login({
       ...seller,
       token,
       role: "seller",
     });
+    updateAddMoneyFee(0);
     if (seller?.applicationStatus === "pending" && seller?.onboardingPayment?.status === "due") {
+      // Add Money is compulsory for a new shop: no deposit request yet → Add Money step.
+      let hasDeposit = false;
+      try {
+        const res = await sellerApi.getWalletDeposits({ limit: 50 });
+        hasDeposit = (res?.data?.result?.items || []).some((d) => d.status !== "REJECTED");
+      } catch {
+        hasDeposit = false;
+      }
+      if (!hasDeposit) {
+        updateAddMoneyFee(Number(seller.onboardingPayment.amount) || 1);
+        return;
+      }
       // New shop: onboarding fee is paid from the wallet → go straight to Add Money.
       toast.warning(`Please add ₹${seller.onboardingPayment.amount || 0} to your wallet for the onboarding fee. It is deducted automatically, then admin approves your shop.`);
       navigate("/seller/withdrawals", { replace: true });
@@ -733,7 +782,7 @@ const Auth = () => {
         sellerId: shopId,
       });
       setShopChoices([]);
-      finishSellerLogin(response);
+      await finishSellerLogin(response);
     } catch (error) {
       setShopChoices([]);
       handleSellerLoginError(error);
@@ -756,18 +805,22 @@ const Auth = () => {
           
           <div className="text-left space-y-2">
             <span className="inline-block px-4 py-1 bg-slate-100 text-slate-800 rounded-full text-[10px] font-black uppercase tracking-widest border border-slate-200">
-              {isLogin
+              {showAddMoneyStep
+                ? `New Partnership - Step ${signupStepsShown} of ${signupStepsShown}`
+                : isLogin
                 ? "Welcome Back"
-                : `New Partnership - Step ${signupStep} of ${TOTAL_SIGNUP_STEPS}`}
+                : `New Partnership - Step ${signupStep} of ${signupStepsShown}`}
             </span>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tighter">
               Seller{" "}
               <span className="text-slate-900">
-                {isLogin ? "Login" : "Signup"}
+                {isLogin && !showAddMoneyStep ? "Login" : "Signup"}
               </span>
             </h1>
             <p className="text-slate-600 font-medium text-sm sm:text-base leading-relaxed hidden sm:block">
-              {isLogin
+              {showAddMoneyStep
+                ? "Add money to your seller wallet to complete your application."
+                : isLogin
                 ? "Access your unified Seller Dashboard and manage orders."
                 : signupStep === 1
                   ? "Register your store and Start Operating instantly."
@@ -782,7 +835,33 @@ const Auth = () => {
           </div>
         </div>
 
-                            {forgotPasswordStep > 0 ? (
+                            {showAddMoneyStep ? (
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="text-xl font-black text-slate-900">Add Money</h2>
+                    <p className="mt-1 text-sm font-medium text-slate-500">
+                      Add minimum ₹{Math.max(SIGNUP_MIN_DEPOSIT, addMoneyFee)} to your seller wallet to complete your signup. Admin approves your shop after verifying the payment.
+                    </p>
+                  </div>
+                  <WalletDepositSection
+                    api={depositApi}
+                    minDeposit={Math.max(SIGNUP_MIN_DEPOSIT, addMoneyFee)}
+                    stacked
+                    onCredited={() => {
+                      updateAddMoneyFee(0);
+                      navigate("/seller/withdrawals", { replace: true });
+                    }}
+                  />
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => logout()}
+                      className="text-xs text-slate-400 hover:text-slate-600 underline">
+                      Cancel & back to login
+                    </button>
+                  </div>
+                </div>
+              ) : forgotPasswordStep > 0 ? (
                 <div className="space-y-4">
                   {forgotPasswordStep === 1 && (
                     <form onSubmit={handleSendResetOtp} className="space-y-4">
@@ -1553,6 +1632,7 @@ const Auth = () => {
               </form>
               )}
 
+              {!showAddMoneyStep && (
               <div className="pt-1 border-t border-slate-50 flex flex-col items-center gap-1">
                 <p className="text-slate-600 font-bold text-sm">
                   {isLogin ? "New to the platform?" : "Already part of us?"}{" "}
@@ -1570,6 +1650,7 @@ const Auth = () => {
                   </button>
                 </p>
               </div>
+              )}
         </div>
 
 

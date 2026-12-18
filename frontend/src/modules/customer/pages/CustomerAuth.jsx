@@ -3,18 +3,34 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@core/context/AuthContext';
 import { useSettings } from '@core/context/SettingsContext';
+import { setActiveRole, ROLES } from '@core/auth/activeRoleStore';
 import { useTranslation } from '@core/context/LanguageContext';
 import { ChevronLeft, Globe, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { customerApi } from '../services/customerApi';
 import DefaultLogo from '@/assets/DefaultLogo.svg';
+import WalletDepositSection from '@shared/components/wallet/WalletDepositSection';
+import { SIGNUP_MIN_DEPOSIT, hasDepositRequest, isAddMoneyPending, needsAddMoney, setAddMoneyPending } from '../utils/signupAddMoney';
+
+// Signup step 2: add money to the wallet (same bank transfer flow as the Wallet page)
+const depositApi = {
+    list: customerApi.getWalletDeposits,
+    submit: customerApi.submitWalletDeposit,
+    receipt: customerApi.getWalletDepositReceipt,
+};
 
 const CustomerAuth = () => {
     const [isLogin, setIsLogin] = useState(true);
     const [isLoading, setIsLoading] = useState(false);
     const [showOtp, setShowOtp] = useState(false);
     const [timer, setTimer] = useState(0);
-    const { login } = useAuth();
+    const { login, logout, authData } = useAuth();
+    const [addMoneyPending, setPendingState] = useState(isAddMoneyPending);
+    const showAddMoneyStep = addMoneyPending && Boolean(authData?.customer);
+    const updateAddMoneyPending = (pending) => {
+        setAddMoneyPending(pending);
+        setPendingState(pending);
+    };
     const { settings } = useSettings();
     const { t, language, setLanguage, languages } = useTranslation();
     const [isLangOpen, setIsLangOpen] = useState(false);
@@ -102,12 +118,14 @@ const CustomerAuth = () => {
             const sub = customer?.weeklySubscription || {};
             const isSubActive = sub.status === 'active' && sub.expiresAt && new Date(sub.expiresAt) > new Date();
 
-            sessionStorage.removeItem('customer_pending_subscription');
+            updateAddMoneyPending(false);
+            setActiveRole(ROLES.CUSTOMER);
             login({ ...customer, token, role: 'customer' });
             toast.success(t('loggedInSuccess'));
-            // New signup: weekly subscription is paid later from the wallet
-            if (!isLogin && weeklyFee > 0 && !isSubActive) {
-                toast.info(`Please add money to your wallet and pay ₹${weeklyFee} weekly subscription from the Wallet page.`);
+            // Add money is compulsory for new customers before entering the app
+            if (weeklyFee > 0 && !isSubActive && await needsAddMoney(customer, { isSignup: !isLogin })) {
+                updateAddMoneyPending(true);
+                return;
             }
             navigate('/', { replace: true });
         } catch (error) {
@@ -116,6 +134,25 @@ const CustomerAuth = () => {
         } finally {
             setIsLoading(false);
         }
+    };
+
+    // Already submitted from another device → don't ask again.
+    useEffect(() => {
+        if (!showAddMoneyStep) return;
+        hasDepositRequest()
+            .then((done) => {
+                if (!done) return;
+                updateAddMoneyPending(false);
+                navigate('/', { replace: true });
+            })
+            .catch(() => {});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleAddMoneySubmitted = () => {
+        updateAddMoneyPending(false);
+        toast.info(`After admin approval, pay ₹${weeklyFee} weekly subscription from the Wallet page.`);
+        navigate('/', { replace: true });
     };
 
     return (
@@ -193,7 +230,26 @@ const CustomerAuth = () => {
                     </div>
                 </div>
                 
-                {!showOtp ? (
+                {showAddMoneyStep ? (
+                    <>
+                        <div className="text-left mb-6">
+                            <h2 className="text-xl font-bold text-gray-900">Step 2: Add Money</h2>
+                            <p className="mt-1 text-sm text-gray-500">
+                                Add minimum ₹{SIGNUP_MIN_DEPOSIT} to your wallet to continue. Your ₹{weeklyFee} weekly subscription is paid from this wallet.
+                            </p>
+                        </div>
+                        <WalletDepositSection api={depositApi} minDeposit={SIGNUP_MIN_DEPOSIT} stacked onCredited={handleAddMoneySubmitted} />
+                        <div className="text-center pt-5">
+                            <button
+                                type="button"
+                                onClick={() => logout()}
+                                className="text-xs text-gray-400 hover:text-gray-600 underline"
+                            >
+                                Cancel & back to login
+                            </button>
+                        </div>
+                    </>
+                ) : !showOtp ? (
                     <>
                         <div className="text-left mb-6">
                             <h2 className="text-xl font-bold text-gray-900">
@@ -355,7 +411,7 @@ const CustomerAuth = () => {
                 )}
 
                 {/* Legal Agreement Footer */}
-                {!showOtp && (
+                {!showOtp && !showAddMoneyStep && (
                     <div className="pt-8 flex flex-col items-center gap-1.5">
                         <p className="text-[11px] text-gray-400 text-center font-medium">
                             {t('agreeText')}

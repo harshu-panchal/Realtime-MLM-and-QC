@@ -1,7 +1,9 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import DeliveryLayout from "../layout/DeliveryLayout";
 import { setActiveRole, ROLES } from "@core/auth/activeRoleStore";
+import { useAuth } from "@core/context/AuthContext";
+import { hasRiderDepositRequest, RIDER_ADD_MONEY_STEP_KEY } from "../services/deliveryApi";
 import Splash from "../pages/Splash";
 import DeliveryAuth from "../pages/DeliveryAuth";
 import Dashboard from "../pages/Dashboard";
@@ -26,6 +28,36 @@ const DeliveryRoutes = () => {
   useEffect(() => {
     setActiveRole(ROLES.DELIVERY);
   }, []);
+
+  // New rider (onboarding fee due): the app opens only after an Add Money request is sent.
+  const { user, role } = useAuth();
+  const feeDue = role === ROLES.DELIVERY && user?.onboardingPayment?.status === "due";
+  const feeAmount = Number(user?.onboardingPayment?.amount) || 1;
+  const [depositCheck, setDepositCheck] = useState("checking"); // "checking" | "ok" | "missing"
+  useEffect(() => {
+    if (!feeDue) return undefined;
+    let cancelled = false;
+    hasRiderDepositRequest()
+      .then((found) => {
+        if (cancelled) return;
+        if (!found) sessionStorage.setItem(RIDER_ADD_MONEY_STEP_KEY, String(feeAmount));
+        setDepositCheck(found ? "ok" : "missing");
+      })
+      // Network problem: do not lock the rider out; the server still blocks going online while the fee is due.
+      .catch(() => !cancelled && setDepositCheck("ok"));
+    return () => {
+      cancelled = true;
+    };
+  }, [feeDue, feeAmount]);
+
+  if (feeDue && depositCheck === "missing") return <Navigate to="/delivery/auth" replace />;
+  if (feeDue && depositCheck === "checking") {
+    return (
+      <div className="flex h-screen w-full items-center justify-center">
+        <div className="h-12 w-12 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"></div>
+      </div>
+    );
+  }
 
   return (
     <Routes>

@@ -10,6 +10,8 @@ import { Landmark, Plus, X, Copy, Upload, FileText, Clock, CheckCircle2, XCircle
  * Props:
  *   api: { list(params), submit(formData), receipt(id) }   (role-specific endpoints)
  *   onCredited?: () => void   called after a successful submit (to refresh balances)
+ *   minDeposit?: number       higher minimum for this screen (e.g. signup); the admin minimum still applies
+ *   stacked?: boolean         button below the title, for narrow cards
  */
 
 const STATUS_STYLE = {
@@ -47,7 +49,7 @@ function CopyRow({ label, value }) {
     );
 }
 
-export default function WalletDepositSection({ api, onCredited }) {
+export default function WalletDepositSection({ api, onCredited, minDeposit = 1, stacked = false }) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [open, setOpen] = useState(false);
@@ -74,7 +76,7 @@ export default function WalletDepositSection({ api, onCredited }) {
 
     const bank = data?.companyBank || {};
     const hasBank = !!((bank.accountNumber && bank.ifsc) || bank.upiId || bank.qrImage);
-    const minAmount = Number(data?.minAmount || 1);
+    const minAmount = Math.max(Number(data?.minAmount || 1), Number(minDeposit || 1));
 
     const resetForm = () => { setAmount(''); setUtr(''); setFile(null); };
 
@@ -127,7 +129,7 @@ export default function WalletDepositSection({ api, onCredited }) {
 
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
+            <div className={stacked ? 'flex flex-col gap-3' : 'flex items-center justify-between gap-3'}>
                 <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                         <Landmark size={20} />
@@ -141,7 +143,7 @@ export default function WalletDepositSection({ api, onCredited }) {
                     type="button"
                     onClick={() => setOpen(true)}
                     disabled={loading}
-                    className="flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
                 >
                     <Plus size={16} /> Add Money
                 </button>

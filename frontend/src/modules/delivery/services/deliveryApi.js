@@ -1,5 +1,13 @@
 import axiosInstance from "@core/api/axios";
 
+// Rider signup: Add Money (wallet deposit) is compulsory, with this minimum
+export const RIDER_SIGNUP_MIN_DEPOSIT = 300;
+export const RIDER_ADD_MONEY_STEP_KEY = "delivery_addMoneyStep";
+export const hasRiderDepositRequest = async () => {
+  const res = await deliveryApi.getWalletDeposits({ limit: 50 });
+  return (res?.data?.result?.items || []).some((d) => d.status !== "REJECTED");
+};
+
 export const deliveryApi = {
   sendLoginOtp: (data) => axiosInstance.post("/delivery/send-login-otp", data),
   sendSignupOtp: (data) =>
