@@ -445,6 +445,19 @@ export async function approveDeposit({ id, adminId, note = "" }) {
     }
   }
 
+  if (approved.ownerType === "CUSTOMER") {
+    // Weekly subscription is deducted automatically once the money is there (skipped while already active).
+    try {
+      const { chargeWeeklySubscriptionFromWallet } = await import("../controller/customerAuthController.js");
+      await chargeWeeklySubscriptionFromWallet(approved.ownerId);
+    } catch (e) {
+      // 400 = balance still below the fee, 409 = already paid for this week.
+      if (![400, 409].includes(e?.statusCode)) {
+        console.error("Weekly subscription after deposit failed:", e.message);
+      }
+    }
+  }
+
   if (approved.ownerType === "SELLER") {
     // Wallet rules: onboarding fee of a new shop, and a seller suspended for low balance is re-activated.
     try {

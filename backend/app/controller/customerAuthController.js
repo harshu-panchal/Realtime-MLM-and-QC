@@ -5,7 +5,7 @@ import Order from "../models/order.js";
 import LedgerEntry from "../models/ledgerEntry.js";
 import jwt from "jsonwebtoken";
 import handleResponse from "../utils/helper.js";
-import { placeInTree, processBinaryCommission } from "../services/mlmService.js";
+import { placeInTree, processBinaryCommission, creditWeeklyRewardIncome } from "../services/mlmService.js";
 import {
     issueCustomerOtp,
     sanitizeCustomer,
@@ -131,6 +131,10 @@ export const verifyCustomerOTP = async (req, res) => {
 ================================ */
 export const getCustomerProfile = async (req, res) => {
     try {
+        // Last week's MLM income, in case the Friday-night job has not run yet.
+        await creditWeeklyRewardIncome({ userId: req.user.id }).catch((e) =>
+            console.error("Weekly reward income failed:", e.message),
+        );
         const customer = await Customer.findById(req.user.id);
         if (!customer) {
             return handleResponse(res, 404, "Customer not found");
@@ -348,26 +352,16 @@ export const deleteCustomerAccount = async (req, res) => {
 ================================ */
 
 /**
- * Calculates next Saturday 12:00 PM cutoff.
- * If today is Saturday before 12:00 PM, next cutoff is today 12:00 PM.
- * If today is Saturday after 12:00 PM, cutoff is next Saturday 12:00 PM.
+ * Weekly subscription cutoff: Saturday night 12:00 (the moment Saturday ends, i.e. Sunday 00:00),
+ * always in India time, whatever the server's own timezone is.
  */
-export const calculateNextSaturdayNoon = () => {
-    const now = new Date();
-    const result = new Date(now);
-    const day = now.getDay(); // 0 is Sunday, 6 is Saturday
-    let daysUntilSat = (6 - day + 7) % 7;
-
-    // If today is Saturday
-    if (day === 6) {
-        // If past 12:00 PM noon, set to next Saturday (7 days)
-        if (now.getHours() >= 12) {
-            daysUntilSat = 7;
-        }
-    }
-    result.setDate(now.getDate() + daysUntilSat);
-    result.setHours(12, 0, 0, 0);
-    return result;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+export const calculateNextSaturdayMidnight = (now = new Date()) => {
+    const ist = new Date(now.getTime() + IST_OFFSET_MS);
+    const daysUntilSunday = 7 - ist.getUTCDay(); // Sunday → 7, Saturday → 1
+    return new Date(
+        Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + daysUntilSunday) - IST_OFFSET_MS,
+    );
 };
 
 export const createCustomerSubscriptionOrder = async (req, res) => {
@@ -402,7 +396,7 @@ export const createCustomerSubscriptionOrder = async (req, res) => {
             keyId: process.env.RAZORPAY_KEY_ID,
             merchantOrderId,
             targetPhone,
-            nextSaturdayCutoff: calculateNextSaturdayNoon(),
+            nextSaturdayCutoff: calculateNextSaturdayMidnight(),
         });
     } catch (error) {
         console.error("Failed to create customer subscription order:", error);
@@ -452,7 +446,7 @@ export const verifyCustomerSubscriptionPayment = async (req, res) => {
 
         const setting = await Setting.findOne().lean();
         const feeAmount = Number(setting?.userWeeklySubscriptionFee ?? 50);
-        const expiresAt = calculateNextSaturdayNoon();
+        const expiresAt = calculateNextSaturdayMidnight();
 
         // Update customer in database if customerId or phone is provided or authenticated
         const resolvedId = customerId || req.user?.id;
@@ -566,7 +560,7 @@ export const getCustomerSubscriptionStatus = async (req, res) => {
             currentFee,
             expiresAt: sub.expiresAt,
             paidAt: sub.paidAt,
-            nextSaturdayCutoff: calculateNextSaturdayNoon(),
+            nextSaturdayCutoff: calculateNextSaturdayMidnight(),
         });
     } catch (error) {
         return handleResponse(res, 500, error.message);
@@ -578,28 +572,33 @@ export const getCustomerSubscriptionStatus = async (req, res) => {
    Customer already has a wallet: pay the weekly fee from it. The wallet is
    debited the same way checkout does it, and the MLM step afterwards is the
    exact same call as the Razorpay path (no MLM change).
+   Used by the "Pay from Wallet" button, by an approved Add Money request and by
+   the weekly Saturday-night job. Throws an error with statusCode when not charged.
 ================================ */
-export const payCustomerSubscriptionFromWallet = async (req, res) => {
+export const chargeWeeklySubscriptionFromWallet = async (customerId) => {
     const mongoose = (await import("mongoose")).default;
     const session = await mongoose.startSession();
     try {
         const setting = await Setting.findOne().lean();
         const feeAmount = Number(setting?.userWeeklySubscriptionFee ?? 50);
         if (feeAmount <= 0) {
-            return handleResponse(res, 200, "Subscription fee is 0, payment not required", { exempt: true, amount: 0 });
+            return { exempt: true, amount: 0 };
         }
 
-        const customerId = req.user.id;
         const existing = await Customer.findById(customerId).select("weeklySubscription walletBalance").lean();
-        if (!existing) return handleResponse(res, 404, "Customer not found");
+        if (!existing) throw Object.assign(new Error("Customer not found"), { statusCode: 404 });
 
         const now = new Date();
         const sub = existing.weeklySubscription || {};
-        if (sub.status === "active" && sub.expiresAt && new Date(sub.expiresAt) > now) {
-            return handleResponse(res, 409, `Your weekly subscription is already active until ${new Date(sub.expiresAt).toLocaleString("en-IN")}`);
+        // Paid until expiresAt, whatever the status label says: never charge the same week twice.
+        if (sub.expiresAt && new Date(sub.expiresAt) > now) {
+            throw Object.assign(
+                new Error(`Your weekly subscription is already active until ${new Date(sub.expiresAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}`),
+                { statusCode: 409 },
+            );
         }
 
-        const expiresAt = calculateNextSaturdayNoon();
+        const expiresAt = calculateNextSaturdayMidnight();
         // One wallet charge per subscription week.
         const reference = `WLT-SUB-${customerId}-${expiresAt.getTime()}`;
 
@@ -705,22 +704,34 @@ export const payCustomerSubscriptionFromWallet = async (req, res) => {
             console.error("Failed to process MLM for customer subscription:", mlmErr);
         }
 
-        return handleResponse(res, 200, "Weekly subscription paid from wallet", {
-            expiresAt,
-            amount: feeAmount,
-            customer: sanitizeCustomer(customer),
-        });
+        return { expiresAt, amount: feeAmount, customer };
     } catch (error) {
         if (error?.code === 11000) {
-            return handleResponse(res, 409, "This week's subscription is already paid. Please refresh.");
+            throw Object.assign(new Error("This week's subscription is already paid. Please refresh."), { statusCode: 409 });
         }
         if (error?.statusCode === 400 || /insufficient/i.test(error?.message || "")) {
-            return handleResponse(res, 400, "Not enough wallet balance to pay the weekly subscription.");
+            throw Object.assign(new Error("Not enough wallet balance to pay the weekly subscription."), { statusCode: 400 });
         }
-        console.error("Pay subscription from wallet failed:", error);
-        return handleResponse(res, 500, error.message || "Failed to pay subscription from wallet");
+        throw error;
     } finally {
         session.endSession();
+    }
+};
+
+export const payCustomerSubscriptionFromWallet = async (req, res) => {
+    try {
+        const result = await chargeWeeklySubscriptionFromWallet(req.user.id);
+        if (result.exempt) {
+            return handleResponse(res, 200, "Subscription fee is 0, payment not required", result);
+        }
+        return handleResponse(res, 200, "Weekly subscription paid from wallet", {
+            ...result,
+            customer: sanitizeCustomer(result.customer),
+        });
+    } catch (error) {
+        if (error?.statusCode) return handleResponse(res, error.statusCode, error.message);
+        console.error("Pay subscription from wallet failed:", error);
+        return handleResponse(res, 500, error.message || "Failed to pay subscription from wallet");
     }
 };
 
@@ -992,7 +1003,7 @@ export const transferWalletToWallet = async (req, res) => {
 
         const summary = await getTransferableMlmIncome(senderId);
         if (amount > summary.transferable) {
-            return handleResponse(res, 400, `You can transfer only your MLM income. Available to transfer: ₹${summary.transferable}`);
+            return handleResponse(res, 400, `You can transfer only your Reward income. Available to transfer: ₹${summary.transferable}`);
         }
 
         const sender = await Customer.findById(senderId).select("name phone walletBalance").lean();

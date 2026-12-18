@@ -25,6 +25,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { sellerApi } from "../services/sellerApi";
+import { useSettings } from "@core/context/SettingsContext";
 import { toast } from "sonner";
 import Card from "@shared/components/ui/Card";
 import Button from "@shared/components/ui/Button";
@@ -44,6 +45,7 @@ const ProfileRow = ({ icon: Icon, label, alignTop, children }) => (
 );
 
 const SellerProfile = () => {
+  const { settings } = useSettings();
   const [profile, setProfile] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -784,7 +786,7 @@ const SellerProfile = () => {
           </ProfileRow>
           <ProfileRow icon={Clock} label="Daily Subscription">
             <span className="text-sm font-bold text-slate-900">
-              ₹{profile?.dailySubscriptionFee ?? 0}/day
+              ₹{Number(profile?.dailySubscriptionFee) || Number(settings?.sellerSubscriptionFee) || 0} / order day
             </span>
           </ProfileRow>
           {/* Dedicated Legal & Privacy Policy Link */}

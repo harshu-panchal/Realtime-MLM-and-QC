@@ -127,7 +127,7 @@ const ProfilePage = () => {
                         </div>
                         <div className="flex items-center justify-between text-xs text-slate-600 pt-1 border-t border-orange-100">
                             <span>Amount: <b>₹{user?.weeklySubscription?.amount || settings?.userWeeklySubscriptionFee || 50} / week</b></span>
-                            <span>Cutoff: <b>Sat 12:00 PM</b></span>
+                            <span>Cutoff: <b>Sat night 12:00</b></span>
                         </div>
                         {user?.weeklySubscription?.expiresAt && (
                             <p className="text-[10px] text-slate-400">

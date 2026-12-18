@@ -191,6 +191,59 @@ export const getTreeStructure = async (rootEntityId = null, depth = 4) => {
   return await buildSubtree(rootNode, 0);
 };
 
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Start of the running reward week: last Friday night 12:00 (Saturday 00:00) India time. */
+export const getRewardWeekStart = (now = new Date()) => {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const daysSinceSaturday = (ist.getUTCDay() + 1) % 7; // Saturday → 0, Friday → 6
+  return new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - daysSinceSaturday * DAY_MS - IST_OFFSET_MS,
+  );
+};
+
+/** Keeps a user's MLM income aside until the weekly reward wallet update. */
+const addPendingRewardIncome = async (userId, amount) => {
+  const added = await User.updateOne(
+    { _id: userId, pendingRewardIncome: { $gt: 0 } },
+    { $inc: { pendingRewardIncome: amount } },
+  );
+  if (!added.matchedCount) {
+    await User.updateOne(
+      { _id: userId },
+      { $inc: { pendingRewardIncome: amount }, $set: { pendingRewardSince: new Date() } },
+    );
+  }
+};
+
+/**
+ * Friday night 12:00: income earned before that moves to the reward wallet, once.
+ * Safe to run any time (every minute, or late after a restart). Pass userId for one user only.
+ */
+export const creditWeeklyRewardIncome = async ({ userId = null, now = new Date() } = {}) => {
+  const users = await User.find({
+    ...(userId ? { _id: userId } : {}),
+    pendingRewardIncome: { $gt: 0 },
+    pendingRewardSince: { $lt: getRewardWeekStart(now) },
+  }).select("pendingRewardIncome").lean();
+
+  let credited = 0;
+  for (const user of users) {
+    const amount = user.pendingRewardIncome;
+    // The amount in the filter makes it run once; if new income arrived meanwhile, the next run takes it.
+    const result = await User.updateOne(
+      { _id: user._id, pendingRewardIncome: amount },
+      { $inc: { rewardWalletBalance: amount }, $set: { pendingRewardIncome: 0 }, $unset: { pendingRewardSince: 1 } },
+    );
+    if (!result.modifiedCount) continue;
+    credited += 1;
+    // "Weekly income" on the wallet page starts again from zero.
+    await MlmTree.updateOne({ entityId: user._id, entityType: "User" }, { $set: { weeklyAccumulatedIncome: 0 } });
+  }
+  return credited;
+};
+
 /**
  * Common MLM Binary Commission Engine
  * Handles Vendor Registration, Delivery Registration and other sources based on the PDF.
@@ -238,9 +291,8 @@ export const processBinaryCommission = async ({ entityId, entityType, source, am
         );
 
         if (currentNode.entityType === "User") {
-          await User.findByIdAndUpdate(currentNode.entityId, {
-            $inc: { rewardWalletBalance: PER_ID_INCOME }
-          }).catch(() => null);
+          // Reaches the reward wallet on Friday night 12:00, together with the week's other income.
+          await addPendingRewardIncome(currentNode.entityId, PER_ID_INCOME).catch(() => null);
         }
 
         await Transaction.create({

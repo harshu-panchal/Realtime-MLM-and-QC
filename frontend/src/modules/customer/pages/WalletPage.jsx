@@ -70,7 +70,7 @@ function buildUnifiedTransactions({ orders = [], walletTxs = [], laundryWallet =
         const channel = t.channel || 'wallet';
         const title =
             t.txType === 'Bonus'
-                ? 'MLM Bonus'
+                ? 'Reward Bonus'
                 : t.title || 'Wallet Transaction';
         txItems.push({
             _id: `tx-${t._id}`,
@@ -230,7 +230,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
         const max = Number(transferInfo?.transferable || 0);
         if (!trRecipient) { showToast('Find the user first', 'error'); return; }
         if (!amt || amt <= 0 || amt > max) {
-            showToast(`Enter an amount up to ₹${max} (your MLM income)`, 'error');
+            showToast(`Enter an amount up to ₹${max} (your Reward income)`, 'error');
             return;
         }
         setTrBusy(true);
@@ -433,7 +433,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                             <p className="text-xs font-black text-slate-800 leading-tight">Reward Wallet</p>
                         </div>
                         <p className="text-xl font-black text-slate-900 mt-2 break-all">₹{Number(balanceBreakdown.reward || 0).toFixed(4)}</p>
-                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">MLM income • use for shopping</p>
+                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Reward income • use for shopping</p>
                         <button
                             type="button"
                             onClick={() => scrollToId('wallet-history')}
@@ -450,7 +450,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                             <p className="text-xs font-black text-slate-800 leading-tight">Upgrade Income</p>
                         </div>
                         <p className="text-xl font-black text-slate-900 mt-2 break-all">₹{Number(upgradeIncome || 0).toFixed(4)}</p>
-                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Real-time MLM pool income</p>
+                        <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Real-time Reward pool income</p>
                         <button
                             type="button"
                             onClick={() => scrollToId('wallet-mlm')}
@@ -466,7 +466,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                     <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
                             <span className="text-lg">🌿</span>
-                            <h3 className="font-bold text-slate-800 text-sm">MLM Income & Tree Status</h3>
+                            <h3 className="font-bold text-slate-800 text-sm">Reward Income Status</h3>
                         </div>
                         <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${mlmInfo.hasTreeId ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
                             {mlmInfo.hasTreeId ? 'Active Member' : 'Pending Placement'}
@@ -475,7 +475,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
 
                     <div className="grid grid-cols-2 gap-3 mt-2">
                         <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
-                            <p className="text-[10px] font-bold text-slate-500 uppercase">MLM Total Earnings</p>
+                            <p className="text-[10px] font-bold text-slate-500 uppercase">Reward Total Earnings</p>
                             <p className="text-lg font-black text-slate-900 mt-0.5">₹{(mlmInfo.totalEarning || 0).toFixed(2)}</p>
                             <p className="text-[9px] text-slate-400 font-medium">From binary pairs & tree</p>
                         </div>
@@ -654,7 +654,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                     >
                         <h3 className="text-lg font-black text-slate-900">Wallet to Wallet Transfer</h3>
                         <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-100">
-                            <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">MLM income available to transfer</p>
+                            <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">Reward income available to transfer</p>
                             <p className="text-2xl font-black text-slate-900 mt-0.5">₹{Number(transferInfo?.transferable || 0)}</p>
                             <p className="text-[10px] text-slate-500 mt-1">No charges on transfer. Charges apply only on withdrawal (Bank / Quick Transfer).</p>
                         </div>

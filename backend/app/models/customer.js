@@ -145,6 +145,12 @@ const userSchema = new mongoose.Schema(
             type: Number,
             default: 0,
         },
+        // MLM income of the running week: moved to the reward wallet on Friday night 12:00 (IST).
+        pendingRewardIncome: {
+            type: Number,
+            default: 0,
+        },
+        pendingRewardSince: Date, // first income of that week
 
         isActive: {
             type: Boolean,
@@ -179,7 +185,7 @@ const userSchema = new mongoose.Schema(
                 default: 0,
             },
             paidAt: Date,
-            expiresAt: Date, // Next Saturday 12:00 PM
+            expiresAt: Date, // Saturday night 12:00 (Sunday 00:00 IST)
             razorpayOrderId: String,
             razorpayPaymentId: String,
             lastNotificationSentAt: Date,

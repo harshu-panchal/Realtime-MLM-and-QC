@@ -61,10 +61,9 @@ const Withdrawals = () => {
     };
     const [transferType, setTransferType] = useState('bank_transfer');
 
-    // ---- Seller paid subscription (required to withdraw when a fee is set) ----
+    // ---- Seller subscription (deducted from the wallet on the first order of the day) ----
     const [subState, setSubState] = useState(null);
     const [isPayingSub, setIsPayingSub] = useState(false);
-    const subBlocked = !!(subState?.required && !subState?.isActive);
 
     const loadSubscription = async () => {
         try {
@@ -237,10 +236,6 @@ const Withdrawals = () => {
                     </div>
                     <button
                         onClick={() => {
-                            if (subBlocked) {
-                                toast.error("Please activate your seller subscription to request a withdrawal.");
-                                return;
-                            }
                             setIsModalOpen(true);
                         }}
                         className="w-full py-3 bg-slate-900 text-white rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg active:scale-[0.99] flex items-center justify-center gap-2"

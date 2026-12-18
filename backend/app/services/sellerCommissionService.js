@@ -11,6 +11,8 @@ import Transaction from "../models/transaction.js";
  *    deducted from the seller wallet as a "Seller Commission" transaction.
  *  - Seller stays active while the wallet balance covers commission. When the
  *    balance drops to/below Setting.sellerMinWalletBalance → auto-suspended.
+ *  - Seller subscription is deducted only on a day with an order: on the first
+ *    delivered order of the day. A day without orders costs nothing.
  *  - Seller adds money (bank transfer deposit, verified by admin) → re-activated automatically.
  *  - Onboarding fee of a new shop is deducted from the wallet once it has the money.
  *  - Balance above the minimum can be withdrawn.
@@ -23,7 +25,6 @@ const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const httpError = (status, message) => Object.assign(new Error(message), { statusCode: status });
 
 export const WALLET_SUSPEND_REASON = "Wallet balance exhausted. Please recharge your wallet to activate your shop again.";
-export const SUBSCRIPTION_SUSPEND_REASON = "Subscription due: not enough wallet balance to pay the seller subscription. Please recharge your wallet to activate your shop again.";
 
 async function getWalletSettings() {
   const s = (await Setting.findOne()
@@ -63,6 +64,12 @@ export async function getSellerWalletBalance(sellerId) {
 const isSubscriptionActive = (seller) =>
   !!(seller?.subscription?.expiresAt && new Date(seller.subscription.expiresAt) > new Date());
 
+// India calendar day: subscriptions run until 12:00 at night (IST), not 24 hours from the payment.
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const istDay = (d = new Date()) => new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+const istDayStart = (d) => new Date(new Date(`${istDay(d)}T00:00:00.000Z`).getTime() - IST_OFFSET_MS);
+
 /**
  * Pay the seller subscription (Setting.sellerSubscriptionFee) from the wallet.
  * One charge per period: the reference is tied to the previous expiry, so two
@@ -73,7 +80,7 @@ async function chargeSubscriptionFromWallet(seller, { subscriptionFee, subscript
   const now = new Date();
   // Early renewal extends from the current expiry; otherwise from now.
   const base = prev && prev > now ? prev : now;
-  const expiresAt = new Date(base.getTime() + subscriptionDays * 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(istDayStart(base).getTime() + subscriptionDays * DAY_MS);
   const reference = `SLR-SUBS-${seller._id}-${prev ? prev.getTime() : "first"}`;
 
   try {
@@ -105,6 +112,20 @@ async function chargeSubscriptionFromWallet(seller, { subscriptionFee, subscript
     },
   );
   return true;
+}
+
+/**
+ * Called for a delivered order: deduct the subscription when the current period is over
+ * (validity 1 day = once per day, on the first order). Runs for approved and wallet-suspended shops.
+ */
+export async function chargeSellerSubscriptionForOrder(sellerId) {
+  const settings = await getWalletSettings();
+  if (settings.subscriptionFee <= 0) return false;
+  const seller = await Seller.findById(sellerId).select("subscription").lean();
+  if (!seller || isSubscriptionActive(seller)) return false;
+  const charged = await chargeSubscriptionFromWallet(seller, settings);
+  if (charged) await enforceSellerWalletStatus(sellerId); // suspend if the wallet is now empty
+  return charged;
 }
 
 /**
@@ -143,10 +164,9 @@ export async function chargeSellerOnboardingFeeFromWallet(sellerId) {
 
 /**
  * Wallet rules (client flow):
- *  1. Subscription due (fee > 0 and not active) -> paid from the wallet when the
- *     balance covers it; otherwise the seller is suspended.
- *  2. Balance <= Setting.sellerMinWalletBalance -> suspended.
- *  3. After recharge (subscription paid + balance above minimum) -> re-activated.
+ *  1. Balance <= Setting.sellerMinWalletBalance -> suspended.
+ *  2. After recharge (balance above minimum) -> re-activated.
+ * The subscription is not charged here: only on an order day (chargeSellerSubscriptionForOrder).
  * Admin (manual) suspensions and pending/rejected sellers are never touched.
  */
 export async function enforceSellerWalletStatus(sellerId) {
@@ -158,10 +178,10 @@ export async function enforceSellerWalletStatus(sellerId) {
   }
   const [settings, seller] = await Promise.all([
     getWalletSettings(),
-    Seller.findById(sellerId).select("applicationStatus isActive isVerified walletSuspended rejectionReason subscription").lean(),
+    Seller.findById(sellerId).select("applicationStatus isActive isVerified walletSuspended rejectionReason").lean(),
   ]);
-  const { minBalance, subscriptionFee } = settings;
-  let balance = await getSellerWalletBalance(sellerId);
+  const { minBalance } = settings;
+  const balance = await getSellerWalletBalance(sellerId);
   if (!seller) return { balance, minBalance, changed: null };
 
   const managed =
@@ -169,27 +189,10 @@ export async function enforceSellerWalletStatus(sellerId) {
     (seller.applicationStatus === "suspended" && seller.walletSuspended === true);
   if (!managed) return { balance, minBalance, changed: null };
 
-  // 1. Subscription
-  let subscriptionCharged = false;
-  let subscriptionDue = false;
-  if (subscriptionFee > 0 && !isSubscriptionActive(seller)) {
-    if (balance >= subscriptionFee) {
-      subscriptionCharged = await chargeSubscriptionFromWallet(seller, settings);
-      balance = await getSellerWalletBalance(sellerId);
-      if (!subscriptionCharged) {
-        // A parallel call charged it; re-check from the DB.
-        const fresh = await Seller.findById(sellerId).select("subscription").lean();
-        subscriptionDue = !isSubscriptionActive(fresh);
-      }
-    } else {
-      subscriptionDue = true;
-    }
-  }
+  const reason = WALLET_SUSPEND_REASON;
+  const mustSuspend = balance <= minBalance;
 
-  const reason = subscriptionDue ? SUBSCRIPTION_SUSPEND_REASON : WALLET_SUSPEND_REASON;
-  const mustSuspend = subscriptionDue || balance <= minBalance;
-
-  // 2. Suspend
+  // 1. Suspend
   if (mustSuspend && seller.applicationStatus === "approved" && !seller.walletSuspended) {
     await Seller.updateOne(
       { _id: sellerId, applicationStatus: "approved" },
@@ -204,7 +207,7 @@ export async function enforceSellerWalletStatus(sellerId) {
         },
       },
     );
-    return { balance, minBalance, subscriptionCharged, subscriptionDue, changed: "suspended" };
+    return { balance, minBalance, changed: "suspended" };
   }
 
   // Already wallet-suspended: keep the reason shown to the seller correct.
@@ -212,7 +215,7 @@ export async function enforceSellerWalletStatus(sellerId) {
     await Seller.updateOne({ _id: sellerId, walletSuspended: true }, { $set: { rejectionReason: reason } });
   }
 
-  // 3. Re-activate
+  // 2. Re-activate
   if (!mustSuspend && seller.walletSuspended && seller.applicationStatus === "suspended") {
     await Seller.updateOne(
       { _id: sellerId, walletSuspended: true, applicationStatus: "suspended" },
@@ -228,10 +231,10 @@ export async function enforceSellerWalletStatus(sellerId) {
         $unset: { rejectionReason: 1 },
       },
     );
-    return { balance, minBalance, subscriptionCharged, subscriptionDue, changed: "activated" };
+    return { balance, minBalance, changed: "activated" };
   }
 
-  return { balance, minBalance, subscriptionCharged, subscriptionDue, changed: null };
+  return { balance, minBalance, changed: null };
 }
 
 /** Seller taps "Pay from Wallet" (first payment or early renewal). */

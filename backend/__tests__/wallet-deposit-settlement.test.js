@@ -79,7 +79,7 @@ afterAll(async () => {
   await mongoose.disconnect();
   if (replSet) await replSet.stop();
   if (receiptDir) fs.rmSync(receiptDir, { recursive: true, force: true });
-});
+}, 60000);
 
 describe("amount handling (paise)", () => {
   test("rupees are converted to integer paise", () => {
@@ -172,7 +172,7 @@ describe("wallet deposits", () => {
     const deposit = await svc.createDeposit({ ownerType: "CUSTOMER", ownerId: customerId, amount: "250", utr: "CUSTUTR001", file: pngFile() });
     await svc.approveDeposit({ id: deposit._id, adminId: oid() });
     const customer = await Customer.collection.findOne({ _id: customerId });
-    expect(customer.walletBalance).toBe(260);
+    expect(customer.walletBalance).toBe(210); // 10 + 250 - 50 weekly subscription (deducted automatically)
     const list = await svc.listOwnerDeposits({ ownerType: "CUSTOMER", ownerId: customerId });
     expect(list.items[0].status).toBe("APPROVED");
     expect(list.companyBank.accountNumber).toBe("999988887777");
@@ -308,5 +308,255 @@ describe("automatic seller settlement", () => {
     expect(list.summary.COMPLETED.count).toBeGreaterThanOrEqual(2);
     expect(list.summary.FAILED.count).toBeGreaterThanOrEqual(1);
     expect(list.settings.timezone).toBe("Asia/Kolkata");
+  });
+});
+
+describe("customer weekly subscription (auto deduct)", () => {
+  const FEE = 18;
+  const SAT_NIGHT = Date.parse("2026-12-20T00:00:00+05:30"); // Saturday 19 Dec, 12:00 at night
+  const MIN = 60 * 1000;
+  const DAY = 24 * 60 * MIN;
+  let job;
+  let Notification;
+  let phone = 9100000000;
+
+  const RealDate = Date;
+  const runAt = async (ms) => {
+    // Freeze "now" for the job and the charge without touching the timers MongoDB needs.
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [ms])); }
+      static now() { return ms; }
+    };
+    try { await job(); } finally { globalThis.Date = RealDate; }
+  };
+  const addCustomer = async (walletBalance, weeklySubscription) => {
+    const _id = oid();
+    await Customer.collection.insertOne({ _id, name: "Sub", phone: String(phone++), isActive: true, walletBalance, weeklySubscription, createdAt: new Date(), updatedAt: new Date() });
+    return _id;
+  };
+  const read = (_id) => Customer.collection.findOne({ _id });
+  const paidSub = (extra = {}) => ({ status: "active", amount: FEE, paidAt: new Date(SAT_NIGHT - 6 * DAY), expiresAt: new Date(SAT_NIGHT), lastNotificationSentAt: null, ...extra });
+  const notes = (_id) => Notification.find({ userId: _id, type: "WEEKLY_RECHARGE_REQUIRED" }).sort({ createdAt: 1 }).lean();
+
+  beforeAll(async () => {
+    job = (await import("../app/jobs/customerWeeklySubscriptionJob.js")).default;
+    Notification = (await import("../app/models/notification.js")).default;
+    await Customer.collection.deleteMany({});
+    await Setting.updateOne({}, { $set: { userWeeklySubscriptionFee: FEE } });
+  });
+
+  test("cutoff is Saturday night 12:00 India time", async () => {
+    const { calculateNextSaturdayMidnight: next } = await import("../app/controller/customerAuthController.js");
+    for (const t of ["2026-12-14T09:00:00+05:30", "2026-12-18T14:00:00+05:30", "2026-12-19T23:59:59+05:30", "2026-12-13T00:00:00+05:30"]) {
+      expect(next(new Date(t)).getTime()).toBe(SAT_NIGHT);
+    }
+    expect(next(new Date(SAT_NIGHT)).getTime()).toBe(SAT_NIGHT + 7 * DAY);
+  });
+
+  test("approved add money deducts the fee once; a second deposit in the same week does not", async () => {
+    const id = await addCustomer(0, { status: "none" });
+    for (const [utr, expected] of [["WEEKAUTO01", 82], ["WEEKAUTO02", 182]]) {
+      const d = await svc.createDeposit({ ownerType: "CUSTOMER", ownerId: id, amount: "100", utr, file: pngFile() });
+      await svc.approveDeposit({ id: d._id, adminId: oid() });
+      expect((await read(id)).walletBalance).toBe(expected);
+    }
+    expect((await read(id)).weeklySubscription.status).toBe("active");
+  });
+
+  test("a paid week wrongly marked 'due' is never charged again", async () => {
+    const id = await addCustomer(100, { status: "due", amount: FEE, paidAt: new Date(), expiresAt: new Date(Date.now() + DAY) });
+    const { chargeWeeklySubscriptionFromWallet } = await import("../app/controller/customerAuthController.js");
+    await expect(chargeWeeklySubscriptionFromWallet(id)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await read(id)).walletBalance).toBe(100);
+  });
+
+  test("Saturday 12:01: charge, or ask for recharge when the wallet is empty", async () => {
+    await Customer.collection.deleteMany({});
+    const rich = await addCustomer(100, paidSub());
+    const empty = await addCustomer(0, paidSub());
+    const neverPaid = await addCustomer(500, { status: "none" });
+
+    await runAt(SAT_NIGHT + 30 * 1000); // 12:00:30 → nothing yet
+    expect((await read(rich)).walletBalance).toBe(100);
+    expect(await notes(empty)).toHaveLength(0);
+
+    await runAt(SAT_NIGHT + MIN); // 12:01
+    await runAt(SAT_NIGHT + 2 * MIN); // next tick changes nothing
+    const r = await read(rich);
+    expect(r.walletBalance).toBe(82);
+    expect(r.weeklySubscription.expiresAt.getTime()).toBe(SAT_NIGHT + 7 * DAY);
+    expect(await notes(rich)).toHaveLength(0);
+
+    const e = await read(empty);
+    expect(e.walletBalance).toBe(0);
+    expect(e.weeklySubscription.status).toBe("expired");
+    const n = await notes(empty);
+    expect(n).toHaveLength(1);
+    expect(n[0].title).toBe("Add Your Recharge");
+    expect(n[0].data.link).toMatch(/\/wallet$/);
+
+    expect((await read(neverPaid)).walletBalance).toBe(500);
+
+    await runAt(SAT_NIGHT + 7 * DAY + MIN); // next Saturday
+    expect((await read(rich)).walletBalance).toBe(64);
+    expect(await notes(empty)).toHaveLength(2);
+  });
+
+  test("Friday/Saturday: low balance is warned, enough balance and fresh payers are left alone", async () => {
+    await Customer.collection.deleteMany({});
+    const week = SAT_NIGHT + 14 * DAY;
+    const sub = paidSub({ expiresAt: new Date(week) });
+    const low = await addCustomer(5, sub);
+    const ok = await addCustomer(50, sub);
+    await runAt(week - 3 * DAY);
+    expect(await notes(low)).toHaveLength(0);
+    await runAt(week - 10 * 60 * MIN);
+    expect(await notes(low)).toHaveLength(1);
+    expect(await notes(ok)).toHaveLength(0);
+    expect((await read(low)).weeklySubscription.status).toBe("active");
+    await runAt(week + MIN); // the 12:01 notification still goes out after the warning
+    expect(await notes(low)).toHaveLength(2);
+    expect((await read(ok)).walletBalance).toBe(32);
+  });
+});
+
+describe("MLM income → reward wallet every Friday night", () => {
+  const FRI_NIGHT = Date.parse("2026-12-19T00:00:00+05:30"); // Friday 18 Dec, 12:00 at night
+  const MIN = 60 * 1000;
+  const DAY = 24 * 60 * MIN;
+  const RealDate = Date;
+  const at = async (ms, fn) => {
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [ms])); }
+      static now() { return ms; }
+    };
+    try { return await fn(); } finally { globalThis.Date = RealDate; }
+  };
+
+  test("week runs from Friday night 12:00 to Friday night 12:00 (India time)", async () => {
+    const { getRewardWeekStart: start } = await import("../app/services/mlmService.js");
+    expect(start(new Date(FRI_NIGHT)).getTime()).toBe(FRI_NIGHT);
+    expect(start(new Date(FRI_NIGHT + 7 * DAY - 1)).getTime()).toBe(FRI_NIGHT);
+    expect(start(new Date(FRI_NIGHT - 1)).getTime()).toBe(FRI_NIGHT - 7 * DAY);
+  });
+
+  test("income waits during the week and is added once on Friday night", async () => {
+    const mlm = await import("../app/services/mlmService.js");
+    const MlmTree = (await import("../app/models/mlmTree.js")).default;
+    await MlmTree.collection.deleteMany({});
+    const [top, below] = [oid(), oid()];
+    for (const [i, _id] of [top, below].entries()) {
+      await Customer.collection.insertOne({ _id, name: "M", phone: `930000000${i}`, isActive: true, walletBalance: 0, rewardWalletBalance: i === 0 ? 0.001 : 0 });
+      await mlm.placeInTree({ entityId: _id, entityType: "User" });
+    }
+    const earn = (ms) => at(ms, () => mlm.processBinaryCommission({ entityId: below, entityType: "User", source: "User Weekly Subscription", amount: 18 }));
+    const credit = (ms) => at(ms, () => mlm.creditWeeklyRewardIncome());
+    const reward = async () => (await Customer.collection.findOne({ _id: top })).rewardWalletBalance;
+
+    for (const d of [3, 2, 1]) await earn(FRI_NIGHT - d * DAY);
+    await credit(FRI_NIGHT - MIN); // Friday 11:59 pm
+    expect(await reward()).toBe(0.001); // earlier balance stays, new income not yet added
+
+    await credit(FRI_NIGHT);
+    await credit(FRI_NIGHT + MIN);
+    expect(await reward()).toBeCloseTo(0.0016, 8); // 3 × 0.0002, once
+    expect((await MlmTree.findOne({ entityId: top }).lean()).weeklyAccumulatedIncome).toBe(0);
+
+    await earn(FRI_NIGHT + 2 * 60 * MIN); // Saturday income belongs to the next week
+    await credit(FRI_NIGHT + 3 * DAY);
+    expect(await reward()).toBeCloseTo(0.0016, 8);
+    await credit(FRI_NIGHT + 9 * DAY); // server was down on Friday night: credited late, still once
+    await credit(FRI_NIGHT + 9 * DAY + MIN);
+    expect(await reward()).toBeCloseTo(0.0018, 8);
+  });
+});
+
+describe("seller / rider daily subscription (only on a day with an order)", () => {
+  const RealDate = Date;
+  const DAY1 = Date.parse("2026-12-21T01:00:00+05:30"); // 1 at night: still the previous day in UTC
+  const HOUR = 60 * 60 * 1000;
+  let Order;
+  let Delivery;
+  let n = 0;
+
+  // Only Date is frozen; the timers MongoDB needs keep running.
+  const at = async (ms, fn) => {
+    globalThis.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [ms])); }
+      static now() { return ms; }
+    };
+    try { return await fn(); } finally { globalThis.Date = RealDate; }
+  };
+  const deliver = (ms, seller, deliveryBoy) => at(ms, async () => {
+    n += 1;
+    const orderId = `ORDSUB${n}`;
+    const _id = oid();
+    await Order.collection.insertOne({
+      _id, orderId, customer: oid(), seller, deliveryBoy, items: [], status: "delivered", orderStatus: "delivered",
+      paymentMode: "ONLINE", payment: { method: "online", status: "completed" }, financeFlags: {}, settlementStatus: {},
+      pricing: { total: 100 }, paymentBreakdown: { grandTotal: 100, productSubtotal: 100 }, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await settlementMod.applyDeliveredSettlement(await Order.findById(_id), orderId);
+    await new Promise((r) => setTimeout(r, 400)); // seller fee runs in the background
+  });
+  const credit = (user, userModel) => Transaction.collection.insertOne({ user, userModel, type: "Wallet Deposit", amount: 100, status: "Settled", reference: `C-${user}`, createdAt: new Date() });
+  const fees = (user, type) => Transaction.find({ user, type }).lean();
+  const sellerRow = (_id) => Seller.collection.findOne({ _id });
+
+  beforeAll(async () => {
+    Order = (await import("../app/models/order.js")).default;
+    Delivery = (await import("../app/models/delivery.js")).default;
+    await Setting.updateOne({}, { $set: { sellerSubscriptionFee: 5, sellerSubscriptionValidityDays: 1, riderDailySubscriptionFee: 5, sellerMinWalletBalance: 0 } });
+  });
+
+  test("no order → nothing is deducted and the shop stays active", async () => {
+    const { enforceSellerWalletStatus } = await import("../app/services/sellerCommissionService.js");
+    const seller = await insertSeller();
+    await credit(seller, "Seller");
+    for (let d = 0; d < 3; d += 1) await at(DAY1 + d * 24 * HOUR, () => enforceSellerWalletStatus(seller));
+    expect(await fees(seller, "Seller Subscription")).toHaveLength(0);
+    expect(await sellerBalance(seller)).toBe(100);
+    expect((await sellerRow(seller)).applicationStatus).toBe("approved");
+  });
+
+  test("first order of the day deducts once from seller and rider; next order day deducts again", async () => {
+    const seller = await insertSeller();
+    const rider = oid();
+    await credit(seller, "Seller");
+    await Delivery.collection.insertOne({ _id: rider, name: "R", phone: "9200000001" });
+    const count = async () => [(await fees(seller, "Seller Subscription")).length, (await fees(rider, "Rider Platform Fee")).length];
+
+    await deliver(DAY1, seller, rider);
+    expect(await count()).toEqual([1, 1]);
+    await deliver(DAY1 + 9 * HOUR, seller, rider); // 10 am, same India day
+    await deliver(DAY1 + 22 * HOUR, seller, rider); // 11 pm, same India day
+    expect(await count()).toEqual([1, 1]);
+    await deliver(DAY1 + 23.5 * HOUR, seller, rider); // 00:30 next day
+    expect(await count()).toEqual([2, 2]);
+    await deliver(DAY1 + 100 * HOUR, seller, rider); // days without orders in between are free
+    expect(await count()).toEqual([3, 3]);
+    expect((await fees(seller, "Seller Subscription")).every((t) => t.amount === -5)).toBe(true);
+    expect((await fees(rider, "Rider Platform Fee")).every((t) => t.amount === -5)).toBe(true);
+  });
+
+  test("a shop's own daily fee replaces the common fee (never both)", async () => {
+    const seller = await insertSeller({ dailySubscriptionFee: 12 });
+    await credit(seller, "Seller");
+    await deliver(DAY1, seller);
+    await deliver(DAY1 + 9 * HOUR, seller);
+    const own = await fees(seller, "Seller Daily Subscription");
+    expect(own).toHaveLength(1);
+    expect(own[0].amount).toBe(-12);
+    expect(await fees(seller, "Seller Subscription")).toHaveLength(0);
+  });
+
+  test("empty wallet on an order day: fee is recorded and the shop waits for a recharge", async () => {
+    const seller = await insertSeller();
+    await deliver(DAY1, seller);
+    expect(await sellerBalance(seller)).toBeLessThan(0);
+    expect((await sellerRow(seller)).walletSuspended).toBe(true);
+    const d = await svc.createDeposit({ ownerType: "SELLER", ownerId: seller, amount: "500", utr: "SUBRECH001", file: pngFile() });
+    await svc.approveDeposit({ id: d._id, adminId: oid() });
+    expect((await sellerRow(seller)).applicationStatus).toBe("approved");
   });
 });

@@ -73,6 +73,13 @@ function eventDefinition(eventType) {
         title: () => "Order Placed",
         body: () => "Your order has been placed successfully.",
       };
+    case NOTIFICATION_EVENTS.WEEKLY_RECHARGE_REQUIRED:
+      return {
+        role: NOTIFICATION_ROLES.CUSTOMER,
+        recipientIds: (payload) => normalizeIdList(payload.customerId),
+        title: (payload) => payload.title || "Add Your Recharge",
+        body: (payload) => payload.message,
+      };
     case NOTIFICATION_EVENTS.PAYMENT_SUCCESS:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
@@ -402,6 +409,10 @@ function eventData(eventType, payload = {}, role) {
       link,
       ...(payload.data || {}),
     };
+  }
+
+  if (eventType === NOTIFICATION_EVENTS.WEEKLY_RECHARGE_REQUIRED) {
+    return { eventType, link: `${getFrontendBaseUrl()}/wallet`, ...(payload.data || {}) };
   }
 
   const orderId = String(payload.orderId || "").trim() || undefined;

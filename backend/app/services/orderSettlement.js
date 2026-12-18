@@ -9,7 +9,7 @@ import {
   settleDeliveredOrder,
 } from "./finance/orderFinanceService.js";
 import { processBinaryCommission } from "./mlmService.js";
-import { recordOrderSellerCommission, enforceSellerWalletStatus } from "./sellerCommissionService.js";
+import { recordOrderSellerCommission, enforceSellerWalletStatus, chargeSellerSubscriptionForOrder, istDay } from "./sellerCommissionService.js";
 
 /**
  * Wallet part of a 'Pay to Seller' order is held (seller Transaction "Order Payment",
@@ -190,14 +190,15 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
         }).catch((e) => console.error("Error triggering Seller MLM commission:", e));
       }
 
-      // 2. Check and Apply Seller Daily Subscription Fee on Order Arrival (Only if order comes and fee > 0)
+      // 2. Seller subscription: only on a day with an order, once per day (India time).
+      // The shop's own daily fee wins over the common fee from Settings.
       (async () => {
         try {
           const sellerDoc = await Seller.findById(settled.seller).select("dailySubscriptionFee name shopName");
           const dailyFee = Number(sellerDoc?.dailySubscriptionFee || 0);
           if (dailyFee > 0) {
-            const now = new Date();
-            const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const day = istDay();
+            const startOfDay = new Date(`${day}T00:00:00.000+05:30`);
             const alreadyDeducted = await Transaction.findOne({
               user: settled.seller,
               userModel: "Seller",
@@ -213,7 +214,7 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
                 // Negative = deducted from the seller's balance (like withdrawals).
                 amount: -Math.abs(dailyFee),
                 status: "Settled",
-                reference: `SLR-SUB-${settled.seller}-${startOfDay.toISOString().split("T")[0]}`,
+                reference: `SLR-SUB-${settled.seller}-${day}`,
                 meta: { note: "Daily subscription applied on first order of the day", orderId: order._id },
               });
 
@@ -231,6 +232,8 @@ export async function applyDeliveredSettlement(order, orderIdString, { trustedDe
                 remarks: `Seller ${sellerDoc.shopName || sellerDoc.name} Daily Subscription Fee ₹${dailyFee} on Order arrival`,
               });
             }
+          } else {
+            await chargeSellerSubscriptionForOrder(settled.seller);
           }
         } catch (subErr) {
           console.error("Error applying seller daily subscription fee:", subErr);

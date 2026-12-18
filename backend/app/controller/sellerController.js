@@ -179,19 +179,8 @@ export const requestWithdrawal = async (req, res) => {
       return handleResponse(res, 400, "Please enter a valid amount");
     }
 
-    // Wallet rules first: auto-pays a due subscription from the wallet (or suspends).
+    // Wallet rules first (suspend / re-activate by balance).
     try { await enforceSellerWalletStatus(sellerId); } catch (e) { console.error("wallet rules failed:", e.message); }
-
-    // Seller must have an active paid subscription to withdraw (only when a fee is set in Settings).
-    const subCheck = await getSellerSubscriptionState(sellerId);
-    if (subCheck.required && !subCheck.isActive) {
-      return handleResponse(
-        res,
-        403,
-        "Your subscription is not active. Please pay the seller subscription to request a withdrawal.",
-        subCheck,
-      );
-    }
 
     // 1. Calculate current available balance
     // Consistent with getSellerEarnings logic in sellerStatsController.js
@@ -507,7 +496,7 @@ export const removeSellerDeliveryBoy = async (req, res) => {
 
 
 /* ===============================
-   SELLER PAID SUBSCRIPTION (required to withdraw)
+   SELLER PAID SUBSCRIPTION
 ================================ */
 async function getSellerSubscriptionState(sellerId) {
   const [seller, setting] = await Promise.all([
@@ -531,7 +520,7 @@ async function getSellerSubscriptionState(sellerId) {
 
 export const getSellerSubscriptionStatus = async (req, res) => {
   try {
-    // Subscription is paid from the seller wallet (auto-renew when due).
+    // Subscription is deducted from the seller wallet on the first order of the day.
     try { await enforceSellerWalletStatus(req.user.id); } catch (e) { console.error("wallet rules failed:", e.message); }
     const state = await getSellerSubscriptionState(req.user.id);
     return handleResponse(res, 200, "Seller subscription status fetched", state);
