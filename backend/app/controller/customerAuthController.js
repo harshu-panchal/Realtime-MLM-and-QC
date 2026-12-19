@@ -601,6 +601,13 @@ export const chargeWeeklySubscriptionFromWallet = async (customerId) => {
         const expiresAt = calculateNextSaturdayMidnight();
         // One wallet charge per subscription week.
         const reference = `WLT-SUB-${customerId}-${expiresAt.getTime()}`;
+        // The last payment was not from the wallet (Razorpay): keep its amount here, or this renewal would erase it.
+        const previousInWallet = !sub.paidAt || await Transaction.exists({
+            user: customerId,
+            "meta.purpose": "weekly_subscription",
+            createdAt: { $gte: new Date(new Date(sub.paidAt).getTime() - 60000) },
+        });
+        const previousFee = previousInWallet ? 0 : Number(sub.amount || 0);
 
         const { isWalletRedemptionReducesPayableEnabled, OWNER_TYPE, LEDGER_TRANSACTION_TYPE } = await import("../constants/finance.js");
         const { debitWallet, getOrCreateWallet, creditWallet } = await import("../services/finance/walletService.js");
@@ -616,7 +623,7 @@ export const chargeWeeklySubscriptionFromWallet = async (customerId) => {
                 amount: -feeAmount,
                 status: "Settled",
                 reference,
-                meta: { purpose: "weekly_subscription", expiresAt },
+                meta: { purpose: "weekly_subscription", expiresAt, ...(previousFee > 0 ? { previousFee } : {}) },
             }], { session });
 
             if (isWalletRedemptionReducesPayableEnabled()) {
@@ -965,12 +972,17 @@ export const getWalletTransferSummary = async (req, res) => {
 ================================ */
 export const getCustomerUpgradeIncome = async (req, res) => {
     try {
-        const { getPoolAndSectionsOverview } = await import("../services/mlmService.js");
+        const { getPoolAndSectionsOverview, getRewardIncomeStatus } = await import("../services/mlmService.js");
         const overview = await getPoolAndSectionsOverview();
         const items = overview?.sectionA?.items || [];
         const me = items.find((n) => String(n.entityId?._id || n.entityId) === String(req.user.id));
+        const upgradeIncome = Number(me?.totalPayout || 0);
+        const customer = await Customer.findById(req.user.id).select("_id").lean();
+        const reward = customer ? await getRewardIncomeStatus(customer._id) : { received: 0, pending: 0 };
         return handleResponse(res, 200, "Upgrade income fetched", {
-            upgradeIncome: Number(me?.totalPayout || 0),
+            upgradeIncome,
+            rewardReceived: reward.received, // total received so far
+            weeklyIncome: Math.round((upgradeIncome + reward.pending) * 10000) / 10000, // goes to the reward wallet on Friday night 12:00
             downlineGeneratedIds: Number(me?.downlineGeneratedIds || 0),
         });
     } catch (error) {

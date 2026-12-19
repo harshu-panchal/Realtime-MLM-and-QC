@@ -145,12 +145,12 @@ const userSchema = new mongoose.Schema(
             type: Number,
             default: 0,
         },
-        // MLM income of the running week: moved to the reward wallet on Friday night 12:00 (IST).
+        // Income recorded before the weekly payout: added to the reward wallet with the next one.
         pendingRewardIncome: {
             type: Number,
             default: 0,
         },
-        pendingRewardSince: Date, // first income of that week
+        rewardPaidWeek: Date, // week (from Friday night 12:00 IST) of the last reward payout
 
         isActive: {
             type: Boolean,

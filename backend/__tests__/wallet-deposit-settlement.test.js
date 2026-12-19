@@ -440,34 +440,100 @@ describe("MLM income → reward wallet every Friday night", () => {
     expect(start(new Date(FRI_NIGHT - 1)).getTime()).toBe(FRI_NIGHT - 7 * DAY);
   });
 
-  test("income waits during the week and is added once on Friday night", async () => {
+  test("Friday night pays the admin Total Payout (all downline IDs × 0.0002) every week, no pair income", async () => {
     const mlm = await import("../app/services/mlmService.js");
     const MlmTree = (await import("../app/models/mlmTree.js")).default;
-    await MlmTree.collection.deleteMany({});
-    const [top, below] = [oid(), oid()];
-    for (const [i, _id] of [top, below].entries()) {
-      await Customer.collection.insertOne({ _id, name: "M", phone: `930000000${i}`, isActive: true, walletBalance: 0, rewardWalletBalance: i === 0 ? 0.001 : 0 });
+    await Promise.all([MlmTree, Customer, Transaction].map((m) => m.collection.deleteMany({})));
+    const ids = [oid(), oid(), oid()];
+    const [top, left, right] = ids;
+    for (const [i, _id] of ids.entries()) {
+      await Customer.collection.insertOne({
+        _id, name: "M", phone: `930000000${i}`, isActive: true, walletBalance: 0,
+        rewardWalletBalance: i === 0 ? 0.0004 : 0,
+        weeklySubscription: { status: "active", amount: 36, paidAt: new Date(FRI_NIGHT - DAY), expiresAt: new Date(FRI_NIGHT + DAY) },
+      });
       await mlm.placeInTree({ entityId: _id, entityType: "User" });
     }
-    const earn = (ms) => at(ms, () => mlm.processBinaryCommission({ entityId: below, entityType: "User", source: "User Weekly Subscription", amount: 18 }));
-    const credit = (ms) => at(ms, () => mlm.creditWeeklyRewardIncome());
-    const reward = async () => (await Customer.collection.findOne({ _id: top })).rewardWalletBalance;
+    // Two old credits that are already in the top user's reward wallet.
+    for (const n of [1, 2]) await Transaction.create({ user: top, userModel: "User", type: "Bonus", amount: 0.0002, status: "Settled", reference: `old-${n}` });
 
-    for (const d of [3, 2, 1]) await earn(FRI_NIGHT - d * DAY);
+    const credit = (ms) => at(ms, () => mlm.creditWeeklyRewardIncome({ now: new Date(ms) }));
+    const reward = async (id) => (await Customer.collection.findOne({ _id: id })).rewardWalletBalance;
+    const payout = async (id) => (await mlm.getPoolAndSectionsOverview()).sectionA.items.find((n) => String(n.entityId) === String(id));
+
+    const admin = await payout(top);
+    expect(admin.downlineGeneratedIds).toBeGreaterThan(2);
+    expect(admin.totalPayout).toBeCloseTo(admin.downlineGeneratedIds * 0.0002, 8);
+
+    // Payments form a pair, but nothing reaches the user during the week.
+    for (const id of [left, right]) await mlm.processBinaryCommission({ entityId: id, entityType: "User", source: "User Weekly Subscription", amount: 7 });
+    expect(await Transaction.countDocuments({ user: top })).toBe(2);
+    await credit(FRI_NIGHT - 2 * DAY); // first run after the update: no payout before Friday
     await credit(FRI_NIGHT - MIN); // Friday 11:59 pm
-    expect(await reward()).toBe(0.001); // earlier balance stays, new income not yet added
+    expect(await reward(top)).toBe(0.0004);
 
-    await credit(FRI_NIGHT);
+    await Promise.all([credit(FRI_NIGHT), credit(FRI_NIGHT)]);
     await credit(FRI_NIGHT + MIN);
-    expect(await reward()).toBeCloseTo(0.0016, 8); // 3 × 0.0002, once
-    expect((await MlmTree.findOne({ entityId: top }).lean()).weeklyAccumulatedIncome).toBe(0);
+    expect(await reward(top)).toBeCloseTo(0.0004 + admin.totalPayout, 8); // once, even when run in parallel
+    expect(await reward(left)).toBeCloseTo((await payout(left)).totalPayout, 8);
+    expect(await Transaction.countDocuments({ user: top })).toBe(3);
 
-    await earn(FRI_NIGHT + 2 * 60 * MIN); // Saturday income belongs to the next week
+    // Renewals form new IDs. Next Friday pays old + new IDs together, once, even on a late run.
+    const { chargeWeeklySubscriptionFromWallet } = await import("../app/controller/customerAuthController.js");
+    const { getAdminFinanceSummary } = await import("../app/services/finance/walletService.js");
+    await Setting.updateOne({}, { $set: { userWeeklySubscriptionFee: 36 } });
+    const before = (await getAdminFinanceSummary()).userSubscriptionTotal;
+    expect(before).toBe(108); // 3 × 36, not paid from the wallet
+    const renew = async (id) => {
+      await Customer.collection.updateOne({ _id: id }, { $set: { walletBalance: 100, "weeklySubscription.expiresAt": new Date(0) } });
+      await chargeWeeklySubscriptionFromWallet(String(id));
+    };
+    await renew(left);
+    expect((await getAdminFinanceSummary()).userSubscriptionTotal).toBe(144);
+    const firstIds = (await payout(top)).downlineGeneratedIds;
+    expect(firstIds).toBe(admin.downlineGeneratedIds + 10); // ₹36 / 3.60
+    // Second renewal of the same user, a week later.
+    await Transaction.collection.updateOne({ user: left, "meta.purpose": "weekly_subscription" }, { $set: { reference: "week-1", createdAt: new Date(Date.now() - 7 * DAY) } });
+    await Customer.collection.updateOne({ _id: left }, { $set: { "weeklySubscription.paidAt": new Date(Date.now() - 7 * DAY) } });
+    await renew(left);
+    expect((await getAdminFinanceSummary()).userSubscriptionTotal).toBe(180);
+    // An expired member's old IDs stay.
+    await Customer.collection.updateMany({}, { $set: { "weeklySubscription.status": "expired" } });
+    expect((await getAdminFinanceSummary()).userSubscriptionTotal).toBe(180);
+
+    const more = await payout(top);
+    expect(more.downlineGeneratedIds).toBe(admin.downlineGeneratedIds + 20);
     await credit(FRI_NIGHT + 3 * DAY);
-    expect(await reward()).toBeCloseTo(0.0016, 8);
-    await credit(FRI_NIGHT + 9 * DAY); // server was down on Friday night: credited late, still once
+    expect(await reward(top)).toBeCloseTo(0.0004 + admin.totalPayout, 8);
+    await credit(FRI_NIGHT + 9 * DAY);
     await credit(FRI_NIGHT + 9 * DAY + MIN);
-    expect(await reward()).toBeCloseTo(0.0018, 8);
+    expect(await reward(top)).toBeCloseTo(0.0004 + admin.totalPayout + more.totalPayout, 8);
+  });
+
+  test("the user's wallet numbers match the admin page; income recorded earlier is not lost", async () => {
+    const mlm = await import("../app/services/mlmService.js");
+    const { getCustomerUpgradeIncome } = await import("../app/controller/customerAuthController.js");
+    const user = await Customer.collection.findOne({ phone: "9300000000" });
+    await Transaction.deleteMany({ user: user._id });
+    await Transaction.create({ user: user._id, userModel: "User", type: "Bonus", amount: 0.0002, status: "Settled", reference: "old-3" });
+    await Customer.collection.updateOne({ _id: user._id }, { $set: { rewardWalletBalance: 0, pendingRewardIncome: 0.0002 } });
+
+    let body;
+    const res = { status() { return this; }, json(b) { body = b; return this; } };
+    await getCustomerUpgradeIncome({ user: { id: String(user._id) } }, res);
+    const admin = (await mlm.getPoolAndSectionsOverview()).sectionA.items.find((n) => String(n.entityId) === String(user._id));
+    expect(body.result.upgradeIncome).toBe(admin.totalPayout);
+    expect(body.result.downlineGeneratedIds).toBe(admin.downlineGeneratedIds);
+    expect(body.result.weeklyIncome).toBeCloseTo(admin.totalPayout + 0.0002, 8);
+    expect(body.result.rewardReceived).toBe(0);
+
+    const ms = FRI_NIGHT + 21 * DAY;
+    await at(ms, () => mlm.creditWeeklyRewardIncome({ userId: String(user._id), now: new Date(ms) }));
+    const after = await Customer.collection.findOne({ _id: user._id });
+    expect(after.rewardWalletBalance).toBeCloseTo(admin.totalPayout + 0.0002, 8);
+    await getCustomerUpgradeIncome({ user: { id: String(user._id) } }, res);
+    expect(body.result.rewardReceived).toBeCloseTo(after.rewardWalletBalance, 8);
+    expect(after.pendingRewardIncome).toBe(0);
   });
 });
 

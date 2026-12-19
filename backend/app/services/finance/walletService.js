@@ -487,6 +487,7 @@ export async function getAdminFinanceSummary() {
     sellerOnboardingAgg,
     riderOnboardingAgg,
     userSubscriptionAgg,
+    userOtherSubscriptionAgg,
     sellerSubscriptionAgg,
     riderSubscriptionAgg,
   ] =
@@ -598,9 +599,38 @@ export async function getAdminFinanceSummary() {
         { $match: { "onboardingPayment.status": { $in: ["completed", "exempt"] } } },
         { $group: { _id: null, amount: { $sum: "$onboardingPayment.amount" } } },
       ]),
-      // 11. User Subscription Collections (from User.weeklySubscription & Transaction)
+      // 11. User Subscription Collections: every weekly payment, renewals included, so each renewal forms new IDs.
+      Transaction.aggregate([
+        { $match: { userModel: "User", "meta.purpose": "weekly_subscription", status: "Settled" } },
+        { $group: { _id: null, amount: { $sum: { $add: [{ $abs: "$amount" }, { $ifNull: ["$meta.previousFee", 0] }] } } } },
+      ]),
+      // 11b. Weekly payments that have no wallet transaction (paid by Razorpay)
       User.aggregate([
-        { $match: { "weeklySubscription.status": { $in: ["active", "due", "completed"] } } },
+        {
+          $match: {
+            $or: [
+              { "weeklySubscription.paidAt": { $ne: null } },
+              { "weeklySubscription.status": { $in: ["active", "due", "completed"] } },
+            ],
+          },
+        },
+        {
+          $lookup: {
+            from: Transaction.collection.name,
+            let: { userId: "$_id", since: { $subtract: ["$weeklySubscription.paidAt", 60000] } },
+            pipeline: [
+              {
+                $match: {
+                  $expr: { $and: [{ $eq: ["$user", "$$userId"] }, { $gte: ["$createdAt", "$$since"] }] },
+                  "meta.purpose": "weekly_subscription",
+                },
+              },
+              { $limit: 1 },
+            ],
+            as: "walletPayment",
+          },
+        },
+        { $match: { walletPayment: { $size: 0 } } },
         { $group: { _id: null, amount: { $sum: "$weeklySubscription.amount" } } },
       ]),
       // 12. Seller Subscription Collections
@@ -667,7 +697,7 @@ export async function getAdminFinanceSummary() {
     deliveryCommissionTotal: roundCurrency(deliveryLogisticsMargin[0]?.amount || 0),
     sellerOnboardingTotal: roundCurrency(sellerOnboardingAgg[0]?.amount || 0),
     deliveryOnboardingTotal: roundCurrency(riderOnboardingAgg[0]?.amount || 0),
-    userSubscriptionTotal: roundCurrency(userSubscriptionAgg[0]?.amount || 0),
+    userSubscriptionTotal: roundCurrency((userSubscriptionAgg[0]?.amount || 0) + (userOtherSubscriptionAgg[0]?.amount || 0)),
     sellerSubscriptionTotal: roundCurrency(sellerSubscriptionAgg[0]?.amount || 0),
     deliverySubscriptionTotal: roundCurrency(riderSubscriptionAgg[0]?.amount || 0),
   };

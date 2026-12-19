@@ -140,9 +140,12 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     const { showToast } = useToast();
     const [balance, setBalance] = useState(0);
     const [balanceBreakdown, setBalanceBreakdown] = useState({ main: 0, laundry: 0, reward: 0 });
-    const [mlmInfo, setMlmInfo] = useState({ totalEarning: 0, weeklyAccumulatedIncome: 0, hasTreeId: false });
+    const [mlmInfo, setMlmInfo] = useState({ hasTreeId: false });
     // Upgrade Income (not a wallet): real-time MLM pool income, same as admin MLM Pool page
     const [upgradeIncome, setUpgradeIncome] = useState(0);
+    const [weeklyIncome, setWeeklyIncome] = useState(0);
+    const [rewardReceived, setRewardReceived] = useState(0);
+    const [downlineIds, setDownlineIds] = useState(0);
     const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const [transactions, setTransactions] = useState([]);
     const [channelFilter, setChannelFilter] = useState('all');
@@ -203,8 +206,14 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
     useEffect(() => { loadTransferInfo(); }, [reloadKey]);
     useEffect(() => {
         customerApi.getUpgradeIncome()
-            .then((res) => setUpgradeIncome(Number(res.data?.result?.upgradeIncome || 0)))
-            .catch(() => setUpgradeIncome(0));
+            .then((res) => {
+                const income = res.data?.result || {};
+                setUpgradeIncome(Number(income.upgradeIncome || 0));
+                setWeeklyIncome(Number(income.weeklyIncome || 0));
+                setRewardReceived(Number(income.rewardReceived || 0));
+                setDownlineIds(Number(income.downlineGeneratedIds || 0));
+            })
+            .catch(() => { setUpgradeIncome(0); setWeeklyIncome(0); setRewardReceived(0); setDownlineIds(0); });
     }, [reloadKey]);
 
     const findRecipient = async () => {
@@ -476,13 +485,13 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                     <div className="grid grid-cols-2 gap-3 mt-2">
                         <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
                             <p className="text-[10px] font-bold text-slate-500 uppercase">Reward Total Earnings</p>
-                            <p className="text-lg font-black text-slate-900 mt-0.5">₹{(mlmInfo.totalEarning || 0).toFixed(2)}</p>
-                            <p className="text-[9px] text-slate-400 font-medium">From binary pairs & tree</p>
+                            <p className="text-lg font-black text-slate-900 mt-0.5">₹{rewardReceived.toFixed(4)}</p>
+                            <p className="text-[9px] text-slate-400 font-medium">Total received till now</p>
                         </div>
                         <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-3 border border-amber-100/80">
                             <p className="text-[10px] font-bold text-slate-500 uppercase">Weekly Income</p>
-                            <p className="text-lg font-black text-amber-700 mt-0.5">₹{(mlmInfo.weeklyAccumulatedIncome || 0).toFixed(2)}</p>
-                            <p className="text-[9px] text-slate-400 font-medium">Accumulated this week</p>
+                            <p className="text-lg font-black text-amber-700 mt-0.5">₹{weeklyIncome.toFixed(4)}</p>
+                            <p className="text-[9px] text-slate-400 font-medium">From {downlineIds} downline IDs • added on Friday night 12:00</p>
                         </div>
                     </div>
                 </div>
@@ -633,7 +642,7 @@ const WalletPage = ({ embedded = false, onBack } = {}) => {
                                             </div>
                                         </div>
                                         <div className={`text-sm font-bold shrink-0 ml-2 ${tx.type === 'credit' ? 'text-teal-600' : 'text-slate-900'}`}>
-                                            {tx.type === 'credit' ? '+' : '-'}₹{(tx.amount || 0).toLocaleString('en-IN')}
+                                            {tx.type === 'credit' ? '+' : '-'}₹{(tx.amount || 0).toLocaleString('en-IN', { maximumFractionDigits: 4 })}
                                         </div>
                                     </div>
                                 );

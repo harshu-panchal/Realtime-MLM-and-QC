@@ -203,43 +203,96 @@ export const getRewardWeekStart = (now = new Date()) => {
   );
 };
 
-/** Keeps a user's MLM income aside until the weekly reward wallet update. */
-const addPendingRewardIncome = async (userId, amount) => {
-  const added = await User.updateOne(
-    { _id: userId, pendingRewardIncome: { $gt: 0 } },
-    { $inc: { pendingRewardIncome: amount } },
-  );
-  if (!added.matchedCount) {
-    await User.updateOne(
-      { _id: userId },
-      { $inc: { pendingRewardIncome: amount }, $set: { pendingRewardSince: new Date() } },
-    );
-  }
+/** Reward income a user has received so far, and income recorded earlier that is still to be added. */
+export const getRewardIncomeStatus = async (userId, session = null) => {
+  const [user, [recorded]] = await Promise.all([
+    User.findById(userId).select("pendingRewardIncome").session(session).lean(),
+    Transaction.aggregate([
+      { $match: { user: userId, userModel: "User", type: "Bonus" } },
+      { $group: { _id: null, total: { $sum: "$amount" } } },
+    ]).session(session),
+  ]);
+  const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
+  const pending = r4(user?.pendingRewardIncome);
+  return { received: r4(Number(recorded?.total || 0) - pending), pending };
 };
 
 /**
- * Friday night 12:00: income earned before that moves to the reward wallet, once.
- * Safe to run any time (every minute, or late after a restart). Pass userId for one user only.
+ * Friday night 12:00: the full "Total Payout" of the admin MLM Pool page (all downline IDs, old
+ * and new, × 0.0002) goes to each user's reward wallet, once a week. Safe to run any time (every minute, or late after a restart).
+ * Pass userId for one user only.
  */
 export const creditWeeklyRewardIncome = async ({ userId = null, now = new Date() } = {}) => {
-  const users = await User.find({
-    ...(userId ? { _id: userId } : {}),
-    pendingRewardIncome: { $gt: 0 },
-    pendingRewardSince: { $lt: getRewardWeekStart(now) },
-  }).select("pendingRewardIncome").lean();
+  const weekStart = getRewardWeekStart(now);
+  const scope = userId ? { _id: userId } : {};
+
+  // Seen for the first time: the first payout is on the coming Friday night.
+  await User.updateMany(
+    { ...scope, rewardPaidWeek: null },
+    { $set: { rewardPaidWeek: weekStart } },
+    { timestamps: false },
+  );
+  const due = await User.find({ ...scope, rewardPaidWeek: { $lt: weekStart } }).select("_id").lean();
+  if (!due.length) return 0;
+
+  const [overview, setting] = await Promise.all([getPoolAndSectionsOverview(), Setting.findOne().lean()]);
+  if (!overview.poolSummary.isExact) throw new Error("Pool totals are not available, trying again on the next run");
+  const cap = Number(setting?.userDailyCommissionCap ?? 25000);
+  const payouts = new Map(
+    overview.sectionA.items.filter((n) => n.entityType === "User").map((n) => [String(n.entityId), n]),
+  );
 
   let credited = 0;
-  for (const user of users) {
-    const amount = user.pendingRewardIncome;
-    // The amount in the filter makes it run once; if new income arrived meanwhile, the next run takes it.
-    const result = await User.updateOne(
-      { _id: user._id, pendingRewardIncome: amount },
-      { $inc: { rewardWalletBalance: amount }, $set: { pendingRewardIncome: 0 }, $unset: { pendingRewardSince: 1 } },
-    );
-    if (!result.modifiedCount) continue;
-    credited += 1;
-    // "Weekly income" on the wallet page starts again from zero.
-    await MlmTree.updateOne({ entityId: user._id, entityType: "User" }, { $set: { weeklyAccumulatedIncome: 0 } });
+  for (const { _id } of due) {
+    const node = payouts.get(String(_id));
+    const session = await User.startSession();
+    try {
+      await session.withTransaction(async () => {
+        // The week in the filter makes it run once, even if two requests come together.
+        const claimed = await User.updateOne(
+          { _id, rewardPaidWeek: { $lt: weekStart } },
+          { $set: { rewardPaidWeek: weekStart } },
+          { session, timestamps: false },
+        );
+        if (!claimed.modifiedCount) return;
+
+        const { pending } = await getRewardIncomeStatus(_id, session);
+        const earned = Math.min(Number(node?.totalPayout || 0), cap);
+        const amount = earned + pending;
+        if (amount <= 0) return;
+
+        await User.updateOne(
+          { _id },
+          { $inc: { rewardWalletBalance: amount }, $set: { pendingRewardIncome: 0 } },
+          { session, timestamps: false },
+        );
+        if (earned > 0) {
+          await Wallet.updateOne(
+            { ownerType: "CUSTOMER", ownerId: _id },
+            { $inc: { availableBalance: earned, totalCredited: earned } },
+            { session, upsert: true },
+          );
+          await Transaction.create(
+            [{
+              user: _id,
+              userModel: "User",
+              type: "Bonus",
+              amount: earned,
+              status: "Settled",
+              reference: `MLM-WEEKLY-${_id}-${weekStart.getTime()}`,
+              meta: { source: "Weekly Downline Income", downlineIds: node.downlineGeneratedIds, totalPayout: node.totalPayout },
+            }],
+            { session },
+          );
+        }
+        await MlmTree.updateOne({ entityId: _id, entityType: "User" }, { $set: { weeklyAccumulatedIncome: 0 } }, { session });
+      });
+      if (node?.totalPayout) credited += 1;
+    } catch (error) {
+      console.error("Weekly reward income failed:", String(_id), error.message); // tried again on the next run
+    } finally {
+      await session.endSession();
+    }
   }
   return credited;
 };
@@ -280,20 +333,16 @@ export const processBinaryCommission = async ({ entityId, entityType, source, am
       ]);
       const alreadyCreditedToday = todayLogs.length > 0 ? todayLogs[0].totalCredited : 0;
 
-      // Only credit Per-ID income if within Daily Cap
-      if (alreadyCreditedToday + PER_ID_INCOME <= DAILY_CAP) {
+      // Only credit Per-ID income if within Daily Cap.
+      // Users are paid on Friday night from their downline IDs (creditWeeklyRewardIncome).
+      if (currentNode.entityType !== "User" && alreadyCreditedToday + PER_ID_INCOME <= DAILY_CAP) {
         // 1. Give Per-ID Income (0.002) to currentNode
-        const normalizedOwnerType = currentNode.entityType === "User" ? "CUSTOMER" : (currentNode.entityType === "Delivery" ? "DELIVERY_PARTNER" : currentNode.entityType.toUpperCase());
+        const normalizedOwnerType = currentNode.entityType === "Delivery" ? "DELIVERY_PARTNER" : currentNode.entityType.toUpperCase();
         await Wallet.findOneAndUpdate(
           { ownerType: normalizedOwnerType, ownerId: currentNode.entityId },
           { $inc: { availableBalance: PER_ID_INCOME, totalCredited: PER_ID_INCOME } },
           { upsert: true, new: true }
         );
-
-        if (currentNode.entityType === "User") {
-          // Reaches the reward wallet on Friday night 12:00, together with the week's other income.
-          await addPendingRewardIncome(currentNode.entityId, PER_ID_INCOME).catch(() => null);
-        }
 
         await Transaction.create({
           user: currentNode.entityId,
@@ -980,6 +1029,7 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
         combinedTotalGeneratedIds,
         combinedIntegerIds,
         combinedRemainingBal,
+        isExact: Boolean(walletTotals), // false: estimated from logs, not used for payouts
         pairValue: PAIR_VALUE,
         totalGeneratedPoolIds,
         integerIds,

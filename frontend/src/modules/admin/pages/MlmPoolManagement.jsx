@@ -441,13 +441,12 @@ const MlmPoolManagement = () => {
                   <th className="py-3 px-4">Role & Level</th>
                   <th className="py-3 px-4">Downline IDs</th>
                   <th className="py-3 px-4">Total Payout</th>
-                  <th className="py-3 px-4">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sectionA.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="py-8 text-center text-slate-400 text-xs font-semibold">
+                    <td colSpan="4" className="py-8 text-center text-slate-400 text-xs font-semibold">
                       No nodes pending in Section A. All tree nodes are currently balanced!
                     </td>
                   </tr>
@@ -470,12 +469,6 @@ const MlmPoolManagement = () => {
                       </td>
                       <td className="py-3.5 px-4 font-black text-emerald-600 text-sm">
                         ₹{(node.totalPayout || 0).toFixed(4)}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-                          <Clock size={12} />
-                          Pending Match
-                        </span>
                       </td>
                     </tr>
                   ))
