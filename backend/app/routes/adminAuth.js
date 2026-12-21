@@ -38,6 +38,8 @@ import {
     getCashSettlementHistory,
     getUsers,
     getUserById,
+    suspendUser,
+    revokeUserSuspension,
     getSellers,
     getSellerLocations,
     getBusinessTypeChangeRequests,
@@ -161,6 +163,8 @@ router.put(
 );
 router.get("/users", verifyToken, allowRoles("admin"), getUsers);
 router.get("/users/:id", verifyToken, allowRoles("admin"), getUserById);
+router.patch("/users/:id/suspend", verifyToken, allowRoles("admin"), suspendUser);
+router.patch("/users/:id/revoke-suspension", verifyToken, allowRoles("admin"), revokeUserSuspension);
 router.get("/sellers", verifyToken, allowRoles("admin"), getSellers);
 router.get("/sellers/locations", verifyToken, allowRoles("admin"), getSellerLocations);
 router.get("/sellers/active", verifyToken, allowRoles("admin"), getActiveSellers);

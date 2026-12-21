@@ -36,10 +36,11 @@ async function sendRechargeNotification(customer, { title, message, key }) {
 /**
  * Saturday night 12:01 (IST): deduct the weekly fee from the wallet of every customer who is on the
  * weekly plan (has paid before). Wallet short → "add your recharge" notification, once for the week.
- * Runs all Sunday so that a restart at midnight does not skip a week.
+ * Keeps trying all week, so a server that was stopped on Saturday night does not skip anyone.
  */
-async function renewFromWallets(now, weekStart, fee) {
+async function renewFromWallets(now, weekStart, fee, customerId = null) {
     const customers = await Customer.find({
+        ...(customerId ? { _id: customerId } : {}),
         isActive: true,
         "weeklySubscription.paidAt": { $ne: null },
         "weeklySubscription.expiresAt": { $lte: now },
@@ -136,7 +137,7 @@ export const checkCustomerWeeklySubscriptions = async (now = new Date()) => {
         const weekStart = new Date(calculateNextSaturdayMidnight(now).getTime() - WEEK_MS);
         const sinceWeekStart = now.getTime() - weekStart.getTime();
         if (sinceWeekStart < 60 * 1000) return; // 12:00 → 12:01
-        if (sinceWeekStart < DAY_MS) await renewFromWallets(now, weekStart, fee);
+        await renewFromWallets(now, weekStart, fee);
 
         if (now.getTime() - lastReminderRunAt >= REMINDER_INTERVAL_MS) {
             lastReminderRunAt = now.getTime();
@@ -147,6 +148,19 @@ export const checkCustomerWeeklySubscriptions = async (now = new Date()) => {
     } finally {
         isRunning = false;
     }
+};
+
+/**
+ * The same renewal for one customer, when they open the app. Covers the time the
+ * scheduler is not running: the fee is still deducted, or the recharge notification sent.
+ */
+export const renewCustomerWeeklySubscriptionIfDue = async (customerId, now = new Date()) => {
+    const setting = await Setting.findOne().select("userWeeklySubscriptionFee").lean();
+    const fee = Number(setting?.userWeeklySubscriptionFee ?? 50);
+    if (fee <= 0) return;
+    const weekStart = new Date(calculateNextSaturdayMidnight(now).getTime() - WEEK_MS);
+    if (now.getTime() - weekStart.getTime() < 60 * 1000) return; // 12:00 → 12:01
+    await renewFromWallets(now, weekStart, fee, customerId);
 };
 
 export const getCustomerWeeklySubscriptionJobHandler = () => async () => {

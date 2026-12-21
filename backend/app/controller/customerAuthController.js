@@ -135,6 +135,10 @@ export const getCustomerProfile = async (req, res) => {
         await creditWeeklyRewardIncome({ userId: req.user.id }).catch((e) =>
             console.error("Weekly reward income failed:", e.message),
         );
+        // Weekly fee, in case the Saturday-night job has not run.
+        await (await import("../jobs/customerWeeklySubscriptionJob.js"))
+            .renewCustomerWeeklySubscriptionIfDue(req.user.id)
+            .catch((e) => console.error("Weekly subscription renewal failed:", e.message));
         const customer = await Customer.findById(req.user.id);
         if (!customer) {
             return handleResponse(res, 404, "Customer not found");

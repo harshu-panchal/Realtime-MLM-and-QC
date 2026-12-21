@@ -109,9 +109,18 @@ export const placeInTree = async ({ entityId, entityType, sponsorId = null }) =>
 /**
  * Returns current daily commission cap usage for a User.
  */
+/** Capping of one user: their own (set by admin) or else the common one. */
+const capOf = (user, setting) =>
+  user?.dailyCommissionCap !== null && user?.dailyCommissionCap !== undefined
+    ? Number(user.dailyCommissionCap)
+    : Number(setting?.userDailyCommissionCap ?? 25000);
+
 export const getUserCapStatus = async (userId) => {
-  const setting = (await Setting.findOne().lean()) || {};
-  const userDailyCap = Number(setting.userDailyCommissionCap ?? 25000);
+  const [setting, user] = await Promise.all([
+    Setting.findOne().lean(),
+    User.findById(userId._id || userId).select("dailyCommissionCap").lean(),
+  ]);
+  const userDailyCap = capOf(user, setting);
 
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
@@ -232,19 +241,19 @@ export const creditWeeklyRewardIncome = async ({ userId = null, now = new Date()
     { $set: { rewardPaidWeek: weekStart } },
     { timestamps: false },
   );
-  const due = await User.find({ ...scope, rewardPaidWeek: { $lt: weekStart } }).select("_id").lean();
+  const due = await User.find({ ...scope, rewardPaidWeek: { $lt: weekStart } }).select("_id dailyCommissionCap").lean();
   if (!due.length) return 0;
 
   const [overview, setting] = await Promise.all([getPoolAndSectionsOverview(), Setting.findOne().lean()]);
   if (!overview.poolSummary.isExact) throw new Error("Pool totals are not available, trying again on the next run");
-  const cap = Number(setting?.userDailyCommissionCap ?? 25000);
   const payouts = new Map(
     overview.sectionA.items.filter((n) => n.entityType === "User").map((n) => [String(n.entityId), n]),
   );
 
   let credited = 0;
-  for (const { _id } of due) {
+  for (const { _id, dailyCommissionCap } of due) {
     const node = payouts.get(String(_id));
+    const cap = capOf({ dailyCommissionCap }, setting);
     const session = await User.startSession();
     try {
       await session.withTransaction(async () => {

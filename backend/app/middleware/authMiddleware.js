@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import handleResponse from "../utils/helper.js";
 import Seller from "../models/seller.js";
+import Customer from "../models/customer.js";
 
 function extractJwtFromHeaders(req) {
   const authHeader = String(req.headers.authorization || "").trim();
@@ -28,7 +29,7 @@ function extractJwtFromHeaders(req) {
 /* ===============================
    Verify Token
 ================================ */
-export const verifyToken = (req, res, next) => {
+export const verifyToken = async (req, res, next) => {
   try {
     const token = extractJwtFromHeaders(req);
 
@@ -37,6 +38,14 @@ export const verifyToken = (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    // Customer suspended by admin: signed out (the login screen shows the reason).
+    if (decoded?.role === "customer") {
+      const customer = await Customer.findById(decoded.id).select("isSuspended suspensionReason").lean();
+      if (customer?.isSuspended) {
+        return handleResponse(res, 401, `Your account has been suspended by Admin. Reason: ${customer.suspensionReason || "Policy violation"}`, { accountSuspended: true });
+      }
+    }
 
     req.user = decoded; // { id, role }
     next();

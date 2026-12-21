@@ -485,7 +485,9 @@ export async function getAdminFinanceSummary() {
     sellerProductCommission,
     deliveryLogisticsMargin,
     sellerOnboardingAgg,
+    sellerOnboardingOtherAgg,
     riderOnboardingAgg,
+    riderOnboardingOtherAgg,
     userSubscriptionAgg,
     userOtherSubscriptionAgg,
     sellerSubscriptionAgg,
@@ -590,13 +592,49 @@ export async function getAdminFinanceSummary() {
         { $group: { _id: null, amount: { $sum: "$paymentBreakdown.platformLogisticsMargin" } } },
       ]),
       // 9. Seller Onboarding Fee (Completed/Paid)
+      // From the fee payment record, which stays when the seller is deleted (the IDs it formed stay too).
+      // Fees paid without a wallet record (older shops) still come from the profile.
+      Transaction.aggregate([
+        { $match: { type: "Seller Onboarding Fee", status: "Settled" } },
+        { $group: { _id: null, amount: { $sum: { $abs: "$amount" } } } },
+      ]),
       Seller.aggregate([
         { $match: { "onboardingPayment.status": { $in: ["completed", "exempt"] } } },
+        {
+          $lookup: {
+            from: Transaction.collection.name,
+            let: { ownerId: "$_id" },
+            pipeline: [
+              { $match: { $expr: { $eq: ["$user", "$$ownerId"] }, type: "Seller Onboarding Fee", status: "Settled" } },
+              { $limit: 1 },
+            ],
+            as: "feePayment",
+          },
+        },
+        { $match: { feePayment: { $size: 0 } } },
         { $group: { _id: null, amount: { $sum: "$onboardingPayment.amount" } } },
       ]),
       // 10. Rider Onboarding Fee (Completed/Paid)
+      // From the fee payment record, which stays when the rider is deleted (the IDs it formed stay too).
+      // Fees paid without a wallet record (older shops) still come from the profile.
+      Transaction.aggregate([
+        { $match: { type: "Rider Onboarding Fee", status: "Settled" } },
+        { $group: { _id: null, amount: { $sum: { $abs: "$amount" } } } },
+      ]),
       Delivery.aggregate([
         { $match: { "onboardingPayment.status": { $in: ["completed", "exempt"] } } },
+        {
+          $lookup: {
+            from: Transaction.collection.name,
+            let: { ownerId: "$_id" },
+            pipeline: [
+              { $match: { $expr: { $eq: ["$user", "$$ownerId"] }, type: "Rider Onboarding Fee", status: "Settled" } },
+              { $limit: 1 },
+            ],
+            as: "feePayment",
+          },
+        },
+        { $match: { feePayment: { $size: 0 } } },
         { $group: { _id: null, amount: { $sum: "$onboardingPayment.amount" } } },
       ]),
       // 11. User Subscription Collections: every weekly payment, renewals included, so each renewal forms new IDs.
@@ -695,8 +733,8 @@ export async function getAdminFinanceSummary() {
     // 7 Core Dynamic Breakdown Metrics
     sellerCommissionTotal: roundCurrency(sellerProductCommission[0]?.amount || 0),
     deliveryCommissionTotal: roundCurrency(deliveryLogisticsMargin[0]?.amount || 0),
-    sellerOnboardingTotal: roundCurrency(sellerOnboardingAgg[0]?.amount || 0),
-    deliveryOnboardingTotal: roundCurrency(riderOnboardingAgg[0]?.amount || 0),
+    sellerOnboardingTotal: roundCurrency((sellerOnboardingAgg[0]?.amount || 0) + (sellerOnboardingOtherAgg[0]?.amount || 0)),
+    deliveryOnboardingTotal: roundCurrency((riderOnboardingAgg[0]?.amount || 0) + (riderOnboardingOtherAgg[0]?.amount || 0)),
     userSubscriptionTotal: roundCurrency((userSubscriptionAgg[0]?.amount || 0) + (userOtherSubscriptionAgg[0]?.amount || 0)),
     sellerSubscriptionTotal: roundCurrency(sellerSubscriptionAgg[0]?.amount || 0),
     deliverySubscriptionTotal: roundCurrency(riderSubscriptionAgg[0]?.amount || 0),

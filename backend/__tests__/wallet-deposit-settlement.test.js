@@ -402,6 +402,35 @@ describe("customer weekly subscription (auto deduct)", () => {
     expect(await notes(empty)).toHaveLength(2);
   });
 
+  test("missed Saturday night (scheduler stopped): charged later in the week, by the job or when the user opens the app", async () => {
+    await Customer.collection.deleteMany({});
+    const { renewCustomerWeeklySubscriptionIfDue } = await import("../app/jobs/customerWeeklySubscriptionJob.js");
+    const { getCustomerProfile } = await import("../app/controller/customerAuthController.js");
+    const byJob = await addCustomer(100, paidSub());
+    const byApp = await addCustomer(100, paidSub());
+    const empty = await addCustomer(0, paidSub());
+    const other = await addCustomer(100, paidSub());
+
+    await runAt(SAT_NIGHT + 2 * DAY); // Monday: the job runs again
+    expect((await read(byJob)).walletBalance).toBe(82);
+    await Customer.collection.updateOne({ _id: byJob }, { $set: { walletBalance: 100 } });
+
+    // App opened while the job is still stopped.
+    for (const id of [byApp, empty]) await Customer.collection.updateOne({ _id: id }, { $set: { "weeklySubscription.expiresAt": new Date(SAT_NIGHT) } });
+    let body;
+    const res = { status() { return this; }, json(b) { body = b; return this; } };
+    await getCustomerProfile({ user: { id: String(byApp) } }, res);
+    expect(body.result.walletBalance).toBe(82);
+    expect(body.result.weeklySubscription.status).toBe("active");
+    await getCustomerProfile({ user: { id: String(byApp) } }, res);
+    expect(body.result.walletBalance).toBe(82); // once a week
+    for (let i = 0; i < 2; i++) await renewCustomerWeeklySubscriptionIfDue(String(empty));
+    expect(await notes(empty)).toHaveLength(1);
+    expect((await notes(empty))[0].title).toBe("Add Your Recharge");
+    expect((await read(other)).walletBalance).toBe(82); // charged by the Monday run above
+    expect((await read(byJob)).walletBalance).toBe(100); // not charged twice
+  });
+
   test("Friday/Saturday: low balance is warned, enough balance and fresh payers are left alone", async () => {
     await Customer.collection.deleteMany({});
     const week = SAT_NIGHT + 14 * DAY;
@@ -624,5 +653,140 @@ describe("seller / rider daily subscription (only on a day with an order)", () =
     const d = await svc.createDeposit({ ownerType: "SELLER", ownerId: seller, amount: "500", utr: "SUBRECH001", file: pngFile() });
     await svc.approveDeposit({ id: d._id, adminId: oid() });
     expect((await sellerRow(seller)).applicationStatus).toBe("approved");
+  });
+});
+
+describe("deleting a user, seller or rider", () => {
+  test("deleting a user, seller or rider does not take their money (or IDs) out of the pool", async () => {
+    const mlm = await import("../app/services/mlmService.js");
+    const { getAdminFinanceSummary } = await import("../app/services/finance/walletService.js");
+    const Delivery = (await import("../app/models/delivery.js")).default;
+    const { deleteSellerById } = await import("../app/services/admin/sellerApplicationService.js");
+    const { rejectDeliveryPartner } = await import("../app/controller/admin/deliveryController.js");
+    const { deleteCustomerAccount } = await import("../app/controller/customerAuthController.js");
+    const { chargeSellerOnboardingFeeFromWallet } = await import("../app/services/sellerCommissionService.js");
+
+    // Seller paid from the wallet, an older shop paid without a wallet record, a rider paid from the wallet.
+    const seller = await insertSeller({ onboardingPayment: { status: "due", amount: 360 } });
+    await Transaction.create({ user: seller, userModel: "Seller", type: "Wallet Deposit", amount: 500, status: "Settled", reference: `dep-${seller}` });
+    await chargeSellerOnboardingFeeFromWallet(seller);
+    const oldShop = await insertSeller({ onboardingPayment: { status: "completed", amount: 100 } });
+    const rider = oid();
+    await Delivery.collection.insertOne({ _id: rider, name: "R", phone: "9811111199", onboardingPayment: { status: "completed", amount: 180 } });
+    await Transaction.create({ user: rider, userModel: "Delivery", type: "Rider Onboarding Fee", amount: -180, status: "Settled", reference: `DLV-ONB-${rider}` });
+
+    const user = { _id: oid() };
+    await Customer.collection.insertOne({ _id: user._id, name: "Del", phone: "9399999999", isActive: true, walletBalance: 0,
+      weeklySubscription: { status: "active", amount: 50, paidAt: new Date(), expiresAt: new Date(Date.now() + 86400000) } });
+    await Transaction.create({ user: user._id, userModel: "User", type: "Wallet Payment", amount: -50, status: "Settled", reference: `sub-${user._id}`, meta: { purpose: "weekly_subscription" } });
+    const totals = async () => {
+      const s = await getAdminFinanceSummary();
+      const o = await mlm.getPoolAndSectionsOverview();
+      return [s.sellerOnboardingTotal, s.deliveryOnboardingTotal, s.userSubscriptionTotal, o.poolSummary.grandCombinedInflow];
+    };
+    const before = await totals();
+    expect(before[0]).toBeGreaterThanOrEqual(460);
+    expect(before[1]).toBeGreaterThanOrEqual(180);
+
+    const res = { status() { return this; }, json() { return this; } };
+    await deleteSellerById({ sellerId: seller });
+    await deleteSellerById({ sellerId: oldShop });
+    await rejectDeliveryPartner({ params: { id: String(rider) } }, res);
+    await deleteCustomerAccount({ user: { id: String(user._id) } }, res);
+    expect(await Delivery.exists({ _id: rider })).toBeNull();
+
+    const after = await totals();
+    expect(after[0]).toBe(before[0] - 100); // the older shop had no payment record (same as before this change)
+    expect(after.slice(1, 3)).toEqual(before.slice(1, 3));
+    expect(after[3]).toBeCloseTo(before[3] - 100, 6); // pool money (→ IDs): only the shop without a record left it
+  });
+});
+
+describe("admin suspends a customer (same as sellers)", () => {
+  test("suspended: logged out and login refused with the reason; revoke: back to normal", async () => {
+    process.env.JWT_SECRET = process.env.JWT_SECRET || "test_jwt_secret";
+    const jwt = (await import("jsonwebtoken")).default;
+    const { verifyToken } = await import("../app/middleware/authMiddleware.js");
+    const { suspendUser, revokeUserSuspension, getUsers } = await import("../app/controller/admin/userController.js");
+    const otp = await import("../app/services/otpAuthService.js");
+    const crypto = (await import("crypto")).default;
+
+    const id = oid();
+    await Customer.collection.insertOne({ _id: id, name: "Sus", phone: "9388888888", role: "user", isActive: true, walletBalance: 0, createdAt: new Date(), updatedAt: new Date() });
+    const call = async (fn, req) => {
+      let out = { code: 200 };
+      const res = { status(c) { out.code = c; return this; }, json(b) { out.body = b; return this; } };
+      await fn(req, res);
+      return out;
+    };
+    const token = jwt.sign({ id: String(id), role: "customer" }, process.env.JWT_SECRET);
+    const api = async () => {
+      let passed = false;
+      const res = await call((req, r) => verifyToken(req, r, () => { passed = true; }), { headers: { authorization: `Bearer ${token}` } });
+      return passed ? "ok" : res;
+    };
+    expect(await api()).toBe("ok");
+
+    expect((await call(suspendUser, { params: { id: String(id) }, body: { reason: "Fake orders" } })).code).toBe(200);
+    expect((await call(suspendUser, { params: { id: String(id) }, body: {} })).code).toBe(409);
+    const blocked = await api();
+    expect(blocked.code).toBe(401);
+    expect(blocked.body.message).toBe("Your account has been suspended by Admin. Reason: Fake orders");
+
+    const list = await call(getUsers, { query: { limit: 200 } });
+    expect(list.body.result.items.find((u) => u.id === String(id))).toMatchObject({ status: "suspended", suspensionReason: "Fake orders" });
+
+    // Login with a correct OTP is refused with the reason.
+    const phone = otp.normalizeAndValidatePhone("9388888888");
+    const otpHash = crypto.createHmac("sha256", process.env.OTP_HASH_SECRET || process.env.JWT_SECRET).update(`${phone}:4321`).digest("hex");
+    await Customer.collection.updateOne({ _id: id }, { $set: { phone, otpHash, otpExpiresAt: new Date(Date.now() + 5 * 60000), otpFailedAttempts: 0 } });
+    await expect(otp.verifyCustomerOtpCode({ rawPhone: "9388888888", otp: "4321" }))
+      .rejects.toMatchObject({ statusCode: 403, message: "Your account has been suspended by Admin. Reason: Fake orders" });
+
+    expect((await call(revokeUserSuspension, { params: { id: String(id) } })).code).toBe(200);
+    expect(await api()).toBe("ok");
+    const after = await call(getUsers, { query: { limit: 200 } });
+    expect(after.body.result.items.find((u) => u.id === String(id)).status).toBe("active");
+    expect((await call(revokeUserSuspension, { params: { id: String(id) } })).code).toBe(409);
+  });
+});
+
+describe("MLM capping per user (admin)", () => {
+  test("a user's own capping applies only to that user; empty → the common capping again", async () => {
+    const mlm = await import("../app/services/mlmService.js");
+    const { getDailyCapSetting, updateDailyCapSetting } = await import("../app/controller/mlmController.js");
+    const call = async (fn, body) => {
+      let out;
+      const res = { status() { return this; }, json(b) { out = b; return this; } };
+      await fn({ body: body || {}, query: {} }, res);
+      return out;
+    };
+    const [a, b] = await Promise.all(["9300000001", "9300000002"].map((p) => Customer.collection.findOne({ phone: p })));
+    await call(updateDailyCapSetting, { userDailyCommissionCap: 25000 });
+
+    // Only user A gets ₹0 capping.
+    expect((await call(updateDailyCapSetting, { userId: String(a._id), userDailyCommissionCap: 0 })).result.dailyCommissionCap).toBe(0);
+    const setting = (await call(getDailyCapSetting)).result;
+    expect(setting.userDailyCommissionCap).toBe(25000);
+    expect(setting.userCaps).toEqual({ [String(a._id)]: 0 });
+    expect((await mlm.getUserCapStatus(a._id)).userDailyCap).toBe(0);
+    expect((await mlm.getUserCapStatus(b._id)).userDailyCap).toBe(25000);
+
+    // Friday payout: A gets nothing (capped), B gets the full Total Payout.
+    const payout = async (id) => (await mlm.getPoolAndSectionsOverview()).sectionA.items.find((n) => String(n.entityId) === String(id)).totalPayout;
+    const [beforeA, beforeB, payB] = [a.rewardWalletBalance || 0, b.rewardWalletBalance || 0, await payout(b._id)];
+    await Customer.collection.updateMany({ _id: { $in: [a._id, b._id] } }, { $set: { pendingRewardIncome: 0, rewardPaidWeek: new Date(0) } });
+    await mlm.creditWeeklyRewardIncome({ now: new Date(Date.parse("2027-03-06T00:05:00+05:30")) }); // a later week
+    expect((await Customer.collection.findOne({ _id: a._id })).rewardWalletBalance).toBeCloseTo(beforeA, 8);
+    expect((await Customer.collection.findOne({ _id: b._id })).rewardWalletBalance).toBeCloseTo(beforeB + payB, 8);
+
+    // Changing the common capping does not touch A; clearing A brings A back to the common one.
+    await call(updateDailyCapSetting, { userDailyCommissionCap: 500 });
+    expect((await mlm.getUserCapStatus(a._id)).userDailyCap).toBe(0);
+    expect((await mlm.getUserCapStatus(b._id)).userDailyCap).toBe(500);
+    expect((await call(updateDailyCapSetting, { userId: String(a._id), userDailyCommissionCap: "" })).result.dailyCommissionCap).toBeNull();
+    expect((await mlm.getUserCapStatus(a._id)).userDailyCap).toBe(500);
+    expect((await call(getDailyCapSetting)).result.userCaps).toEqual({});
+    expect((await call(updateDailyCapSetting, { userId: String(a._id), userDailyCommissionCap: -1 })).message).toMatch(/0 or more/);
   });
 });

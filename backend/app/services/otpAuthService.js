@@ -308,6 +308,12 @@ export async function verifyCustomerOtpCode({
     throw err;
   }
 
+  if (customer.isSuspended) {
+    const err = new Error(`Your account has been suspended by Admin. Reason: ${customer.suspensionReason || "Policy violation"}`);
+    err.statusCode = 403;
+    throw err;
+  }
+
   customer.isVerified = true;
   customer.verifiedPhone = phone;
   customer.otpHash = undefined;

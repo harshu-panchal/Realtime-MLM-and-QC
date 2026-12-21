@@ -156,6 +156,18 @@ const userSchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
+        // Suspended by admin (same as sellers): no login or app use until the admin revokes it.
+        isSuspended: {
+            type: Boolean,
+            default: false,
+        },
+        suspensionReason: String,
+        suspendedAt: Date,
+        // MLM income capping of this user (set by admin). Empty → the common capping from settings.
+        dailyCommissionCap: {
+            type: Number,
+            default: null,
+        },
 
         referredBy: {
             type: mongoose.Schema.Types.ObjectId,

@@ -8,6 +8,7 @@ import {
 } from "../services/mlmService.js";
 import MlmCommissionLog from "../models/mlmCommissionLog.js";
 import Setting from "../models/setting.js";
+import Customer from "../models/customer.js";
 
 /* ===============================
    GET TREE STRUCTURE
@@ -102,10 +103,15 @@ export const getCommissionLogs = async (req, res) => {
 ================================ */
 export const getDailyCapSetting = async (req, res) => {
   try {
-    const setting = (await Setting.findOne().select("userDailyCommissionCap mlmEnabled").lean()) || {};
+    const [setting, ownCaps] = await Promise.all([
+      Setting.findOne().select("userDailyCommissionCap mlmEnabled").lean(),
+      Customer.find({ dailyCommissionCap: { $ne: null } }).select("dailyCommissionCap").lean(),
+    ]);
     return handleResponse(res, 200, "MLM cap setting fetched", {
-      userDailyCommissionCap: Number(setting.userDailyCommissionCap ?? 25000),
-      mlmEnabled: setting.mlmEnabled !== false,
+      userDailyCommissionCap: Number(setting?.userDailyCommissionCap ?? 25000),
+      mlmEnabled: setting?.mlmEnabled !== false,
+      // Users with their own capping: { userId: cap }
+      userCaps: Object.fromEntries(ownCaps.map((u) => [String(u._id), u.dailyCommissionCap])),
     });
   } catch (error) {
     return handleResponse(res, 500, error.message);
@@ -114,7 +120,20 @@ export const getDailyCapSetting = async (req, res) => {
 
 export const updateDailyCapSetting = async (req, res) => {
   try {
-    const { userDailyCommissionCap, mlmEnabled } = req.body;
+    const { userDailyCommissionCap, mlmEnabled, userId } = req.body;
+
+    // One user's own capping. Empty value → back to the common capping.
+    if (userId) {
+      const own = userDailyCommissionCap === "" || userDailyCommissionCap === null ? null : Number(userDailyCommissionCap);
+      if (own !== null && (!Number.isFinite(own) || own < 0)) {
+        return handleResponse(res, 400, "Daily commission cap must be a number of 0 or more");
+      }
+      const user = await Customer.findByIdAndUpdate(userId, { $set: { dailyCommissionCap: own } }, { new: true })
+        .select("name dailyCommissionCap").lean();
+      if (!user) return handleResponse(res, 404, "User not found");
+      return handleResponse(res, 200, "User capping updated", { userId: String(user._id), dailyCommissionCap: user.dailyCommissionCap });
+    }
+
     const update = {};
     if (userDailyCommissionCap !== undefined) {
       const cap = Number(userDailyCommissionCap);

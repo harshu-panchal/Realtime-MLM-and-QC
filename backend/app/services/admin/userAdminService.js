@@ -24,8 +24,14 @@ export async function getUsersData({ page, limit, skip }) {
         phone: 1,
         joinedDate: "$createdAt",
         status: {
-          $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"],
+          $cond: [
+            { $eq: ["$isSuspended", true] },
+            "suspended",
+            { $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"] },
+          ],
         },
+        suspensionReason: 1,
+        suspendedAt: 1,
         totalOrders: { $size: "$userOrders" },
         totalSpent: { $sum: "$userOrders.pricing.total" },
         lastOrderDate: { $max: "$userOrders.createdAt" },
@@ -71,6 +77,38 @@ export async function getUsersData({ page, limit, skip }) {
   };
 }
 
+/** Suspend a customer (same as sellers): they cannot log in or use the app until revoked. */
+export async function suspendUserById({ userId, reason = "" }) {
+  const user = await User.findById(userId).select("isSuspended").lean();
+  if (!user) return null;
+  if (user.isSuspended) {
+    const err = new Error("Customer is already suspended");
+    err.statusCode = 409;
+    throw err;
+  }
+  return User.findByIdAndUpdate(
+    userId,
+    { $set: { isSuspended: true, suspensionReason: reason || "Suspended by Admin", suspendedAt: new Date() } },
+    { new: true },
+  ).select("name phone isSuspended suspensionReason suspendedAt").lean();
+}
+
+/** Revoke a suspension: the customer can use the app again. */
+export async function revokeUserSuspensionById({ userId }) {
+  const user = await User.findById(userId).select("isSuspended").lean();
+  if (!user) return null;
+  if (!user.isSuspended) {
+    const err = new Error("Customer is not suspended");
+    err.statusCode = 409;
+    throw err;
+  }
+  return User.findByIdAndUpdate(
+    userId,
+    { $set: { isSuspended: false }, $unset: { suspensionReason: 1, suspendedAt: 1 } },
+    { new: true },
+  ).select("name phone isSuspended").lean();
+}
+
 export async function getUserByIdData(id) {
   const user = await User.aggregate([
     {
@@ -95,8 +133,14 @@ export async function getUserByIdData(id) {
         phone: 1,
         joinedDate: "$createdAt",
         status: {
-          $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"],
+          $cond: [
+            { $eq: ["$isSuspended", true] },
+            "suspended",
+            { $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"] },
+          ],
         },
+        suspensionReason: 1,
+        suspendedAt: 1,
         totalOrders: { $size: "$userOrders" },
         totalSpent: { $sum: "$userOrders.pricing.total" },
         lastOrderDate: { $max: "$userOrders.createdAt" },

@@ -50,15 +50,28 @@ const MlmPoolManagement = () => {
   const [capValue, setCapValue] = useState("");
   const [savedCap, setSavedCap] = useState(null);
   const [isSavingCap, setIsSavingCap] = useState(false);
+  // "" = all users (common capping); otherwise one user's own capping.
+  const [capUserId, setCapUserId] = useState("");
+  const [userCaps, setUserCaps] = useState({});
+  const [commonCap, setCommonCap] = useState(null);
+
+  const showCapFor = (userId, caps = userCaps, common = commonCap) => {
+    const own = userId ? caps[userId] : undefined;
+    const value = own !== undefined && own !== null ? own : userId ? "" : common;
+    setSavedCap(value);
+    setCapValue(value === null || value === undefined ? "" : String(value));
+  };
 
   useEffect(() => {
     axiosInstance
       .get("/mlm/admin/cap-setting")
       .then((res) => {
         const cap = res.data?.result?.userDailyCommissionCap;
+        const caps = res.data?.result?.userCaps || {};
+        setUserCaps(caps);
         if (cap !== undefined) {
-          setSavedCap(cap);
-          setCapValue(String(cap));
+          setCommonCap(cap);
+          showCapFor(capUserId, caps, cap);
         }
       })
       .catch((err) => showToast(err.response?.data?.message || "Failed to load capping", "error"));
@@ -66,14 +79,27 @@ const MlmPoolManagement = () => {
 
   const handleSaveCap = async () => {
     const cap = Number(capValue);
-    if (capValue === "" || !Number.isFinite(cap) || cap < 0) {
+    // For one user an empty value means "use the common capping".
+    if ((capValue === "" && !capUserId) || (capValue !== "" && (!Number.isFinite(cap) || cap < 0))) {
       showToast("Enter a valid capping amount (0 or more)", "error");
       return;
     }
     setIsSavingCap(true);
     try {
+      if (capUserId) {
+        const res = await axiosInstance.put("/mlm/admin/cap-setting", { userId: capUserId, userDailyCommissionCap: capValue === "" ? null : cap });
+        const own = res.data?.result?.dailyCommissionCap ?? null;
+        const caps = { ...userCaps };
+        if (own === null) delete caps[capUserId];
+        else caps[capUserId] = own;
+        setUserCaps(caps);
+        showCapFor(capUserId, caps);
+        showToast(own === null ? "This user now uses the common capping" : "Capping updated for this user", "success");
+        return;
+      }
       const res = await axiosInstance.put("/mlm/admin/cap-setting", { userDailyCommissionCap: cap });
       const updated = res.data?.result?.userDailyCommissionCap ?? cap;
+      setCommonCap(updated);
       setSavedCap(updated);
       setCapValue(String(updated));
       showToast("User daily capping updated", "success");
@@ -152,14 +178,32 @@ const MlmPoolManagement = () => {
             <p className="text-xs text-slate-500 font-medium">
               Maximum MLM income a user can receive in one day. Income above this is not credited.
             </p>
-            {savedCap !== null && (
+            {capUserId ? (
               <p className="text-[11px] text-slate-400 mt-1 font-semibold">
-                Current: ₹{Number(savedCap).toLocaleString("en-IN")} / day
+                {savedCap !== "" && savedCap !== null
+                  ? `This user: ₹${Number(savedCap).toLocaleString("en-IN")} / day`
+                  : `This user: common capping (₹${Number(commonCap || 0).toLocaleString("en-IN")} / day). Leave empty to keep it.`}
+              </p>
+            ) : savedCap !== null && (
+              <p className="text-[11px] text-slate-400 mt-1 font-semibold">
+                Current: ₹{Number(savedCap).toLocaleString("en-IN")} / day (users without their own capping)
               </p>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
+          <select
+            value={capUserId}
+            onChange={(e) => { setCapUserId(e.target.value); showCapFor(e.target.value); }}
+            className="h-10 w-full sm:w-48 px-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+          >
+            <option value="">All users (common)</option>
+            {sectionA.filter((n) => n.entityId).map((n) => (
+              <option key={String(n.entityId)} value={String(n.entityId)}>
+                {n.name}{n.phone && n.phone !== "-" ? ` (${n.phone})` : ""}{userCaps[String(n.entityId)] !== undefined ? " ★" : ""}
+              </option>
+            ))}
+          </select>
           <div className="relative flex-1 md:w-44">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
             <input
@@ -169,13 +213,13 @@ const MlmPoolManagement = () => {
               inputMode="decimal"
               value={capValue}
               onChange={(e) => setCapValue(e.target.value)}
-              placeholder="25000"
+              placeholder={capUserId ? `Common: ${commonCap ?? ""}` : "25000"}
               className="h-10 w-full pl-7 pr-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
             />
           </div>
           <button
             onClick={handleSaveCap}
-            disabled={isSavingCap || capValue === String(savedCap)}
+            disabled={isSavingCap || capValue === String(savedCap ?? "")}
             className="h-10 px-4 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition-all disabled:opacity-50"
           >
             {isSavingCap ? "Saving..." : "Save"}

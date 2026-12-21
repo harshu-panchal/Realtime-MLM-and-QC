@@ -10,7 +10,8 @@ import {
     Eye,
     Phone,
     ShoppingBag,
-    MoreVertical,
+    Ban,
+    RotateCcw,
     UserPlus,
     RotateCw,
     Activity,
@@ -32,6 +33,32 @@ const CustomerManagement = () => {
     const [pageSize, setPageSize] = useState(25);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
+    // Suspend / revoke (same as sellers): { type: "suspend" | "revoke", customer }
+    const [userAction, setUserAction] = useState(null);
+    const [suspendReason, setSuspendReason] = useState('');
+    const [actionLoading, setActionLoading] = useState(false);
+
+    const confirmUserAction = async () => {
+        if (!userAction) return;
+        const { type, customer } = userAction;
+        setActionLoading(true);
+        try {
+            if (type === 'suspend') {
+                await adminApi.suspendUser(customer.id, { reason: suspendReason.trim() || 'Suspended by admin' });
+                toast.success(`Customer "${customer.name}" suspended successfully`);
+            } else {
+                await adminApi.revokeUserSuspension(customer.id);
+                toast.success(`Suspension revoked for "${customer.name}"`);
+            }
+            setUserAction(null);
+            setSuspendReason('');
+            fetchCustomers(page);
+        } catch (error) {
+            toast.error(error.response?.data?.message || (type === 'suspend' ? 'Failed to suspend customer' : 'Failed to revoke suspension'));
+        } finally {
+            setActionLoading(false);
+        }
+    };
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -184,7 +211,7 @@ const CustomerManagement = () => {
 
                     <div className="flex items-center gap-2">
                         <div className="flex bg-gray-100 p-0.5 rounded-lg">
-                            {['all', 'active', 'inactive'].map((status) => (
+                            {['all', 'active', 'inactive', 'suspended'].map((status) => (
                                 <button
                                     key={status}
                                     onClick={() => setFilterStatus(status)}
@@ -289,11 +316,14 @@ const CustomerManagement = () => {
                                         </td>
                                         <td className="ds-table-cell">
                                             <Badge
-                                                variant={cust.status === 'active' ? 'success' : 'error'}
+                                                variant={cust.status === 'active' ? 'success' : cust.status === 'suspended' ? 'warning' : 'error'}
                                                 className="ds-badge"
                                             >
                                                 {cust.status}
                                             </Badge>
+                                            {cust.status === 'suspended' && cust.suspensionReason && (
+                                                <p className="text-[10px] text-gray-400 mt-1 max-w-[160px] truncate" title={cust.suspensionReason}>{cust.suspensionReason}</p>
+                                            )}
                                         </td>
                                         <td className="ds-table-cell text-right">
                                             <div className="flex items-center justify-end gap-2">
@@ -303,9 +333,23 @@ const CustomerManagement = () => {
                                                 >
                                                     <Eye className="ds-icon-sm" />
                                                 </button>
-                                                <button className="p-2 bg-gray-50 text-gray-400 rounded-lg hover:bg-gray-900 hover:text-white transition-all">
-                                                    <MoreVertical className="ds-icon-sm" />
-                                                </button>
+                                                {cust.status === 'suspended' ? (
+                                                    <button
+                                                        onClick={() => setUserAction({ type: 'revoke', customer: cust })}
+                                                        title="Revoke suspension"
+                                                        className="p-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white transition-all"
+                                                    >
+                                                        <RotateCcw className="ds-icon-sm" />
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        onClick={() => { setSuspendReason(''); setUserAction({ type: 'suspend', customer: cust }); }}
+                                                        title="Suspend customer"
+                                                        className="p-2 bg-amber-50 text-amber-600 rounded-lg hover:bg-amber-500 hover:text-white transition-all"
+                                                    >
+                                                        <Ban className="ds-icon-sm" />
+                                                    </button>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -329,6 +373,59 @@ const CustomerManagement = () => {
                     />
                 </div>
             </Card>
+
+            {/* Suspend / Revoke Confirmation */}
+            {userAction && (
+                <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+                    <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6">
+                        <h3 className="text-base font-bold text-slate-900">
+                            {userAction.type === 'suspend' ? 'Suspend Customer' : 'Revoke Suspension'}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1">
+                            {userAction.type === 'suspend'
+                                ? 'The customer will be logged out and cannot use the app until you revoke it.'
+                                : 'The customer will be able to log in and use the app again.'}
+                        </p>
+                        <div className="mt-4 p-3.5 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                            <p className="font-semibold text-slate-700">Customer: <span className="font-bold text-slate-900">{userAction.customer.name}</span></p>
+                            {userAction.customer.phone && <p className="text-slate-500 mt-1">{userAction.customer.phone}</p>}
+                        </div>
+                        {userAction.type === 'suspend' && (
+                            <div className="mt-4">
+                                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Reason (shown to the customer)</label>
+                                <textarea
+                                    value={suspendReason}
+                                    onChange={(e) => setSuspendReason(e.target.value)}
+                                    placeholder="Suspended by admin"
+                                    rows={3}
+                                    className="mt-1.5 w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-slate-200 resize-none"
+                                />
+                            </div>
+                        )}
+                        <div className="flex justify-end gap-3 mt-6">
+                            <button
+                                onClick={() => setUserAction(null)}
+                                disabled={actionLoading}
+                                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmUserAction}
+                                disabled={actionLoading}
+                                className={cn(
+                                    "px-5 py-2.5 rounded-xl text-white text-xs font-bold disabled:opacity-50",
+                                    userAction.type === 'suspend' ? "bg-amber-500 hover:bg-amber-600" : "bg-emerald-600 hover:bg-emerald-700"
+                                )}
+                            >
+                                {actionLoading
+                                    ? (userAction.type === 'suspend' ? 'Suspending...' : 'Revoking...')
+                                    : (userAction.type === 'suspend' ? 'Yes, Suspend' : 'Yes, Revoke')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

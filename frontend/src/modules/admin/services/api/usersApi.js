@@ -10,6 +10,8 @@ export const adminUsersApi = {
 
     getUsers: (params) => axiosInstance.get('/admin/users', { params }),
     getUserById: (id) => axiosInstance.get(`/admin/users/${id}`),
+    suspendUser: (id, data) => axiosInstance.patch(`/admin/users/${id}/suspend`, data),
+    revokeUserSuspension: (id) => axiosInstance.patch(`/admin/users/${id}/revoke-suspension`),
 
     getSellers: (params) => axiosInstance.get('/admin/sellers', { params }),
     getActiveSellers: (params) =>
