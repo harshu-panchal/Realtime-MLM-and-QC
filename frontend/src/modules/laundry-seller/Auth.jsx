@@ -1,6 +1,34 @@
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { api } from './api.js'
+
+/**
+ * Keeps only the 10 digits of an Indian mobile number. A pasted number with +91 or a
+ * leading 0 keeps its last 10 digits; typing stops at 10.
+ */
+const tenDigits = (value) => {
+  const digits = String(value).replace(/\D/g, '')
+  if (digits.length > 10 && (digits.startsWith('91') || digits.startsWith('0'))) return digits.slice(-10)
+  return digits.slice(0, 10)
+}
+
+/** A password box with an eye button that shows or hides what was typed. */
+function PasswordInput(props) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <span className="ls-password">
+      <input {...props} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-pressed={visible}
+        onClick={() => setVisible((v) => !v)}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </span>
+  )
+}
 
 export default function Auth({ onSignedIn }) {
   const [register, setRegister] = useState(false)
@@ -14,7 +42,7 @@ export default function Auth({ onSignedIn }) {
   const bind = (name) => ({
     value: form[name],
     onChange: (e) => {
-      const { value } = e.target
+      const value = name === 'phone' ? tenDigits(e.target.value) : e.target.value
       setForm((f) => ({ ...f, [name]: value }))
       // A code sent to one number is no use for another.
       if (name === 'phone' && sent) {
@@ -27,6 +55,10 @@ export default function Auth({ onSignedIn }) {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (form.phone.length !== 10) {
+      say('Enter a 10-digit mobile number', true)
+      return
+    }
     setBusy(true)
     say('')
     try {
@@ -103,7 +135,9 @@ export default function Auth({ onSignedIn }) {
                 required
                 type="tel"
                 inputMode="numeric"
-                maxLength={14}
+                autoComplete="tel-national"
+                pattern="\d{10}"
+                title="Enter a 10-digit mobile number"
                 placeholder="10-digit number"
                 {...bind('phone')}
               />
@@ -114,9 +148,8 @@ export default function Auth({ onSignedIn }) {
             <>
               <label>
                 Create password
-                <input
+                <PasswordInput
                   required
-                  type="password"
                   minLength={6}
                   maxLength={40}
                   placeholder="At least 6 characters"
@@ -126,9 +159,8 @@ export default function Auth({ onSignedIn }) {
               </label>
               <label>
                 Confirm password
-                <input
+                <PasswordInput
                   required
-                  type="password"
                   minLength={6}
                   maxLength={40}
                   placeholder="Re-enter password"
@@ -159,9 +191,8 @@ export default function Auth({ onSignedIn }) {
           {!register && (
             <label>
               Password
-              <input
+              <PasswordInput
                 required
-                type="password"
                 maxLength={40}
                 placeholder="Your password"
                 autoComplete="current-password"

@@ -1,0 +1,106 @@
+{
+  "project_info": {
+    "project_number": "616357118159",
+    "firebase_url": "https://realtime-f6af4-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "realtime-f6af4",
+    "storage_bucket": "realtime-f6af4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616357118159:android:d776739a8adc30c2fa37ba",
+        "android_client_info": {
+          "package_name": "com.realtime.delivery"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP4bVB7TQd8uyxvw79ExxioWaOu2RXTZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616357118159:android:af0b330b6ecb1222fa37ba",
+        "android_client_info": {
+          "package_name": "com.realtime.laundarydelivery"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP4bVB7TQd8uyxvw79ExxioWaOu2RXTZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616357118159:android:3c35bc60fd6b5f87fa37ba",
+        "android_client_info": {
+          "package_name": "com.realtime.laundaryseller"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP4bVB7TQd8uyxvw79ExxioWaOu2RXTZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616357118159:android:bbcf4947de92f63cfa37ba",
+        "android_client_info": {
+          "package_name": "com.realtime.seller"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP4bVB7TQd8uyxvw79ExxioWaOu2RXTZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616357118159:android:ac7c5d75bf9c2e06fa37ba",
+        "android_client_info": {
+          "package_name": "com.realtime.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAP4bVB7TQd8uyxvw79ExxioWaOu2RXTZM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,17 @@
+﻿{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "production": {
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE_URL": "https://myrealtime.in/api",
+        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyDD05BmwVMKWlUlxKZNDr78JAqiIEaabXo"
+      }
+    }
+  }
+}
