@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { api } from '../api/api.js'
 import { useRouter } from '../routes/router.jsx'
 import { useSession } from '../context/session.jsx'
-import { isValidPhone, phoneDigits, spacedPhone } from '../utils/utils.js'
+import { isValidPhone, phoneDigits } from '../utils/utils.js'
 import Logo from '../components/Logo.jsx'
 import Icon from './Icon.jsx'
 import OtpFields, { useOtpRequest } from './OtpFields.jsx'
@@ -10,12 +10,14 @@ import VanArt from './VanArt.jsx'
 import { DriverAuthLegalBar } from './DriverPolicies.jsx'
 
 const PHONE_KEY = 'freshfold-driver-phone'
-const DEMO_PHONE = '99887 76655'
+const DEMO_PHONE = '9988776655'
+// The mobile number box takes exactly 10 digits, nothing else.
+const tenDigits = (value) => value.replace(/\D/g, '').slice(0, 10)
 
 function lastPhone() {
   try {
     const saved = window.localStorage.getItem(PHONE_KEY)
-    if (saved) return spacedPhone(saved)
+    if (saved) return tenDigits(saved)
   } catch {
     // Storage can be blocked.
   }
@@ -138,10 +140,10 @@ export default function AuthScreen({ register = false }) {
             type="tel"
             inputMode="numeric"
             autoComplete="tel-national"
-            maxLength={15}
+            maxLength={10}
             placeholder="10-digit mobile number"
             value={phone}
-            onChange={(e) => edit(setPhone)(e.target.value.replace(/[^\d\s+]/g, ''))}
+            onChange={(e) => edit(setPhone)(tenDigits(e.target.value))}
           />
         </label>
         {!register && usePassword ? (

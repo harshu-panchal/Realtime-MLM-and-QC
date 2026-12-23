@@ -2,7 +2,8 @@ import axios from 'axios';
 import { resolveApiBaseUrl } from './resolveApiBaseUrl';
 import { getStoredAuthToken } from '@core/utils/authStorage';
 import { getActiveRole, ROLES } from '@core/auth/activeRoleStore';
-import { rawGet, STORAGE_KEYS } from '@core/utils/storage';
+import { rawGet, rawSet, STORAGE_KEYS } from '@core/utils/storage';
+import { decodeToken } from '@core/utils/token';
 import { globalLoadingManager } from '../../modules/customer/context/PageTransitionContext';
 
 const ROLE_STORAGE_KEYS = [
@@ -114,8 +115,21 @@ axiosInstance.interceptors.request.use(
 );
 
 // Response interceptor for API calls
+// The backend sends a fresh token once the current one is half used up.
+// Store it for the role that is still signed in, so active users never get logged out.
+function storeRefreshedToken(response) {
+    const fresh = response?.headers?.['x-refreshed-token'];
+    if (!fresh) return;
+    const role = decodeToken(fresh)?.role;
+    const storageKey = ROLE_TO_STORAGE_KEY[role];
+    if (storageKey && rawGet(storageKey)) {
+        rawSet(storageKey, fresh);
+    }
+}
+
 axiosInstance.interceptors.response.use(
     (response) => {
+        storeRefreshedToken(response);
         // @ts-ignore
         if (response.config?.timeoutId) {
             // @ts-ignore

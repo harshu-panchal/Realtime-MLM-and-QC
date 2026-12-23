@@ -161,6 +161,7 @@ function createApp() {
       "X-Admin-Bootstrap-Secret",
       "X-Referral-Code",
     ],
+    exposedHeaders: ["X-Refreshed-Token"],
   };
 
   // Middleware

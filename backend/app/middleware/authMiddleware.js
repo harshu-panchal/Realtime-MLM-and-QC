@@ -48,11 +48,35 @@ export const verifyToken = async (req, res, next) => {
     }
 
     req.user = decoded; // { id, role }
+    renewTokenIfAging(res, decoded);
     next();
   } catch (error) {
     return handleResponse(res, 401, "Invalid or expired token");
   }
 };
+
+/* ===============================
+   Keep active sessions signed in: once half of a token's life has passed,
+   send a fresh one in the X-Refreshed-Token header (the web client stores it).
+================================ */
+const RENEWABLE_ROLES = new Set(["customer", "seller", "delivery", "admin"]);
+
+function renewTokenIfAging(res, decoded) {
+  try {
+    if (!RENEWABLE_ROLES.has(decoded?.role) || !decoded.exp || !decoded.iat) return;
+    const now = Math.floor(Date.now() / 1000);
+    const lifetime = decoded.exp - decoded.iat;
+    if (decoded.exp - now > lifetime / 2) return;
+    const fresh = jwt.sign(
+      { id: decoded.id, role: decoded.role },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || "30d" },
+    );
+    res.setHeader("X-Refreshed-Token", fresh);
+  } catch {
+    // Renewal is best effort; the current token is still valid.
+  }
+}
 
 /* ===============================
    Optional Verify Token (for public routes that need user context)

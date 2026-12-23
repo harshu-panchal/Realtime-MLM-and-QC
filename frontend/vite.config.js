@@ -71,18 +71,10 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return
 
-          if (
-            id.includes('@mui/material') ||
-            id.includes('@mui/icons-material') ||
-            id.includes('@emotion/react') ||
-            id.includes('@emotion/styled')
-          ) {
-            return 'vendor-mui'
-          }
-
+          // MUI and recharts are left to normal code splitting: as forced
+          // chunks they were downloaded on every app start.
           if (id.includes('framer-motion')) return 'vendor-motion'
           if (id.includes('firebase')) return 'vendor-firebase'
-          if (id.includes('recharts')) return 'vendor-charts'
         },
       },
     },

@@ -19,10 +19,12 @@ import { PageTransitionProvider } from '../../modules/customer/context/PageTrans
 import ScrollToTop from '../../modules/customer/components/shared/ScrollToTop';
 
 // Public Pages
-import Auth from '../../modules/seller/pages/Auth';
-import ApplicationPending from '../../modules/seller/pages/ApplicationPending';
-import AdminAuth from '../../modules/admin/pages/AdminAuth';
-import DeliveryAuth from '../../modules/delivery/pages/DeliveryAuth';
+// Seller / admin / delivery login pages load on demand so the customer app starts faster.
+const Auth = lazy(() => import('../../modules/seller/pages/Auth'));
+const ApplicationPending = lazy(() => import('../../modules/seller/pages/ApplicationPending'));
+const AdminAuth = lazy(() => import('../../modules/admin/pages/AdminAuth'));
+const DeliveryAuth = lazy(() => import('../../modules/delivery/pages/DeliveryAuth'));
+const portalLoading = <div className="flex h-screen items-center justify-center font-outfit">Loading...</div>;
 import CustomerAuth from '../../modules/customer/pages/CustomerAuth';
 import { isAddMoneyPending } from '../../modules/customer/utils/signupAddMoney';
 import LaundryRoute from '../../modules/laundry-app/LaundryRoute';
@@ -129,19 +131,19 @@ const AppRouter = () => {
                 },
                 {
                     path: 'seller/auth',
-                    element: <Auth />,
+                    element: <Suspense fallback={portalLoading}><Auth /></Suspense>,
                 },
                 {
                     path: 'seller/pending-approval',
-                    element: <ApplicationPending />,
+                    element: <Suspense fallback={portalLoading}><ApplicationPending /></Suspense>,
                 },
                 {
                     path: 'admin/auth',
-                    element: <AdminAuth />,
+                    element: <Suspense fallback={portalLoading}><AdminAuth /></Suspense>,
                 },
                 {
                     path: 'delivery/auth',
-                    element: <DeliveryAuth />,
+                    element: <Suspense fallback={portalLoading}><DeliveryAuth /></Suspense>,
                 },
                 // Public legal pages for each module
                 {
