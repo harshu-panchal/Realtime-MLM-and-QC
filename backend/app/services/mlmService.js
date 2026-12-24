@@ -624,8 +624,12 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
     // In sabhi 7 sources ka paisa ek hi jagah pool mein aayega:
     // 1. User Subscription + 2. Seller Sub + 3. Delivery Sub + 4. Seller Onboarding + 5. Delivery Onboarding + 6. Seller Commission + 7. Delivery Commission + Order Commission
     // e.g. Total = ₹78 -> 78 / 3.60 = 21 IDs generate hongi aur ₹2.40 paise baaki rahenge
+    // Laundry seller / driver money also forms IDs (they are not tree members themselves).
+    const laundryInflow =
+      wt("laundrySellerSubscriptionTotal") + wt("laundrySellerOnboardingTotal") + wt("laundrySellerCommissionTotal") +
+      wt("laundryDriverSubscriptionTotal") + wt("laundryDriverOnboardingTotal") + wt("laundryDriverCommissionTotal");
     const grandCombinedInflow = walletTotals
-      ? Number((wt("userSubscriptionTotal") + grandTotalSellerInflow + grandTotalDeliveryInflow).toFixed(2))
+      ? Number((wt("userSubscriptionTotal") + grandTotalSellerInflow + grandTotalDeliveryInflow + laundryInflow).toFixed(2))
       : totalCustomerSubAmount + totalOrderCommissionAmount + grandTotalSellerInflow + grandTotalDeliveryInflow;
     const combinedTotalGeneratedIds = grandCombinedInflow > 0
       ? Number((grandCombinedInflow / PAIR_VALUE).toFixed(2))
@@ -1048,6 +1052,12 @@ export const getPoolAndSectionsOverview = async (queryDate = null) => {
         vendorRemainingBal,
         riderGeneratedIds,
         riderRemainingBal,
+        // Laundry seller + driver money (display card; already inside grandCombinedInflow)
+        laundryInflow: Number(laundryInflow.toFixed(2)),
+        laundryGeneratedIds: laundryInflow > 0 ? Math.floor(laundryInflow / PAIR_VALUE) : 0,
+        laundrySubscriptionAmount: Number((wt("laundrySellerSubscriptionTotal") + wt("laundryDriverSubscriptionTotal")).toFixed(2)),
+        laundryOnboardingAmount: Number((wt("laundrySellerOnboardingTotal") + wt("laundryDriverOnboardingTotal")).toFixed(2)),
+        laundryCommissionAmount: Number((wt("laundrySellerCommissionTotal") + wt("laundryDriverCommissionTotal")).toFixed(2)),
       },
       sectionA: {
         title: "Section A - Pending (ID Not Generated / Waiting Balance)",

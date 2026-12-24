@@ -95,6 +95,12 @@ const AdminWallet = () => {
                         userSubscriptionTotal: summary.userSubscriptionTotal || 0,
                         sellerSubscriptionTotal: summary.sellerSubscriptionTotal || 0,
                         deliverySubscriptionTotal: summary.deliverySubscriptionTotal || 0,
+                        laundrySellerSubscriptionTotal: summary.laundrySellerSubscriptionTotal || 0,
+                        laundrySellerOnboardingTotal: summary.laundrySellerOnboardingTotal || 0,
+                        laundrySellerCommissionTotal: summary.laundrySellerCommissionTotal || 0,
+                        laundryDriverSubscriptionTotal: summary.laundryDriverSubscriptionTotal || 0,
+                        laundryDriverOnboardingTotal: summary.laundryDriverOnboardingTotal || 0,
+                        laundryDriverCommissionTotal: summary.laundryDriverCommissionTotal || 0,
                     },
                     transactions: {
                         items: mappedTransactions,
@@ -211,6 +217,23 @@ const AdminWallet = () => {
             iconColor: 'text-purple-500'
         }
     ];
+
+    // Laundry seller / driver sources (added to Total Earning and Generated IDs).
+    const laundrySources = [
+        { key: 'laundrySellerSubscriptionTotal', label: 'Laundry Seller Subscription', note: 'Laundry shop plan fees', icon: Clock, iconBg: 'bg-cyan-100 text-cyan-700' },
+        { key: 'laundrySellerOnboardingTotal', label: 'Laundry Seller Onboarding', note: 'Registration collected', icon: Store, iconBg: 'bg-sky-100 text-sky-700' },
+        { key: 'laundrySellerCommissionTotal', label: 'Laundry Seller Commission', note: 'Laundry order cut earned', icon: Tag, iconBg: 'bg-emerald-100 text-emerald-700', valueColor: 'text-emerald-600' },
+        { key: 'laundryDriverSubscriptionTotal', label: 'Laundry Driver Subscription', note: 'Laundry driver plan fees', icon: DollarSign, iconBg: 'bg-orange-100 text-orange-700' },
+        { key: 'laundryDriverOnboardingTotal', label: 'Laundry Driver Onboarding', note: 'Registration collected', icon: Bike, iconBg: 'bg-indigo-100 text-indigo-700' },
+        { key: 'laundryDriverCommissionTotal', label: 'Laundry Driver Commission', note: 'Laundry trip cut earned', icon: TrendingUp, iconBg: 'bg-teal-100 text-teal-700', valueColor: 'text-teal-600' },
+    ];
+
+    // Total Earning: the 7 existing sources + the 6 laundry sources.
+    const totalInflow = [
+        'sellerOnboardingTotal', 'deliveryOnboardingTotal', 'sellerCommissionTotal', 'deliveryCommissionTotal',
+        'userSubscriptionTotal', 'sellerSubscriptionTotal', 'deliverySubscriptionTotal',
+        ...laundrySources.map((source) => source.key),
+    ].reduce((total, key) => total + Number(walletData.stats?.[key] || 0), 0);
 
     const transactionsList = useMemo(() =>
         Array.isArray(walletData.transactions?.items) ? walletData.transactions.items : (Array.isArray(walletData.transactions) ? walletData.transactions : []),
@@ -436,7 +459,22 @@ const AdminWallet = () => {
                         <p className="text-lg font-black text-slate-900">₹{(walletData.stats?.deliverySubscriptionTotal || 0).toLocaleString()}</p>
                         <p className="text-[10px] text-slate-400 font-medium mt-0.5">Active shift fees</p>
                     </div>
-                    {/* 8. Total Earning (Sum of all 7 breakdown sources) */}
+
+                    {/* Laundry Seller / Driver: Subscription, Onboarding, Commission */}
+                    {laundrySources.map(({ key, label, note, icon: Icon, iconBg, valueColor }) => (
+                        <div key={key} className="p-4 rounded-2xl bg-slate-50 border border-slate-100/80 hover:bg-white hover:shadow-md transition-all flex flex-col justify-between min-h-[132px]">
+                            <div className="flex items-center gap-2 mb-2">
+                                <div className={cn("p-1.5 rounded-lg", iconBg)}>
+                                    <Icon size={14} />
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{label}</span>
+                            </div>
+                            <p className={cn("text-lg font-black", valueColor || "text-slate-900")}>₹{(walletData.stats?.[key] || 0).toLocaleString()}</p>
+                            <p className="text-[10px] text-slate-400 font-medium mt-0.5">{note}</p>
+                        </div>
+                    ))}
+
+                    {/* 8. Total Earning (Sum of all 13 breakdown sources) */}
                     <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border border-emerald-500/20 hover:shadow-md transition-all flex flex-col justify-between min-h-[132px]">
                         <div className="flex items-center gap-2 mb-2">
                             <div className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-xs">
@@ -445,29 +483,13 @@ const AdminWallet = () => {
                             <span className="text-[10px] font-black text-emerald-800 uppercase tracking-wider">Total Earning</span>
                         </div>
                         <p className="text-lg font-black text-emerald-700">
-                            ₹{(
-                                Number(walletData.stats?.sellerOnboardingTotal || 0) +
-                                Number(walletData.stats?.deliveryOnboardingTotal || 0) +
-                                Number(walletData.stats?.sellerCommissionTotal || 0) +
-                                Number(walletData.stats?.deliveryCommissionTotal || 0) +
-                                Number(walletData.stats?.userSubscriptionTotal || 0) +
-                                Number(walletData.stats?.sellerSubscriptionTotal || 0) +
-                                Number(walletData.stats?.deliverySubscriptionTotal || 0)
-                            ).toLocaleString()}
+                            ₹{Number(totalInflow.toFixed(2)).toLocaleString()}
                         </p>
-                        <p className="text-[10px] text-emerald-600/80 font-bold mt-0.5">Total of 7 sources</p>
+                        <p className="text-[10px] text-emerald-600/80 font-bold mt-0.5">Total of 13 sources</p>
                     </div>
 
                     {/* 9. Generated IDs & Remaining Balance (Client Pool Formula: Inflow ÷ 3.60) */}
                     {(() => {
-                        const totalInflow = 
-                            Number(walletData.stats?.sellerOnboardingTotal || 0) +
-                            Number(walletData.stats?.deliveryOnboardingTotal || 0) +
-                            Number(walletData.stats?.sellerCommissionTotal || 0) +
-                            Number(walletData.stats?.deliveryCommissionTotal || 0) +
-                            Number(walletData.stats?.userSubscriptionTotal || 0) +
-                            Number(walletData.stats?.sellerSubscriptionTotal || 0) +
-                            Number(walletData.stats?.deliverySubscriptionTotal || 0);
                         const pairVal = 3.60;
                         const genIds = totalInflow > 0 ? Math.floor(totalInflow / pairVal) : 0;
                         const usedAmt = Number((genIds * pairVal).toFixed(2));

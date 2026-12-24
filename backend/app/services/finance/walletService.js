@@ -702,6 +702,17 @@ export async function getAdminFinanceSummary() {
       ]),
     ]);
 
+  // Laundry shop / driver earnings (6 more sources). On error they count as 0,
+  // so the rest of the wallet still loads.
+  let laundry = {};
+  try {
+    const { platformEarningTotals } = await import("../../laundry/services/financeSummary.js");
+    laundry = await platformEarningTotals();
+  } catch (error) {
+    console.error("Admin wallet: laundry totals unavailable:", error.message);
+  }
+  const lt = (key) => roundCurrency(Number(laundry[key] || 0));
+
   const sellerPendingPayouts =
     pendingPayouts.find((row) => row._id === PAYOUT_TYPE.SELLER)?.amount || 0;
   const riderPendingPayouts =
@@ -738,6 +749,14 @@ export async function getAdminFinanceSummary() {
     userSubscriptionTotal: roundCurrency((userSubscriptionAgg[0]?.amount || 0) + (userOtherSubscriptionAgg[0]?.amount || 0)),
     sellerSubscriptionTotal: roundCurrency(sellerSubscriptionAgg[0]?.amount || 0),
     deliverySubscriptionTotal: roundCurrency(riderSubscriptionAgg[0]?.amount || 0),
+
+    // Laundry sources
+    laundrySellerSubscriptionTotal: lt("laundrySellerSubscriptionTotal"),
+    laundrySellerOnboardingTotal: lt("laundrySellerOnboardingTotal"),
+    laundrySellerCommissionTotal: lt("laundrySellerCommissionTotal"),
+    laundryDriverSubscriptionTotal: lt("laundryDriverSubscriptionTotal"),
+    laundryDriverOnboardingTotal: lt("laundryDriverOnboardingTotal"),
+    laundryDriverCommissionTotal: lt("laundryDriverCommissionTotal"),
   };
 }
 

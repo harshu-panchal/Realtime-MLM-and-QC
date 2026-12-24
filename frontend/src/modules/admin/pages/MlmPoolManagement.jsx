@@ -13,7 +13,8 @@ import {
   Calendar,
   Sparkles,
   TrendingUp,
-  Percent
+  Percent,
+  Shirt
 } from "lucide-react";
 import { useToast } from "@shared/components/ui/Toast";
 
@@ -228,7 +229,7 @@ const MlmPoolManagement = () => {
       </div>
 
       {/* Top 4 KPI Cards: Inflow Breakdown */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
         {/* Card 1: User Weekly Subscriptions */}
         <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-xs">
           <div className="flex items-center justify-between text-slate-400 mb-2">
@@ -285,6 +286,26 @@ const MlmPoolManagement = () => {
             {loading ? "..." : `₹${(summary.totalOrderCommissionAmount || 0).toLocaleString()}`}
           </p>
           <p className="text-[11px] text-slate-400 mt-1 font-medium">Delivered order allocations</p>
+        </div>
+
+        {/* Card 5: Laundry Seller + Driver (already inside Total Inflow) */}
+        <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-xs">
+          <div className="flex items-center justify-between text-slate-400 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Laundry (Seller + Driver)</span>
+            <Shirt size={18} className="text-cyan-500" />
+          </div>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? "..." : `₹${(summary.laundryInflow || 0).toLocaleString()}`}
+          </p>
+          <div className="flex items-center justify-between mt-1 text-[11px] font-semibold">
+            <span className="text-slate-400">Sub + Onboarding + Commission</span>
+            <span className="text-cyan-600 bg-cyan-50 px-2 py-0.5 rounded-md">
+              {summary.laundryGeneratedIds || 0} IDs
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-400 mt-1 font-medium">
+            Sub ₹{(summary.laundrySubscriptionAmount || 0).toLocaleString()} · Onboarding ₹{(summary.laundryOnboardingAmount || 0).toLocaleString()} · Commission ₹{(summary.laundryCommissionAmount || 0).toLocaleString()}
+          </p>
         </div>
       </div>
 

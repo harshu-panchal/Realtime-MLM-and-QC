@@ -3,6 +3,10 @@ import { Commission, Refund } from '../models/Finance.js';
 import { DriverPayout } from '../models/DriverPayout.js';
 import { tripTotals } from './driverEarnings.js';
 import { round2 } from './billing.js';
+import { ShopPayout } from '../models/ShopPayout.js';
+import { Driver } from '../models/Driver.js';
+import { DriverOnboardingDeposit, DEPOSIT_STATUS } from '../models/DriverOnboardingDeposit.js';
+import { owedOrders, totals as shopTotals } from './shopEarnings.js';
 
 const field = (name) => ({ $ifNull: [`$${name}`, 0] });
 
@@ -78,4 +82,32 @@ async function financeSummary(range) {
   };
 }
 
-export { financeSummary };
+/**
+ * All-time platform earnings from laundry shops and drivers, for the main
+ * admin wallet (and through it the MLM pool's generated IDs). Commission is
+ * counted without its GST, which is tax, not earning. Laundry has no seller
+ * onboarding fee, seller subscription or driver subscription, so those are 0.
+ */
+async function platformEarningTotals() {
+  const [settledShopCommission, unsettledShopOrders, [trips], depositFees, otherPaidFees] = await Promise.all([
+    sum(ShopPayout, {}, 'commission'),
+    owedOrders({}),
+    tripTotals({}),
+    // Onboarding fee paid by bank transfer: the approved deposit stays even if the driver is removed.
+    sum(DriverOnboardingDeposit, { status: DEPOSIT_STATUS.APPROVED }, 'amount'),
+    // Onboarding fee marked paid any other way.
+    sum(Driver, { 'onboardingPayment.status': 'paid', 'onboardingPayment.reference': { $not: /^Deposit / } }, 'onboardingPayment.amount'),
+  ]);
+  const unsettled = await shopTotals(unsettledShopOrders);
+
+  return {
+    laundrySellerOnboardingTotal: 0,
+    laundrySellerSubscriptionTotal: 0,
+    laundrySellerCommissionTotal: round2(settledShopCommission + unsettled.commission),
+    laundryDriverOnboardingTotal: round2(depositFees + otherPaidFees),
+    laundryDriverSubscriptionTotal: 0,
+    laundryDriverCommissionTotal: round2(trips?.commission ?? 0),
+  };
+}
+
+export { financeSummary, platformEarningTotals };
