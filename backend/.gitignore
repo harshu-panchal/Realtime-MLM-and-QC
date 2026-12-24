@@ -12,3 +12,6 @@ public/uploads/*
 
 # Private wallet deposit receipts (served only through authenticated routes)
 private_uploads/
+
+# Release APKs stay local, never pushed
+release/*.apk
