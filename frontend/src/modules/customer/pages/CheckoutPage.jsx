@@ -235,23 +235,21 @@ const CheckoutPage = () => {
     }
   }, [user, locationSavedAddresses, currentLocation]);
 
-  const paymentMethods = [
-    {
-      id: "direct",
-      label: "Pay to Seller",
-      icon: Banknote,
-      sublabel: "QR / UPI / Bank transfer",
-    },
-    // Cash on Delivery: delivery orders only (no rider on takeaway).
-    ...(orderType === "takeaway"
-      ? []
-      : [{
-          id: "cod",
-          label: "Cash on Delivery",
-          icon: HandCoins,
-          sublabel: "Pay cash to the delivery partner",
-        }]),
-  ];
+  // Delivery orders: Cash on Delivery only ("Pay to Seller" is hidden).
+  // Takeaway keeps "Pay to Seller", its only way to pay (no rider, so no cash on delivery).
+  const paymentMethods = orderType === "takeaway"
+    ? [{
+        id: "direct",
+        label: "Pay to Seller",
+        icon: Banknote,
+        sublabel: "QR / UPI / Bank transfer",
+      }]
+    : [{
+        id: "cod",
+        label: "Cash on Delivery",
+        icon: HandCoins,
+        sublabel: "Pay cash to the delivery partner",
+      }];
 
   const tipAmounts = [
     { value: 0, label: "No Tip" },
