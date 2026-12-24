@@ -65,7 +65,36 @@ const DEFAULTS = {
             <p>We never sell your personal data. We only share essential delivery information (name, address, phone number) with assigned Delivery Partners and Sellers to fulfill your order. Payments are securely processed through RBI-approved payment gateways (such as UPI).</p>
 
             <h3>5. Data Security & Storage</h3>
-            <p>All sensitive information, passwords, and tokens are encrypted using industry-standard protocols (SSL/TLS and SHA-256). You have the right to edit your profile or request account deletion at any time via Settings.</p>`,
+            <p>All sensitive information, passwords, and tokens are encrypted using industry-standard protocols (SSL/TLS and SHA-256). You have the right to edit your profile or request account deletion at any time via Settings.</p>
+
+            <h3>6. Wallet, Subscription & Referral Data</h3>
+            <p>When you use the wallet, weekly subscription, referral or MLM features, we keep a record of your wallet transactions, subscription payments, referral links, the members who joined through you, and the income credited to you. This record is used to calculate your earnings correctly, show your history in the app, and process your withdrawal requests to the bank or UPI account you provide.</p>
+
+            <h3>7. Laundry & Other Services</h3>
+            <p>If you book laundry or other services, we collect the pickup and drop address, chosen time slot, items and instructions you add, and order photos where needed. These details are shared only with the partner shop and the driver handling your booking.</p>
+
+            <h3>8. Notifications & Communication</h3>
+            <p>We send order updates, OTPs, offers and account alerts through SMS, push notifications and email. You can turn off promotional notifications from your device settings at any time. Order and security messages cannot be turned off, as they are needed to run your account safely.</p>
+
+            <h3>9. Device & Usage Information</h3>
+            <p>We collect basic device information (device model, operating system, app version and notification token) and app usage details to fix errors, improve performance and keep your account secure. We do not read your contacts, messages or personal files.</p>
+
+            <h3>10. Data Retention</h3>
+            <p>We keep your account data for as long as your account is active. Order, invoice, wallet and payment records are kept for the period required under Indian tax and accounting laws, even after the account is closed. Other data is deleted or anonymised once it is no longer needed.</p>
+
+            <h3>11. Children's Privacy</h3>
+            <p>Our services are meant for users aged 18 years and above. We do not knowingly collect personal data from children. If you believe a child has shared data with us, please contact us and we will delete it.</p>
+
+            <h3>12. Changes to This Policy</h3>
+            <p>We may update this Privacy Policy from time to time. Any change will be shown on this page with the updated date. Continuing to use the app after a change means you accept the updated policy.</p>
+
+            <h3>13. Contact Us</h3>
+            <p>For any question, complaint or data request about your privacy, contact us at:</p>
+            <ul>
+                <li><strong>Address:</strong> Chandkhed, Maharashtra</li>
+                <li><strong>Phone:</strong> 93261 46929</li>
+                <li><strong>Email:</strong> gauravdeshmukh050798@gmail.com</li>
+            </ul>`,
         },
         seller: {
             title: 'Seller & Merchant Privacy Policy',
@@ -88,7 +117,36 @@ const DEFAULTS = {
             <p>Only public-facing business details (such as Shop Name, Store Address, Open/Close Timings, and Product Catalog) are visible to customers on the app. Your private KYC documents and personal banking details remain strictly confidential.</p>
 
             <h3>5. Data Retention & Compliance</h3>
-            <p>We maintain transaction records and invoices as required under Indian commercial and tax laws (GST). You may update your store profile or request account closure through the Seller Support portal.</p>`,
+            <p>We maintain transaction records and invoices as required under Indian commercial and tax laws (GST). You may update your store profile or request account closure through the Seller Support portal.</p>
+
+            <h3>6. Onboarding Fee, Subscription & Wallet Records</h3>
+            <p>We keep records of your onboarding fee, daily subscription payments, wallet recharges, bank transfer receipts and UTR numbers you upload, order commissions, and settlement payouts. These records are used to activate your shop, show your wallet and payout history, and resolve any payment query.</p>
+
+            <h3>7. Order & Customer Data</h3>
+            <p>To fulfil orders, you can see the customer's name, delivery address and order items. You must use this information only to prepare and hand over the order, and must not copy, store or share it for any other purpose.</p>
+
+            <h3>8. Location Data</h3>
+            <p>Your store location is used to show your shop to nearby customers, calculate delivery distance and assign delivery partners. We do not track your personal location in the background.</p>
+
+            <h3>9. Notifications & Communication</h3>
+            <p>We send new-order alerts, payout updates, wallet and subscription reminders, and account messages through push notifications, SMS and email. Order alerts are needed to run your shop and cannot be turned off while your shop is open.</p>
+
+            <h3>10. Sharing with Third Parties</h3>
+            <p>We never sell your business or personal data. We share only what is needed with payment gateways and banks (for settlements), delivery partners (for pickup), and government authorities when required by law.</p>
+
+            <h3>11. Your Rights</h3>
+            <p>You can view and update your store details, bank details and documents at any time from your Seller profile. You can ask for a copy of your data or for your account to be closed by contacting us.</p>
+
+            <h3>12. Changes to This Policy</h3>
+            <p>We may update this Privacy Policy from time to time. Any change will be shown on this page with the updated date. Continuing to use the Seller app after a change means you accept the updated policy.</p>
+
+            <h3>13. Contact Us</h3>
+            <p>For any question, complaint or data request about your privacy, contact us at:</p>
+            <ul>
+                <li><strong>Address:</strong> Chandkhed, Maharashtra</li>
+                <li><strong>Phone:</strong> 93261 46929</li>
+                <li><strong>Email:</strong> gauravdeshmukh050798@gmail.com</li>
+            </ul>`,
         },
         delivery: {
             title: 'Delivery Partner Privacy Policy',
@@ -111,7 +169,36 @@ const DEFAULTS = {
             <p>Customers are shown only your first name and live delivery route while their order is active. After an order is completed, your contact details are masked and not retained by the customer.</p>
 
             <h3>5. Your Rights & Safety</h3>
-            <p>You have the right to view your payout history, update your vehicle info, and request data deletion upon termination of your delivery partnership through Rider Support.</p>`,
+            <p>You have the right to view your payout history, update your vehicle info, and request data deletion upon termination of your delivery partnership through Rider Support.</p>
+
+            <h3>6. Onboarding Fee, Subscription & Earnings Records</h3>
+            <p>We keep records of your onboarding fee, daily subscription payments, completed trips, earnings, incentives, COD cash collected and deposited, and payouts made to your bank account. These records are used to calculate your earnings correctly and to resolve any payment query.</p>
+
+            <h3>7. Delivery Proof & Photos</h3>
+            <p>At pickup and delivery we may collect a delivery OTP, a photo of the package or hand-over, and the time and location of the hand-over. This is used only as proof of delivery and to resolve customer complaints.</p>
+
+            <h3>8. Customer Information You Receive</h3>
+            <p>While an order is active, you can see the customer's name, delivery address and contact option. You must use these details only to complete the delivery, and must not save, share or use them after the order is completed.</p>
+
+            <h3>9. Notifications & Communication</h3>
+            <p>We send new trip requests, order updates, payout alerts and account messages through push notifications, SMS and calls. Trip alerts are needed while you are Online and cannot be turned off during duty.</p>
+
+            <h3>10. Device & Permissions</h3>
+            <p>The app asks for location, camera and notification permissions only when a feature needs them. You can change these permissions from your phone settings, but some delivery features may stop working without them.</p>
+
+            <h3>11. Data Retention</h3>
+            <p>We keep your profile and documents while your partnership is active. Trip, earnings and payment records are kept for the period required under Indian tax and accounting laws, even after your account is closed.</p>
+
+            <h3>12. Changes to This Policy</h3>
+            <p>We may update this Privacy Policy from time to time. Any change will be shown on this page with the updated date. Continuing to use the Delivery Partner app after a change means you accept the updated policy.</p>
+
+            <h3>13. Contact Us</h3>
+            <p>For any question, complaint or data request about your privacy, contact us at:</p>
+            <ul>
+                <li><strong>Address:</strong> Chandkhed, Maharashtra</li>
+                <li><strong>Phone:</strong> 93261 46929</li>
+                <li><strong>Email:</strong> gauravdeshmukh050798@gmail.com</li>
+            </ul>`,
         },
     },
 };
