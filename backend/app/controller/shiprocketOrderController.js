@@ -3,6 +3,19 @@ import {
   processTrackingWebhook,
   confirmDeliveryByCustomer,
   forceMarkDelivered,
+  createShiprocketOrderFromDb,
+  updateShiprocketOrderFromDb,
+  updateShiprocketDeliveryAddress,
+  cancelShiprocketOrder,
+  assignShiprocketAwb,
+  createShiprocketReturn,
+  createShiprocketExchange,
+  updateShiprocketReturn,
+  getShiprocketOrderDetails,
+  listShiprocketOrders,
+  listShiprocketReturns,
+  exportShiprocketOrders,
+  logoutShiprocketToken,
 } from "../services/shiprocketWorkflowService.js";
 import { requireCanonicalOrderId } from "../utils/orderLookup.js";
 import logger from "../services/logger.js";
@@ -49,6 +62,85 @@ export const confirmOrderReceived = async (req, res) => {
     return handleResponse(res, error.statusCode || 500, error.message);
   }
 };
+
+// Shared wrapper for the Shiprocket admin/customer endpoints below.
+const shiprocketAction = (message, run) => async (req, res) => {
+  try {
+    const result = await run(req);
+    return handleResponse(res, 200, message, result);
+  } catch (error) {
+    if (!error.statusCode || error.statusCode >= 500) {
+      logger.error(`[shiprocketOrderController] ${message} failed: ${error.message}`);
+    }
+    return handleResponse(res, error.statusCode || 500, error.message);
+  }
+};
+
+const isAdmin = (req) => String(req.user?.role || "").toLowerCase() === "admin";
+
+export const createShiprocketOrder = shiprocketAction("Order created on Shiprocket", (req) =>
+  createShiprocketOrderFromDb(req.params.id),
+);
+
+export const updateShiprocketOrder = shiprocketAction("Order updated on Shiprocket", (req) =>
+  updateShiprocketOrderFromDb(req.params.id),
+);
+
+// Customers may change only their own order's address; admin any order.
+export const updateShiprocketAddress = shiprocketAction("Delivery address updated", (req) =>
+  updateShiprocketDeliveryAddress(req.params.id, req.body || {}, {
+    customerId: isAdmin(req) ? undefined : req.user.id,
+  }),
+);
+
+export const cancelShiprocket = shiprocketAction("Order cancelled on Shiprocket", (req) =>
+  cancelShiprocketOrder(req.params.id),
+);
+
+export const assignShiprocketAwbForOrder = shiprocketAction("AWB assigned", (req) =>
+  assignShiprocketAwb(req.params.id, {
+    courierId: req.body?.courierId,
+    type: req.body?.type,
+  }),
+);
+
+export const createShiprocketReturnOrder = shiprocketAction("Return order created", (req) =>
+  createShiprocketReturn(req.params.id),
+);
+
+export const createShiprocketExchangeOrder = shiprocketAction("Exchange order created", (req) =>
+  createShiprocketExchange(req.params.id, { returnReason: req.body?.returnReason }),
+);
+
+export const updateShiprocketReturnOrder = shiprocketAction("Return order updated", (req) =>
+  updateShiprocketReturn(req.params.id, req.body || {}),
+);
+
+export const getShiprocketOrder = shiprocketAction("Shiprocket order details", (req) =>
+  getShiprocketOrderDetails(req.params.id),
+);
+
+export const listShiprocketOrdersHandler = shiprocketAction("Shiprocket orders", (req) =>
+  listShiprocketOrders(req.query || {}),
+);
+
+export const listShiprocketReturnsHandler = shiprocketAction("Shiprocket return orders", (req) =>
+  listShiprocketReturns(req.query || {}),
+);
+
+export const exportShiprocketOrdersHandler = shiprocketAction(
+  "Export started, Shiprocket will email the CSV link",
+  (req) =>
+    exportShiprocketOrders({
+      from: req.body?.from,
+      to: req.body?.to,
+      dateType: req.body?.dateType,
+    }),
+);
+
+export const logoutShiprocket = shiprocketAction("Shiprocket token logged out", () =>
+  logoutShiprocketToken(),
+);
 
 export const forceOrderDelivered = async (req, res) => {
   try {

@@ -528,6 +528,18 @@ export async function placeOrderAtomic({
         : [],
     );
 
+    // E-commerce orders ship via Shiprocket, which needs a 6-digit pincode
+    // in the delivery address. Quick commerce is not affected.
+    const hasEcommerceSeller = [...sellerBusinessTypeById.values()].includes("ecommerce");
+    if (hasEcommerceSeller && orderType !== "takeaway") {
+      const addressText = `${normalizedAddress?.address || ""} ${normalizedAddress?.city || ""}`;
+      if (!/\b\d{6}\b/.test(addressText)) {
+        const error = new Error("Please add a 6-digit pincode to your delivery address to place this order.");
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
     // Direct payment: every seller in the checkout must have payment details (QR / UPI / bank).
     const sellerPaymentDetailsById = new Map();
     if (paymentMode === "DIRECT") {

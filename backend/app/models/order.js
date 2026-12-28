@@ -438,6 +438,15 @@ const orderSchema = new mongoose.Schema(
       ],
       pickupScheduledAt: Date,
       pickupTokenNumber: String,
+      // Shiprocket cancel / return / exchange bookkeeping (ecommerce only).
+      cancelledAt: Date,
+      returnShiprocketOrderId: String,
+      returnShipmentId: String,
+      returnAwbCode: String,
+      returnCreatedAt: Date,
+      exchangeShiprocketOrderId: String,
+      exchangeShipmentId: String,
+      exchangeCreatedAt: Date,
     },
 
     // Ecommerce "Delivered" requires explicit customer confirmation (or an

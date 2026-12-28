@@ -1,6 +1,7 @@
 import Order from "../models/order.js";
 import { WORKFLOW_STATUS, legacyStatusFromWorkflow } from "../constants/orderWorkflow.js";
 import { pushOrder, assignAwb, generatePickup } from "./shiprocketService.js";
+import * as shiprocketApi from "./shiprocketService.js";
 import { emitOrderStatusUpdate } from "./orderSocketEmitter.js";
 import { requireCanonicalOrderId } from "../utils/orderLookup.js";
 import logger from "./logger.js";
@@ -36,9 +37,36 @@ function getPickupLocationNickname() {
   return nickname;
 }
 
+// Shiprocket wants a plain 10-digit Indian mobile number.
+function normalizePhone(phone = "") {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+/**
+ * Fills billing_city / billing_state from the pincode via Shiprocket's
+ * postcode lookup — Order.address has no state field, and Shiprocket
+ * rejects orders without one. Best effort: on any failure the payload is
+ * returned unchanged.
+ */
+export async function enrichPayloadFromPincode(payload, prefix = "billing") {
+  const pincode = payload?.[`${prefix}_pincode`];
+  if (!pincode) return payload;
+  try {
+    const result = await shiprocketApi.getPostcodeDetails(pincode);
+    const details = result?.postcode_details || {};
+    if (details.city) payload[`${prefix}_city`] = details.city;
+    if (details.state) payload[`${prefix}_state`] = details.state;
+  } catch (error) {
+    logger.warn(`[shiprocketWorkflowService] Pincode lookup failed for ${pincode}: ${error.message}`);
+  }
+  return payload;
+}
+
 export function buildShiprocketOrderPayload(order) {
   const address = order.address || {};
-  const pincode = extractPincode(address.address);
+  // Checkout stores the pincode inside `city` ("Pune 410501"), so look in both.
+  const pincode = extractPincode(`${address.address || ""} ${address.city || ""}`);
   const subTotal = order.paymentBreakdown?.productSubtotal || order.pricing?.subtotal || 0;
 
   return {
@@ -53,7 +81,7 @@ export function buildShiprocketOrderPayload(order) {
     billing_state: address.state || "",
     billing_country: "India",
     billing_email: order.customerEmail || "customer@example.com",
-    billing_phone: address.phone || "",
+    billing_phone: normalizePhone(address.phone),
     shipping_is_billing: true,
     order_items: (order.items || []).map((item) => ({
       name: item.name || "Item",
@@ -97,7 +125,7 @@ export async function handleSellerAccept(order) {
   const orderId = order.orderId;
 
   try {
-    const payload = buildShiprocketOrderPayload(order);
+    const payload = await enrichPayloadFromPincode(buildShiprocketOrderPayload(order));
     const pushResult = await pushOrder(payload);
 
     const shipmentId = pushResult?.shipment_id;
@@ -341,4 +369,508 @@ export async function sellerAcceptAtomic(sellerId, orderId) {
   });
 
   return updated;
+}
+
+// ---------------------------------------------------------------------------
+// DB-driven Shiprocket operations (admin panel + customer address change).
+// Each one loads the Order from MongoDB, builds the Shiprocket payload from
+// it, and saves Shiprocket's answer back on order.shipment.
+// ---------------------------------------------------------------------------
+
+function httpError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+function shiprocketErrorMessage(error) {
+  const data = error?.response?.data;
+  if (data?.errors && typeof data.errors === "object") {
+    return Object.values(data.errors).flat().join(", ");
+  }
+  return data?.message || error?.message || "Request failed";
+}
+
+// Turns a Shiprocket HTTP failure into a clean 400/502 with Shiprocket's message.
+async function callShiprocket(fn) {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error.statusCode) throw error;
+    const status = error.response?.status;
+    throw httpError(status && status < 500 ? 400 : 502, `Shiprocket: ${shiprocketErrorMessage(error)}`);
+  }
+}
+
+async function loadEcommerceOrder(routeParam, { customerId } = {}) {
+  const orderId = await requireCanonicalOrderId(routeParam);
+  const query = { orderId };
+  if (customerId) query.customer = customerId;
+  const order = await Order.findOne(query).populate("customer", "email").lean();
+  if (!order) throw httpError(404, "Order not found");
+  if (order.businessType !== "ecommerce") {
+    throw httpError(400, "Shiprocket is used only for e-commerce orders");
+  }
+  return { ...order, customerEmail: order.customerEmail || order.customer?.email || undefined };
+}
+
+function requireShiprocketOrder(order) {
+  if (!order.shipment?.shiprocketOrderId) {
+    throw httpError(409, "Order is not created on Shiprocket yet");
+  }
+}
+
+function splitName(fullName = "") {
+  const parts = String(fullName || "").trim().split(/\s+/).filter(Boolean);
+  return { first: parts[0] || "Customer", last: parts.slice(1).join(" ") };
+}
+
+function toNumber(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function todayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function getPickupLocation() {
+  const nickname = getPickupLocationNickname();
+  const result = await shiprocketApi.listPickupLocations();
+  const list = result?.data?.shipping_address || [];
+  const match = list.find(
+    (loc) => String(loc.pickup_location || "").toLowerCase() === nickname.toLowerCase(),
+  );
+  if (!match) throw httpError(500, `Pickup location "${nickname}" not found on Shiprocket`);
+  return match;
+}
+
+async function getChannelId() {
+  try {
+    const result = await shiprocketApi.listChannels();
+    return result?.data?.[0]?.id;
+  } catch {
+    return undefined;
+  }
+}
+
+async function buildEnrichedPayload(order) {
+  return enrichPayloadFromPincode(buildShiprocketOrderPayload(order));
+}
+
+const RETURNABLE_STATUSES = [
+  WORKFLOW_STATUS.DELIVERED_PENDING_CONFIRMATION,
+  WORKFLOW_STATUS.DELIVERED,
+];
+
+const ADDRESS_LOCKED_STATUSES = [
+  WORKFLOW_STATUS.SHIPPED,
+  WORKFLOW_STATUS.IN_TRANSIT,
+  WORKFLOW_STATUS.OUT_FOR_DELIVERY_COURIER,
+  WORKFLOW_STATUS.DELIVERED_PENDING_CONFIRMATION,
+  WORKFLOW_STATUS.DELIVERED,
+  WORKFLOW_STATUS.RTO,
+  WORKFLOW_STATUS.CANCELLED,
+];
+
+/** Create Custom Order — manual retry for an accepted order whose push failed. */
+export async function createShiprocketOrderFromDb(routeParam) {
+  const order = await loadEcommerceOrder(routeParam);
+  if (order.shipment?.shiprocketOrderId) {
+    throw httpError(409, "Order is already created on Shiprocket");
+  }
+  if (order.workflowStatus !== WORKFLOW_STATUS.SELLER_ACCEPTED) {
+    throw httpError(409, "Order must be accepted by the seller first");
+  }
+
+  const payload = await buildEnrichedPayload(order);
+  const result = await callShiprocket(() => shiprocketApi.pushOrder(payload));
+  if (!result?.order_id) {
+    throw httpError(400, `Shiprocket: ${result?.message || "order was not created"}`);
+  }
+
+  const extraSet = { "shipment.shiprocketOrderId": String(result.order_id) };
+  if (result.shipment_id) extraSet["shipment.shipmentId"] = String(result.shipment_id);
+  const updated = await transitionTo(order.orderId, WORKFLOW_STATUS.SHIPMENT_CREATED, extraSet);
+
+  emitOrderStatusUpdate(
+    order.orderId,
+    { workflowStatus: WORKFLOW_STATUS.SHIPMENT_CREATED },
+    updated?.customer,
+  );
+  return { order: updated, shiprocket: result };
+}
+
+/** Update Order — re-sends the order (items/amounts) from the DB, before AWB. */
+export async function updateShiprocketOrderFromDb(routeParam) {
+  const order = await loadEcommerceOrder(routeParam);
+  requireShiprocketOrder(order);
+  if (order.shipment?.awbCode) {
+    throw httpError(409, "Order can't be updated after the AWB is assigned");
+  }
+  const payload = await buildEnrichedPayload(order);
+  const result = await callShiprocket(() => shiprocketApi.updateOrder(payload));
+  return { order, shiprocket: result };
+}
+
+/**
+ * Update Customer Delivery Address — saves the new address on the order and,
+ * when the order is already on Shiprocket, updates it there first.
+ */
+export async function updateShiprocketDeliveryAddress(routeParam, input = {}, { customerId } = {}) {
+  const order = await loadEcommerceOrder(routeParam, { customerId });
+  if (ADDRESS_LOCKED_STATUSES.includes(order.workflowStatus) || order.shipment?.cancelledAt) {
+    throw httpError(409, "Delivery address can't be changed now");
+  }
+
+  const name = String(input.name || "").trim();
+  const phone = normalizePhone(input.phone);
+  const line1 = String(input.address || "").trim();
+  const line2 = String(input.address2 || input.landmark || "").trim();
+  const pincode = String(input.pincode || "").trim();
+  const alternatePhone = normalizePhone(input.alternatePhone);
+
+  if (!name) throw httpError(400, "Name is required");
+  if (!/^\d{10}$/.test(phone)) throw httpError(400, "Enter a valid 10-digit phone number");
+  if (!line1) throw httpError(400, "Address is required");
+  if (!/^\d{6}$/.test(pincode)) throw httpError(400, "Enter a valid 6-digit pincode");
+
+  const location = {
+    shipping_pincode: pincode,
+    shipping_city: String(input.city || "").trim(),
+    shipping_state: String(input.state || "").trim(),
+  };
+  await enrichPayloadFromPincode(location, "shipping");
+  if (!location.shipping_city || !location.shipping_state) {
+    throw httpError(400, "Could not find city/state for this pincode");
+  }
+
+  let shiprocketResult = null;
+  if (order.shipment?.shiprocketOrderId) {
+    const payload = {
+      order_id: Number(order.shipment.shiprocketOrderId),
+      shipping_customer_name: name,
+      shipping_phone: phone,
+      shipping_address: line1,
+      shipping_address_2: line2,
+      shipping_city: location.shipping_city,
+      shipping_state: location.shipping_state,
+      shipping_country: "India",
+      shipping_pincode: pincode,
+    };
+    if (order.customerEmail) payload.shipping_email = order.customerEmail;
+    if (/^\d{10}$/.test(alternatePhone)) payload.billing_alternate_phone = alternatePhone;
+    shiprocketResult = await callShiprocket(() => shiprocketApi.updateDeliveryAddress(payload));
+  }
+
+  // Same shape checkout writes: the pincode lives inside `city`.
+  const updated = await Order.findOneAndUpdate(
+    { orderId: order.orderId },
+    {
+      $set: {
+        "address.name": name,
+        "address.phone": phone,
+        "address.address": line1,
+        "address.landmark": line2,
+        "address.city": `${location.shipping_city} ${pincode}`,
+      },
+    },
+    { new: true },
+  );
+  return { order: updated, shiprocket: shiprocketResult };
+}
+
+/** Cancel an Order on Shiprocket (also cancels the courier booking if any). */
+export async function cancelShiprocketOrder(routeParam) {
+  const order = await loadEcommerceOrder(routeParam);
+  requireShiprocketOrder(order);
+  if (order.shipment?.cancelledAt) {
+    throw httpError(409, "Order is already cancelled on Shiprocket");
+  }
+  const result = await callShiprocket(() =>
+    shiprocketApi.cancelOrders([Number(order.shipment.shiprocketOrderId)]),
+  );
+  const updated = await Order.findOneAndUpdate(
+    { orderId: order.orderId },
+    { $set: { "shipment.cancelledAt": new Date(), "shipment.trackingStatus": "CANCELLED" } },
+    { new: true },
+  );
+  return { order: updated, shiprocket: result };
+}
+
+/**
+ * Generate AWB for Shipment — forward shipment, or the return shipment when
+ * type === "return". Books the courier and charges the Shiprocket wallet.
+ */
+export async function assignShiprocketAwb(routeParam, { courierId, type } = {}) {
+  const order = await loadEcommerceOrder(routeParam);
+  const isReturn = type === "return";
+  const shipmentId = isReturn ? order.shipment?.returnShipmentId : order.shipment?.shipmentId;
+
+  if (!shipmentId) {
+    throw httpError(409, isReturn ? "Create the return order first" : "Order is not created on Shiprocket yet");
+  }
+  if (isReturn ? order.shipment?.returnAwbCode : order.shipment?.awbCode) {
+    throw httpError(409, "AWB is already assigned");
+  }
+
+  const args = { shipmentId: Number(shipmentId), courierId: courierId ? Number(courierId) : undefined };
+  const result = await callShiprocket(() =>
+    isReturn ? shiprocketApi.assignReturnAwb(args) : shiprocketApi.assignAwb(args),
+  );
+  const awbData = result?.response?.data || result || {};
+  if (!awbData.awb_code) {
+    throw httpError(
+      400,
+      `Shiprocket: ${awbData.awb_assign_error || result?.message || "AWB was not assigned"}`,
+    );
+  }
+
+  const set = isReturn
+    ? { "shipment.returnAwbCode": awbData.awb_code }
+    : {
+        "shipment.awbCode": awbData.awb_code,
+        "shipment.courierName": awbData.courier_name,
+        "shipment.courierId": awbData.courier_company_id,
+      };
+  const updated = await Order.findOneAndUpdate({ orderId: order.orderId }, { $set: set }, { new: true });
+  return { order: updated, shiprocket: result };
+}
+
+/** Create a Return Order — customer address -> our pickup location (warehouse). */
+export async function createShiprocketReturn(routeParam) {
+  const order = await loadEcommerceOrder(routeParam);
+  if (!RETURNABLE_STATUSES.includes(order.workflowStatus)) {
+    throw httpError(409, "Only delivered orders can be returned");
+  }
+  if (order.shipment?.returnShiprocketOrderId) {
+    throw httpError(409, "Return order already created");
+  }
+
+  const base = await buildEnrichedPayload(order);
+  const warehouse = await callShiprocket(getPickupLocation);
+  const channelId = await getChannelId();
+  const customer = splitName(base.billing_customer_name);
+
+  const payload = {
+    order_id: `${order.orderId}-R`,
+    order_date: todayDate(),
+    pickup_customer_name: customer.first,
+    pickup_last_name: customer.last,
+    pickup_address: base.billing_address,
+    pickup_address_2: order.address?.landmark || "",
+    pickup_city: base.billing_city,
+    pickup_state: base.billing_state,
+    pickup_country: "India",
+    pickup_pincode: base.billing_pincode,
+    pickup_email: base.billing_email,
+    pickup_phone: base.billing_phone,
+    pickup_isd_code: "91",
+    shipping_customer_name: warehouse.name || warehouse.pickup_location,
+    shipping_last_name: "",
+    shipping_address: warehouse.address,
+    shipping_address_2: warehouse.address_2 || "",
+    shipping_city: warehouse.city,
+    shipping_country: warehouse.country || "India",
+    shipping_pincode: warehouse.pin_code,
+    shipping_state: warehouse.state,
+    shipping_email: warehouse.email,
+    shipping_isd_code: "91",
+    shipping_phone: normalizePhone(warehouse.phone),
+    order_items: base.order_items.map((item) => ({ ...item, discount: 0, qc_enable: false })),
+    payment_method: "PREPAID",
+    total_discount: 0,
+    sub_total: base.sub_total,
+    length: DEFAULT_PACKAGE_DIMENSIONS_CM.length,
+    breadth: DEFAULT_PACKAGE_DIMENSIONS_CM.breadth,
+    height: DEFAULT_PACKAGE_DIMENSIONS_CM.height,
+    weight: DEFAULT_PACKAGE_WEIGHT_KG,
+  };
+  if (channelId) payload.channel_id = channelId;
+
+  const result = await callShiprocket(() => shiprocketApi.createReturnOrder(payload));
+  if (!result?.order_id) {
+    throw httpError(400, `Shiprocket: ${result?.message || "return order was not created"}`);
+  }
+
+  const set = {
+    "shipment.returnShiprocketOrderId": String(result.order_id),
+    "shipment.returnCreatedAt": new Date(),
+  };
+  if (result.shipment_id) set["shipment.returnShipmentId"] = String(result.shipment_id);
+  const updated = await Order.findOneAndUpdate({ orderId: order.orderId }, { $set: set }, { new: true });
+  return { order: updated, shiprocket: result };
+}
+
+/** Create Exchange Order — same items picked up from and re-shipped to the customer. */
+export async function createShiprocketExchange(routeParam, { returnReason } = {}) {
+  const order = await loadEcommerceOrder(routeParam);
+  requireShiprocketOrder(order);
+  if (!RETURNABLE_STATUSES.includes(order.workflowStatus)) {
+    throw httpError(409, "Only delivered orders can be exchanged");
+  }
+  if (order.shipment?.exchangeCreatedAt) {
+    throw httpError(409, "Exchange order already created");
+  }
+
+  const base = await buildEnrichedPayload(order);
+  const warehouse = await callShiprocket(getPickupLocation);
+  const channelId = await getChannelId();
+  const details = await callShiprocket(() =>
+    shiprocketApi.getOrderDetails(order.shipment.shiprocketOrderId),
+  );
+  const products = details?.data?.products || [];
+  const customer = splitName(base.billing_customer_name);
+
+  const buyer = (prefix) => ({
+    [`${prefix}_first_name`]: customer.first,
+    [`${prefix}_last_name`]: customer.last,
+    [`${prefix}_email`]: base.billing_email,
+    [`${prefix}_address`]: base.billing_address,
+    [`${prefix}_address_2`]: order.address?.landmark || "",
+    [`${prefix}_city`]: base.billing_city,
+    [`${prefix}_state`]: base.billing_state,
+    [`${prefix}_country`]: "India",
+    [`${prefix}_phone`]: base.billing_phone,
+    [`${prefix}_pincode`]: base.billing_pincode,
+  });
+
+  const payload = {
+    order_items: base.order_items.map((item) => {
+      const match = products.find((p) => String(p.sku) === String(item.sku)) || {};
+      return {
+        name: item.name,
+        selling_price: item.selling_price,
+        units: item.units,
+        sku: item.sku,
+        hsn: "",
+        brand: "",
+        color: "",
+        exchange_item_id: match.id ? String(match.id) : "",
+        exchange_item_name: item.name,
+        exchange_item_sku: item.sku,
+        qc_enable: false,
+      };
+    }),
+    ...buyer("buyer_pickup"),
+    ...buyer("buyer_shipping"),
+    seller_pickup_location_id: warehouse.id,
+    seller_shipping_location_id: warehouse.id,
+    exchange_order_id: `${order.orderId}-EX`,
+    return_order_id: `${order.orderId}-EXR`,
+    payment_method: "prepaid",
+    order_date: todayDate(),
+    existing_order_id: order.orderId,
+    return_reason: toNumber(returnReason, 29),
+    sub_total: base.sub_total,
+    total_discount: 0,
+    exchange_length: DEFAULT_PACKAGE_DIMENSIONS_CM.length,
+    exchange_breadth: DEFAULT_PACKAGE_DIMENSIONS_CM.breadth,
+    exchange_height: DEFAULT_PACKAGE_DIMENSIONS_CM.height,
+    exchange_weight: DEFAULT_PACKAGE_WEIGHT_KG,
+    return_length: DEFAULT_PACKAGE_DIMENSIONS_CM.length,
+    return_breadth: DEFAULT_PACKAGE_DIMENSIONS_CM.breadth,
+    return_height: DEFAULT_PACKAGE_DIMENSIONS_CM.height,
+    return_weight: DEFAULT_PACKAGE_WEIGHT_KG,
+    qc_check: "false",
+  };
+  if (channelId) payload.channel_id = channelId;
+
+  const result = await callShiprocket(() => shiprocketApi.createExchangeOrder(payload));
+  if (result?.success === false) {
+    throw httpError(400, `Shiprocket: ${result?.message || "exchange order was not created"}`);
+  }
+
+  const data = result?.data || result || {};
+  const set = { "shipment.exchangeCreatedAt": new Date() };
+  const exchangeOrderId = data.exchange_order_id ?? data.order_id;
+  const exchangeShipmentId = data.exchange_shipment_id ?? data.shipment_id;
+  if (exchangeOrderId) set["shipment.exchangeShiprocketOrderId"] = String(exchangeOrderId);
+  if (exchangeShipmentId) set["shipment.exchangeShipmentId"] = String(exchangeShipmentId);
+  const updated = await Order.findOneAndUpdate({ orderId: order.orderId }, { $set: set }, { new: true });
+  return { order: updated, shiprocket: result };
+}
+
+/** Update Return Order — package size/weight or warehouse of the return. */
+export async function updateShiprocketReturn(routeParam, input = {}) {
+  const order = await loadEcommerceOrder(routeParam);
+  if (!order.shipment?.returnShiprocketOrderId) {
+    throw httpError(409, "Return order is not created yet");
+  }
+  const action =
+    Array.isArray(input.action) && input.action.length
+      ? input.action.map((a) => String(a))
+      : ["product_details"];
+
+  const payload = {
+    order_id: order.shipment.returnShiprocketOrderId,
+    action,
+    length: toNumber(input.length, DEFAULT_PACKAGE_DIMENSIONS_CM.length),
+    breadth: toNumber(input.breadth, DEFAULT_PACKAGE_DIMENSIONS_CM.breadth),
+    height: toNumber(input.height, DEFAULT_PACKAGE_DIMENSIONS_CM.height),
+    weight: toNumber(input.weight, DEFAULT_PACKAGE_WEIGHT_KG),
+  };
+  if (input.returnWarehouseId) payload.return_warehouse_id = Number(input.returnWarehouseId);
+
+  const result = await callShiprocket(() => shiprocketApi.updateReturnOrder(payload));
+  if (result?.success === false) {
+    throw httpError(400, `Shiprocket: ${result?.message || "return order was not updated"}`);
+  }
+  return { order, shiprocket: result };
+}
+
+/** Get Specific Order Details — by our order id, read live from Shiprocket. */
+export async function getShiprocketOrderDetails(routeParam) {
+  const order = await loadEcommerceOrder(routeParam);
+  requireShiprocketOrder(order);
+  const result = await callShiprocket(() =>
+    shiprocketApi.getOrderDetails(order.shipment.shiprocketOrderId),
+  );
+  return { order, shiprocket: result };
+}
+
+const LIST_ORDER_PARAMS = [
+  "page", "per_page", "sort", "sort_by", "to", "from", "filter", "filter_by",
+  "search", "pickup_location", "channel_id", "updated_from", "updated_to",
+];
+
+function pickParams(query = {}, allowed = []) {
+  const params = {};
+  for (const key of allowed) {
+    if (query[key] !== undefined && query[key] !== "") params[key] = String(query[key]);
+  }
+  return params;
+}
+
+/** Get All Orders on the Shiprocket account. */
+export async function listShiprocketOrders(query = {}) {
+  return callShiprocket(() => shiprocketApi.listOrders(pickParams(query, LIST_ORDER_PARAMS)));
+}
+
+/** Get All Return Orders on the Shiprocket account. */
+export async function listShiprocketReturns(query = {}) {
+  return callShiprocket(() =>
+    shiprocketApi.listReturnOrders(pickParams(query, ["page", "per_page", "search"])),
+  );
+}
+
+/** Export your orders — Shiprocket emails the CSV link to the account email. */
+export async function exportShiprocketOrders({ from, to, dateType } = {}) {
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+  if (!isDate(from) || !isDate(to)) {
+    throw httpError(400, "from and to dates are required (YYYY-MM-DD)");
+  }
+  return callShiprocket(() =>
+    shiprocketApi.exportOrders({
+      action: "all_orders",
+      from,
+      to,
+      date_type: dateType === "date_updated_at" ? "date_updated_at" : "date_created_at",
+    }),
+  );
+}
+
+/** Token Logout — invalidates the cached Shiprocket token. */
+export async function logoutShiprocketToken() {
+  return callShiprocket(() => shiprocketApi.logoutAuthToken());
 }

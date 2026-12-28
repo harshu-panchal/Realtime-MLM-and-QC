@@ -25,6 +25,7 @@ const {
   generatePickup,
   trackShipment,
 } = await import("../app/services/shiprocketService.js");
+const shiprocket = await import("../app/services/shiprocketService.js");
 
 describe("shiprocketService", () => {
   beforeEach(() => {
@@ -112,6 +113,50 @@ describe("shiprocketService", () => {
     // Second attempt uses the refreshed token.
     expect(mockAxiosCallable).toHaveBeenLastCalledWith(
       expect.objectContaining({ headers: { Authorization: "Bearer sr-token-refreshed" } }),
+    );
+  });
+
+  it.each([
+    ["updateOrder", () => shiprocket.updateOrder({ order_id: "ORD-1" }), "post", "/orders/update/adhoc"],
+    ["updateDeliveryAddress", () => shiprocket.updateDeliveryAddress({ order_id: 1 }), "post", "/orders/address/update"],
+    ["cancelOrders", () => shiprocket.cancelOrders([1]), "post", "/orders/cancel"],
+    ["listOrders", () => shiprocket.listOrders({ page: 2 }), "get", "/orders?page=2"],
+    ["getOrderDetails", () => shiprocket.getOrderDetails(55), "get", "/orders/show/55"],
+    ["exportOrders", () => shiprocket.exportOrders({ action: "all_orders" }), "post", "/orders/export"],
+    ["createReturnOrder", () => shiprocket.createReturnOrder({ order_id: "R1" }), "post", "/orders/create/return"],
+    ["createExchangeOrder", () => shiprocket.createExchangeOrder({}), "post", "/orders/create/exchange"],
+    ["updateReturnOrder", () => shiprocket.updateReturnOrder({ order_id: "1" }), "post", "/orders/edit"],
+    ["listReturnOrders", () => shiprocket.listReturnOrders(), "get", "/orders/processing/return"],
+    ["getPostcodeDetails", () => shiprocket.getPostcodeDetails("410501"), "get", "/open/postcode/details?postcode=410501"],
+  ])("%s calls the right Shiprocket endpoint", async (_name, call, method, path) => {
+    mockAxiosCallable.mockResolvedValue({ data: { ok: true } });
+    await call();
+    expect(mockAxiosCallable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method,
+        url: expect.stringMatching(new RegExp(`${path.replace(/[?]/g, "\\?")}$`)),
+      }),
+    );
+  });
+
+  it("assignReturnAwb sends is_return: 1", async () => {
+    mockAxiosCallable.mockResolvedValue({ data: {} });
+    await shiprocket.assignReturnAwb({ shipmentId: 9 });
+    expect(mockAxiosCallable).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { shipment_id: 9, is_return: 1 } }),
+    );
+  });
+
+  it("logoutAuthToken posts to /auth/logout with the bearer token", async () => {
+    mockAxiosPost
+      .mockResolvedValueOnce({ data: { token: "sr-token-123" } })
+      .mockResolvedValueOnce({ data: { message: "logged out" } });
+    const result = await shiprocket.logoutAuthToken();
+    expect(result).toEqual({ message: "logged out" });
+    expect(mockAxiosPost).toHaveBeenLastCalledWith(
+      expect.stringContaining("/auth/logout"),
+      null,
+      { headers: { Authorization: "Bearer sr-token-123" } },
     );
   });
 

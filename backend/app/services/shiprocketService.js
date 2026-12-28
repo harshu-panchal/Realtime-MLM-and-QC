@@ -101,3 +101,100 @@ export async function generatePickup({ shipmentId } = {}) {
 export async function trackShipment({ awbCode } = {}) {
   return shiprocketRequest("get", `/courier/track/awb/${encodeURIComponent(awbCode)}`);
 }
+
+/**
+ * Token Logout (POST /auth/logout): invalidates the current token on
+ * Shiprocket and drops it from our cache, so the next call logs in again.
+ */
+export async function logoutAuthToken() {
+  const key = buildKey("shiprocket", "auth", "token");
+  const token = await getAuthToken();
+  try {
+    const response = await axios.post(`${getBaseUrl()}/auth/logout`, null, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return response.data || { message: "Token invalidated" };
+  } finally {
+    await invalidate(key);
+  }
+}
+
+/** Update Order (POST /orders/update/adhoc): same payload shape as create. */
+export async function updateOrder(payload) {
+  return shiprocketRequest("post", "/orders/update/adhoc", payload);
+}
+
+/** Update Customer Delivery Address (POST /orders/address/update). */
+export async function updateDeliveryAddress(payload) {
+  return shiprocketRequest("post", "/orders/address/update", payload);
+}
+
+/** Cancel an Order (POST /orders/cancel) by Shiprocket order ids. */
+export async function cancelOrders(ids = []) {
+  return shiprocketRequest("post", "/orders/cancel", { ids });
+}
+
+/** Generate AWB for a return shipment (is_return: 1). */
+export async function assignReturnAwb({ shipmentId, courierId } = {}) {
+  const payload = { shipment_id: shipmentId, is_return: 1 };
+  if (courierId) payload.courier_id = courierId;
+  return shiprocketRequest("post", "/courier/assign/awb", payload);
+}
+
+function toQuery(params = {}) {
+  const entries = Object.entries(params).filter(
+    ([, value]) => value !== undefined && value !== null && value !== "",
+  );
+  if (!entries.length) return "";
+  return `?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()}`;
+}
+
+/** Get All Orders (GET /orders) — optional filters/pagination. */
+export async function listOrders(params = {}) {
+  return shiprocketRequest("get", `/orders${toQuery(params)}`);
+}
+
+/** Get Specific Order Details (GET /orders/show/:id) by Shiprocket order id. */
+export async function getOrderDetails(shiprocketOrderId) {
+  return shiprocketRequest("get", `/orders/show/${encodeURIComponent(shiprocketOrderId)}`);
+}
+
+/** Export your orders (POST /orders/export) — CSV link is emailed by Shiprocket. */
+export async function exportOrders(payload) {
+  return shiprocketRequest("post", "/orders/export", payload);
+}
+
+/** Create a Return Order (POST /orders/create/return). */
+export async function createReturnOrder(payload) {
+  return shiprocketRequest("post", "/orders/create/return", payload);
+}
+
+/** Create Exchange Order (POST /orders/create/exchange). */
+export async function createExchangeOrder(payload) {
+  return shiprocketRequest("post", "/orders/create/exchange", payload);
+}
+
+/** Update Return Order (POST /orders/edit). */
+export async function updateReturnOrder(payload) {
+  return shiprocketRequest("post", "/orders/edit", payload);
+}
+
+/** Get All Return Orders (GET /orders/processing/return). */
+export async function listReturnOrders(params = {}) {
+  return shiprocketRequest("get", `/orders/processing/return${toQuery(params)}`);
+}
+
+/** Pincode -> city/state lookup, used to fill address fields Shiprocket requires. */
+export async function getPostcodeDetails(postcode) {
+  return shiprocketRequest("get", `/open/postcode/details${toQuery({ postcode })}`);
+}
+
+/** Pickup locations configured in the Shiprocket panel. */
+export async function listPickupLocations() {
+  return shiprocketRequest("get", "/settings/company/pickup");
+}
+
+/** Sales channels on the Shiprocket account (returns need a channel_id). */
+export async function listChannels() {
+  return shiprocketRequest("get", "/channels");
+}
