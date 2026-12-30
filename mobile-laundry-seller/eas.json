@@ -10,7 +10,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://myrealtime.in/api",
-        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyDD05BmwVMKWlUlxKZNDr78JAqiIEaabXo"
+        "EXPO_PUBLIC_GOOGLE_MAPS_API_KEY": "AIzaSyDD05BmwVMKWlUlxKZNDr78JAqiIEaabXo",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     }
   }

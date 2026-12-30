@@ -10,6 +10,7 @@ import {
   PackageCheck,
   Pencil,
   Phone,
+  ShieldCheck,
   Store,
   User,
   Wallet,
@@ -29,12 +30,14 @@ import ShopForm from './ShopForm';
 import Documents from './Documents';
 import PayTo from './PayTo';
 import Preferences from './Preferences';
+import PrivacyPolicy from './PrivacyPolicy';
 
 const SECTIONS = {
   shop: ['Shop details', 'Name, address and location', Store],
   documents: ['Documents', 'ID proof and shop photo', FileText],
   payment: ['Payment details', 'UPI or bank account', Wallet],
   logistics: ['Pickup & delivery preferences', 'Drop-off, collection, hours and charges', PackageCheck],
+  privacy: ['Privacy Policy', 'How we use and protect your shop data', ShieldCheck],
 };
 
 /** The Profile tab (web Profile.jsx): the shop card, open switch, settings menu and log out. */
@@ -77,6 +80,7 @@ export default function Profile({ shop, act, request, onLogout }) {
         {section === 'documents' && <Documents shop={shop} />}
         {section === 'payment' && <PayTo shop={shop} act={act} />}
         {section === 'logistics' && <Preferences request={request} />}
+        {section === 'privacy' && <PrivacyPolicy />}
       </>
     );
   }

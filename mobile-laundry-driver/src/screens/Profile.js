@@ -164,6 +164,13 @@ function ProfileDetails({ driver }) {
             onPress={() => navigate('/support?tab=terms', { transition: 'forward' })}
             divider
           />
+          <ProfileLink
+            icon="shield"
+            title="Privacy Policy"
+            text="How we use and protect your data"
+            onPress={() => navigate('/privacy', { transition: 'forward' })}
+            divider
+          />
         </Card>
 
         <Pressable

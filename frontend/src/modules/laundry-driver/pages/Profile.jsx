@@ -143,6 +143,16 @@ function ProfileDetails({ driver }) {
           </span>
           <Icon name="chevron" size={18} />
         </Link>
+        <Link to="/privacy" transition="forward" className="driver-profile-link">
+          <span className="driver-profile-link__icon">
+            <Icon name="shield" size={18} />
+          </span>
+          <span className="driver-profile-link__text">
+            <strong>Privacy Policy</strong>
+            <small>How we use and protect your data</small>
+          </span>
+          <Icon name="chevron" size={18} />
+        </Link>
       </div>
 
       {/* Clearing the session sends the app back to the login screen. */}

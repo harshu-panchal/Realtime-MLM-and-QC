@@ -12,6 +12,7 @@ import Profile from './pages/Profile.jsx'
 import Verification from './pages/Verification.jsx'
 import VerificationStep from './pages/VerificationStep.jsx'
 import Support from './pages/Support.jsx'
+import Privacy from './pages/Privacy.jsx'
 
 const PUBLIC_ROUTES = { '/': Login, '/register': Register }
 const PRIVATE_ROUTES = {
@@ -21,6 +22,7 @@ const PRIVATE_ROUTES = {
   '/profile': Profile,
   '/verification': Verification,
   '/support': Support,
+  '/privacy': Privacy,
 }
 
 export default function App() {

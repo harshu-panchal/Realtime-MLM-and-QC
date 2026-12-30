@@ -6,13 +6,13 @@ module.exports = {
     name: 'Realtime Laundry Seller',
     slug: 'realtime-laundry-seller',
     scheme: 'laundaryseller',
-    version: '1.0.2',
+    version: '1.0.4',
     orientation: 'portrait',
     icon: './assets/icon.png',
     userInterfaceStyle: 'light',
     android: {
       package: 'com.realtime.laundaryseller',
-      versionCode: 3,
+      versionCode: 5,
       googleServicesFile: './google-services.json',
       adaptiveIcon: {
         foregroundImage: './assets/android-icon-foreground.png',

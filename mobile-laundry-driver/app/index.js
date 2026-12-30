@@ -19,6 +19,7 @@ import Profile from '../src/screens/Profile';
 import Verification from '../src/screens/Verification';
 import VerificationStep from '../src/screens/VerificationStep';
 import Support from '../src/screens/Support';
+import Privacy from '../src/screens/Privacy';
 
 const PUBLIC_ROUTES = { '/': Login, '/register': Register };
 const PRIVATE_ROUTES = {
@@ -28,6 +29,7 @@ const PRIVATE_ROUTES = {
   '/profile': Profile,
   '/verification': Verification,
   '/support': Support,
+  '/privacy': Privacy,
 };
 
 /** The laundry driver app (web: /driver, DriverApp.jsx). It has its own login. */

@@ -746,3 +746,10 @@ img.ls-avatar { object-fit: cover; }
 .ls-card__tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
 .ls-card__secondary { display: flex; flex-wrap: wrap; gap: 8px; }
 .ls-card__secondary > button { flex: 1 1 140px; min-height: 38px; font-size: 13px; }
+
+/* Profile → Privacy Policy */
+.ls-privacy__head { display: flex; align-items: center; gap: 12px; }
+.ls-privacy__block { display: flex; flex-direction: column; gap: 6px; }
+.laundry-seller .ls-privacy h3 { font-size: 14px; font-weight: 700; color: var(--ink); }
+.ls-privacy__text, .ls-privacy li { color: var(--muted); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.ls-card.ls-privacy ul { gap: 6px; padding-left: 18px; list-style: disc; }

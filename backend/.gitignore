@@ -15,3 +15,6 @@ private_uploads/
 
 # Release APKs stay local, never pushed
 release/*.apk
+release/*.aab
+# Everything else in release/ too (zips, copies): only code is pushed
+release/
