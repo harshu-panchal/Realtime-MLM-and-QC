@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ClipboardList, LayoutGrid, Pause, Pencil, Play, Plus, Shirt, Truck, UserRound, Wallet, X } from 'lucide-react'
 import Earnings from './Earnings.jsx'
 import Profile from './Profile.jsx'
@@ -23,8 +24,13 @@ export default function Dashboard({ data, act, request, error, onLogout }) {
   const [legacyCategories, setLegacyCategories] = useState(() => shop.categories ?? [])
   const [loadingServices, setLoadingServices] = useState(true)
   const [servicesError, setServicesError] = useState('')
+  const backTo = useLocation().state?.tab
   const [tab, setTab] = useState(() =>
-    shop.categories.some((c) => c.items.some((i) => i.available)) ? 'orders' : 'services',
+    backTo === 'profile'
+      ? 'profile'
+      : shop.categories.some((c) => c.items.some((i) => i.available))
+        ? 'orders'
+        : 'services',
   )
   const orders = useOrders(request, tab === 'orders')
 

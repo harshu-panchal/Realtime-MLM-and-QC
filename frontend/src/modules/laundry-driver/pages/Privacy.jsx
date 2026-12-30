@@ -1,11 +1,18 @@
 import Header from '../components/Header.jsx'
+import { useSession } from '../context/session.jsx'
 import { DRIVER_PRIVACY_INTRO, DRIVER_PRIVACY_SECTIONS, DRIVER_PRIVACY_UPDATED } from '../utils/privacyPolicy.js'
 
-/** Profile → Privacy Policy: how the driver app uses a partner's data. */
+/** /driver/privacy (also Profile → Privacy Policy): how the driver app uses a partner's data. Opens signed in or out. */
 export default function Privacy() {
+  const { token } = useSession()
+
   return (
     <div className="screen screen--detail driver-support-page driver-privacy-page">
-      <Header title="Privacy Policy" subtitle={`Last updated ${DRIVER_PRIVACY_UPDATED}`} fallback="/profile" />
+      <Header
+        title="Privacy Policy"
+        subtitle={`Last updated ${DRIVER_PRIVACY_UPDATED}`}
+        fallback={token ? '/profile' : '/'}
+      />
 
       <div className="driver-support-view">
         <div className="driver-support-stack">

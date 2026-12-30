@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ChevronLeft } from 'lucide-react'
 import { api } from './api.js'
+import PrivacyPolicy from './PrivacyPolicy.jsx'
 import { useLaundryPush, removeLaundryPush } from '@core/firebase/useLaundryPush'
 import Auth from './Auth.jsx'
 import Onboarding from './Onboarding.jsx'
@@ -38,6 +41,10 @@ export default function SellerApp() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const running = useRef(false)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  // /laundaryseller/privacy: the privacy policy as its own page, open signed in or out.
+  const privacyBase = pathname.match(/^(.*)\/privacy\/?$/)?.[1]
 
   const signOut = useCallback(() => {
     writeToken(null)
@@ -117,8 +124,23 @@ export default function SellerApp() {
 
   const shop = data?.shop
 
+  const leavePrivacy = () => {
+    // Back to where the link was opened from (the profile), else the app's start.
+    if (window.history.state?.idx > 0) navigate(-1)
+    else navigate(privacyBase || '/laundaryseller', { replace: true })
+  }
+
   let body
-  if (!token) body = <Auth onSignedIn={signedIn} />
+  if (privacyBase !== undefined) {
+    body = (
+      <main className="ls-page">
+        <button type="button" className="ls-back" onClick={leavePrivacy}>
+          <ChevronLeft size={18} /> Back
+        </button>
+        <PrivacyPolicy />
+      </main>
+    )
+  } else if (!token) body = <Auth onSignedIn={signedIn} />
   else if (!shop) {
     body = (
       <main className="ls-center">

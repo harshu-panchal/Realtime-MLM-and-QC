@@ -22,8 +22,9 @@ const PRIVATE_ROUTES = {
   '/profile': Profile,
   '/verification': Verification,
   '/support': Support,
-  '/privacy': Privacy,
 }
+// Open signed in or out, so /driver/privacy works as a plain link (Play Store, website).
+const OPEN_ROUTES = { '/privacy': Privacy }
 
 export default function App() {
   const { pathname, query } = useRouter()
@@ -35,12 +36,13 @@ export default function App() {
   // A push opens /requests/<id>; the list shows it, or says it is gone.
   const requestOpen = /^\/requests\/[\w-]+$/.test(pathname)
   const detail = requestOpen ? Requests : navId ? Navigate : jobId ? JobDetail : stepId ? VerificationStep : null
-  const Page = detail ?? PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname]
+  const Page = detail ?? PRIVATE_ROUTES[pathname] ?? PUBLIC_ROUTES[pathname] ?? OPEN_ROUTES[pathname]
 
   if (!Page) return <Redirect to={token ? '/jobs' : '/'} />
   const isPublic = pathname in PUBLIC_ROUTES
+  const isOpen = pathname in OPEN_ROUTES
   if (token && isPublic) return <Redirect to="/jobs" />
-  if (!token && !isPublic) return <Redirect to="/" />
+  if (!token && !isPublic && !isOpen) return <Redirect to="/" />
 
   return (
     <div className="app">

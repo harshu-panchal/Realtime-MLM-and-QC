@@ -1,11 +1,11 @@
 import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Camera, ChevronLeft, ChevronRight, FileText, LogOut, MapPin, PackageCheck, Pencil, Phone, ShieldCheck, Store, User, Wallet } from 'lucide-react'
 import Avatar from './Avatar.jsx'
 import ShopForm from './ShopForm.jsx'
 import Documents from './Documents.jsx'
 import PayTo from './PayTo.jsx'
 import Preferences from './Preferences.jsx'
-import PrivacyPolicy from './PrivacyPolicy.jsx'
 
 const SECTIONS = {
   shop: ['Shop details', 'Name, address and location', Store],
@@ -18,6 +18,14 @@ const SECTIONS = {
 export default function Profile({ shop, act, request, onLogout }) {
   const [section, setSection] = useState(null)
   const [uploading, setUploading] = useState(false)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+
+  // Privacy Policy is its own page (/laundaryseller/privacy). Mark this entry so Back lands on Profile again.
+  const openPrivacy = async () => {
+    await navigate(pathname, { replace: true, state: { tab: 'profile' } })
+    navigate(`${pathname.replace(/\/+$/, '')}/privacy`)
+  }
 
   const changePhoto = async (event) => {
     const input = event.target
@@ -46,7 +54,6 @@ export default function Profile({ shop, act, request, onLogout }) {
         {section === 'documents' && <Documents shop={shop} act={act} />}
         {section === 'payment' && <PayTo shop={shop} act={act} />}
         {section === 'logistics' && <Preferences request={request} />}
-        {section === 'privacy' && <PrivacyPolicy />}
       </>
     )
   }
@@ -114,7 +121,7 @@ export default function Profile({ shop, act, request, onLogout }) {
 
       <nav className="ls-card ls-menu">
         {Object.entries(SECTIONS).map(([id, [title, note, Icon]]) => (
-          <button key={id} type="button" onClick={() => setSection(id)}>
+          <button key={id} type="button" onClick={() => (id === 'privacy' ? openPrivacy() : setSection(id))}>
             <span className="ls-menu__icon">
               <Icon size={18} />
             </span>
