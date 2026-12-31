@@ -605,7 +605,8 @@ const Home = () => {
             : "flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1"
         }
       >
-        {[displayCategories[0], LAUNDRY_TAB, ...displayCategories.slice(1)].map((cat) => (
+        {/* Laundry tab: Q-ECOM only, not in ECOM (Shop All). */}
+        {[displayCategories[0], ...(isQuickMode ? [LAUNDRY_TAB] : []), ...displayCategories.slice(1)].map((cat) => (
           <CategoryNavColumn
             key={cat.id || cat._id}
             cat={cat}
