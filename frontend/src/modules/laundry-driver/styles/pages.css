@@ -2235,3 +2235,44 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+
+/* /driver/privacy on a computer: a full-width web page with a centred, readable column. Phones keep the app look. */
+:where(.driver-app) .app.app--wide {
+  max-width: none;
+}
+
+:where(.driver-app) .app--wide .driver-privacy-page .driver-support-stack {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+@media (min-width: 768px) {
+  :where(.driver-app) .app--wide .driver-privacy-page .header {
+    padding-left: max(24px, calc((100% - 920px) / 2));
+    padding-right: max(24px, calc((100% - 920px) / 2));
+  }
+
+  :where(.driver-app) .app--wide .driver-privacy-page .driver-support-view {
+    padding: 28px 24px 40px;
+  }
+
+  :where(.driver-app) .app--wide .driver-privacy-page .driver-support-terms {
+    gap: 18px;
+    padding: 32px 36px;
+  }
+
+  :where(.driver-app) .app--wide .driver-privacy-page .driver-support-terms h2 {
+    font-size: 22px;
+  }
+
+  :where(.driver-app) .app--wide .driver-privacy-page .driver-support-terms h3 {
+    font-size: 16px;
+  }
+
+  :where(.driver-app) .app--wide .driver-privacy-page .driver-support-terms p,
+  :where(.driver-app) .app--wide .driver-privacy__points {
+    font-size: 15px;
+    line-height: 1.7;
+  }
+}

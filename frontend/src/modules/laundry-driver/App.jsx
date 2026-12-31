@@ -23,8 +23,8 @@ const PRIVATE_ROUTES = {
   '/verification': Verification,
   '/support': Support,
 }
-// Open signed in or out, so /driver/privacy works as a plain link (Play Store, website).
-const OPEN_ROUTES = { '/privacy': Privacy }
+// Open signed in or out, so /driver/privacy (or /driver/policy) works as a plain link (Play Store, website).
+const OPEN_ROUTES = { '/privacy': Privacy, '/policy': Privacy }
 
 export default function App() {
   const { pathname, query } = useRouter()
@@ -45,7 +45,8 @@ export default function App() {
   if (!token && !isPublic && !isOpen) return <Redirect to="/" />
 
   return (
-    <div className="app">
+    // The policy is a web page too: full width on a computer, phone width elsewhere in the app.
+    <div className={isOpen ? 'app app--wide' : 'app'}>
       <Page key={pathname} jobId={navId ?? jobId} stepId={stepId} toShop={query.get('to') === 'shop'} />
       {TAB_PATHS.includes(pathname) && <TabBar />}
     </div>

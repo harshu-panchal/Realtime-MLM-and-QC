@@ -133,12 +133,22 @@ export default function SellerApp() {
   let body
   if (privacyBase !== undefined) {
     body = (
-      <main className="ls-page">
-        <button type="button" className="ls-back" onClick={leavePrivacy}>
-          <ChevronLeft size={18} /> Back
-        </button>
-        <PrivacyPolicy />
-      </main>
+      <div className="ls-shell ls-legal">
+        <header className="ls-topbar">
+          <div className="ls-topbar__in">
+            <button type="button" className="ls-topbar__action" aria-label="Back" onClick={leavePrivacy}>
+              <ChevronLeft size={20} />
+            </button>
+            <div className="ls-topbar__name">
+              <h1>Privacy Policy</h1>
+              <p>Realtime Laundry Seller</p>
+            </div>
+          </div>
+        </header>
+        <main className="ls-page">
+          <PrivacyPolicy />
+        </main>
+      </div>
     )
   } else if (!token) body = <Auth onSignedIn={signedIn} />
   else if (!shop) {
