@@ -5,6 +5,8 @@ import { customerApi } from '../services/customerApi';
 import { applyCloudinaryTransform } from '@/core/utils/imageUtils';
 import { useSettings } from '@core/context/SettingsContext';
 import { useCommerceMode } from '../context/CommerceModeContext';
+import { CategoryNavColumn } from '../components/shared/MainLocationHeader';
+import { ICON_COMPONENTS } from '../constants/homeConstants';
 
 const DEFAULT_CATEGORY_ICON = "https://cdn.grofers.com/cdn-cgi/image/f=auto,fit=scale-down,q=70,metadata=none,w=270/layout-engine/2022-11/Slice-1_9.png";
 // Set by Home (ECOM) when a header category is picked.
@@ -39,7 +41,11 @@ const CategoriesPage = () => {
                         .map((h) => ({
                             id: h._id,
                             name: h.name,
-                            image: h.image || DEFAULT_CATEGORY_ICON,
+                            // Same image/icon as the Home header card.
+                            image: h.image || h.headerImage || h.customImage || "",
+                            icon: (h.iconId && ICON_COMPONENTS[h.iconId]) || h.icon || "✨",
+                            headerColor: h.headerColor,
+                            headerIconColor: h.headerIconColor,
                             productCount: h.productCount || 0,
                             subcategories: h.children || [],
                             sortOrder: h.sortOrder || 0,
@@ -206,7 +212,22 @@ const CategoriesPage = () => {
                         </div>
                     )}
 
-                    {!isLoading && categories.length > 0 && (
+                    {/* ECOM: header categories as Home-style cards, 4 per row */}
+                    {!isLoading && categories.length > 0 && isShopAll && (
+                        <div className="grid grid-cols-4 items-start justify-items-center gap-x-2 gap-y-3 py-2">
+                            {categories.map((category) => (
+                                <CategoryNavColumn
+                                    key={category.id}
+                                    cat={category}
+                                    isActive={false}
+                                    onCategorySelect={() => navigate(`/category/${category.id}`)}
+                                    card
+                                />
+                            ))}
+                        </div>
+                    )}
+
+                    {!isLoading && categories.length > 0 && !isShopAll && (
                         <div className="divide-y divide-slate-100/80">
                             {categories.map((category) => (
                                 <div key={category.id} className="flex flex-col py-2 px-2 hover:bg-slate-50/40 transition-colors">

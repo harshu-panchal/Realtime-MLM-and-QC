@@ -47,6 +47,8 @@ export function CategoryNavColumn({
   headerFontColor,
   headerIconColor,
   keepSize = false,
+  card = false,
+  cardWide = false,
 }) {
   // keepSize: selected card stays the same size as the others (only the highlight changes).
   const grow = isActive && !keepSize;
@@ -80,6 +82,53 @@ export function CategoryNavColumn({
       window.removeEventListener("resize", measure);
     };
   }, [isActive, cat.name]);
+
+  // card: light-blue rounded card with the image and the name inside (home header categories).
+  if (card) {
+    const isIconComp = typeof cat.icon === "function" || (typeof cat.icon === "object" && cat.icon?.$$typeof);
+    const isEmoji = typeof cat.icon === "string" && !cat.icon.startsWith("http") && !cat.icon.includes("/");
+    return (
+      <motion.div
+        ref={colRef}
+        whileTap={{ scale: 0.95 }}
+        onClick={() => onCategorySelect && onCategorySelect(cat)}
+        className={cn(
+          "relative z-[2] flex shrink-0 cursor-pointer snap-start flex-col items-center justify-center gap-1 rounded-2xl border border-sky-100 bg-sky-50 px-1 py-1.5",
+          // cardWide: fills its grid column (main category grid, 4 per row)
+          cardWide ? "h-[100px] w-full md:h-[116px]" : "h-[80px] w-[68px] md:h-[92px] md:w-[80px]"
+        )}
+        style={{ boxShadow: isActive ? `0 0 0 2.5px ${activeColor}` : undefined }}
+      >
+        <div className={cn("flex shrink-0 items-center justify-center", cardWide ? "h-12 w-12 md:h-14 md:w-14" : "h-9 w-9 md:h-11 md:w-11")}>
+          {customImg ? (
+            <img
+              src={applyCloudinaryTransform(customImg, "f_auto,q_auto,w_200")}
+              alt={cat.name}
+              loading="lazy"
+              className="h-full w-full object-contain"
+            />
+          ) : isIconComp ? (
+            <cat.icon sx={{ fontSize: { xs: 30, md: 36 }, color: catIconColor }} />
+          ) : isEmoji ? (
+            <span style={{ fontSize: "28px" }}>{cat.icon}</span>
+          ) : cat.icon ? (
+            <img
+              src={applyCloudinaryTransform(cat.icon, "f_auto,q_auto,w_200")}
+              alt={cat.name}
+              loading="lazy"
+              className="h-full w-full object-contain"
+            />
+          ) : null}
+        </div>
+        <span
+          ref={labelRef}
+          className="line-clamp-2 w-full break-words text-center text-[10.5px] font-bold lowercase leading-tight text-slate-900 md:text-[12px]"
+        >
+          {cat.name}
+        </span>
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div

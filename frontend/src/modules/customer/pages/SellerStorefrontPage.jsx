@@ -250,25 +250,19 @@ const SellerStorefrontPage = () => {
                 </div>
               )
             ) : (
-              <div className="pb-4 space-y-5">
-                {filteredCategories.map((cat) => {
-                  const cid = String(cat._id);
-
-                  // Main category name, and below it the category's image + name (same tile as the Quick home grid).
-                  // Tapping it opens the category's products; its subcategories show there in a row at the top.
-                  return (
-                    <section key={cid}>
-                      <h3 className="text-[17px] sm:text-[19px] font-bold text-slate-900 truncate mb-2.5 sm:mb-3">{cat.name}</h3>
-                      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-end justify-items-center gap-x-1 gap-y-3">
-                        <CategoryNavColumn
-                          cat={{ ...cat, image: cat.image || SUB_FALLBACK_IMG }}
-                          isActive={false}
-                          onCategorySelect={() => handleCategoryClick(cat)}
-                        />
-                      </div>
-                    </section>
-                  );
-                })}
+              // Main categories as cards (image + name inside), 4 per row. Tapping one opens its
+              // products; its subcategories show there in a row at the top.
+              <div className="pb-4 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-start gap-2 sm:gap-3">
+                {filteredCategories.map((cat) => (
+                  <CategoryNavColumn
+                    key={String(cat._id)}
+                    cat={{ ...cat, image: cat.image || SUB_FALLBACK_IMG }}
+                    isActive={false}
+                    onCategorySelect={() => handleCategoryClick(cat)}
+                    card
+                    cardWide
+                  />
+                ))}
               </div>
             )}
           </div>

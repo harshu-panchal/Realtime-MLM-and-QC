@@ -611,8 +611,8 @@ const Home = () => {
       <div
         className={
           asGrid
-            ? "grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-end justify-items-center gap-x-1 gap-y-3 px-2 md:px-4 pt-2 pb-1"
-            : "flex items-end gap-1 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-2 md:px-4 pt-2 pb-1"
+            ? "grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-start justify-items-center gap-x-1 gap-y-3 px-2 md:px-4 pt-2 pb-1"
+            : "flex items-start gap-2 md:gap-4 overflow-x-auto overflow-y-visible no-scrollbar px-3 md:px-4 pt-2 pb-1.5"
         }
       >
         {/* Laundry tab: Q-ECOM only, not in ECOM (Shop All). */}
@@ -623,6 +623,7 @@ const Home = () => {
             isActive={(activeCategory?.id || activeCategory?._id) === (cat.id || cat._id)}
             onCategorySelect={cat === LAUNDRY_TAB ? () => navigate("/laundry") : onSelect}
             keepSize={keepSize}
+            card
           />
         ))}
       </div>
