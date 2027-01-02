@@ -700,6 +700,7 @@ const Home = () => {
             {/* Selected header: its main categories (name) with subcategory images in a horizontal row (from DB) */}
             <EcomHeaderCategorySections
               header={activeCategory}
+              headers={displayCategories}
               categoryMap={displayCategoryMap}
               subcategoryMap={displaySubcategoryMap}
               onCategoryClick={(cat) => {

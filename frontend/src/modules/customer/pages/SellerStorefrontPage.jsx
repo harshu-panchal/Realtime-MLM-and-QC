@@ -62,11 +62,48 @@ const SellerStorefrontPage = () => {
     };
   }, [sellerId]);
 
+  // Quick category list (from DB): tells which header category each main category belongs to.
+  const [quickCats, setQuickCats] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    customerApi
+      .getCategories({ businessType: "quick_commerce" })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data?.results || res.data?.result || [];
+        setQuickCats(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredCategories = useMemo(() => {
     if (!searchQuery.trim()) return categories;
     const query = searchQuery.toLowerCase();
     return categories.filter((c) => c.name?.toLowerCase().includes(query));
   }, [categories, searchQuery]);
+
+  // Store categories grouped by their header category; the header's name shows once above its group.
+  const categoryGroups = useMemo(() => {
+    const idOf = (v) => String(v?._id || v || "");
+    const byId = new Map(quickCats.map((c) => [idOf(c), c]));
+    const headers = quickCats
+      .filter((c) => c.type === "header")
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name).localeCompare(String(b.name)));
+    const order = headers.map(idOf);
+    const groups = new Map();
+    filteredCategories.forEach((cat) => {
+      const pid = idOf(byId.get(idOf(cat))?.parentId);
+      if (!groups.has(pid)) groups.set(pid, []);
+      groups.get(pid).push(cat);
+    });
+    const rank = (pid) => (order.indexOf(pid) === -1 ? order.length : order.indexOf(pid));
+    return [...groups.entries()]
+      .sort((a, b) => rank(a[0]) - rank(b[0]))
+      .map(([pid, cats]) => ({ pid, name: byId.get(pid)?.name || "", cats }));
+  }, [filteredCategories, quickCats]);
 
   const handleCategoryClick = (cat) => {
     navigate(`/quick/seller/${sellerId}/category/${cat._id}`, {
@@ -252,16 +289,26 @@ const SellerStorefrontPage = () => {
             ) : (
               // Main categories as cards (image + name inside), 4 per row. Tapping one opens its
               // products; its subcategories show there in a row at the top.
-              <div className="pb-4 grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-start gap-2 sm:gap-3">
-                {filteredCategories.map((cat) => (
-                  <CategoryNavColumn
-                    key={String(cat._id)}
-                    cat={{ ...cat, image: cat.image || SUB_FALLBACK_IMG }}
-                    isActive={false}
-                    onCategorySelect={() => handleCategoryClick(cat)}
-                    card
-                    cardWide
-                  />
+              // Each group: the header category name only, then its main categories.
+              <div className="pb-4 space-y-4 sm:space-y-6">
+                {categoryGroups.map(({ pid, name, cats }) => (
+                  <section key={pid || "none"}>
+                    {name && (
+                      <h3 className="text-[16px] sm:text-[18px] md:text-[20px] font-bold text-slate-900 truncate mb-2 sm:mb-3">{name}</h3>
+                    )}
+                    <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-start gap-2 sm:gap-3">
+                      {cats.map((cat) => (
+                        <CategoryNavColumn
+                          key={String(cat._id)}
+                          cat={{ ...cat, image: cat.image || SUB_FALLBACK_IMG }}
+                          isActive={false}
+                          onCategorySelect={() => handleCategoryClick(cat)}
+                          card
+                          cardWide
+                        />
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             )}

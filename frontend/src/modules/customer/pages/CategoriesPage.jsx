@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Search, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, Search } from 'lucide-react';
 import { customerApi } from '../services/customerApi';
-import { applyCloudinaryTransform } from '@/core/utils/imageUtils';
 import { useSettings } from '@core/context/SettingsContext';
 import { useCommerceMode } from '../context/CommerceModeContext';
 import { CategoryNavColumn } from '../components/shared/MainLocationHeader';
 import { ICON_COMPONENTS } from '../constants/homeConstants';
 
 const DEFAULT_CATEGORY_ICON = "https://cdn.grofers.com/cdn-cgi/image/f=auto,fit=scale-down,q=70,metadata=none,w=270/layout-engine/2022-11/Slice-1_9.png";
+// Card fallback image (same as the Quick store page cards).
+const CARD_FALLBACK_IMG = "https://cdn-icons-png.flaticon.com/128/2321/2321801.png";
 // Set by Home (ECOM) when a header category is picked.
 const ECOM_ACTIVE_HEADER_KEY = "ecomActiveHeaderId";
 
@@ -61,12 +62,16 @@ const CategoriesPage = () => {
                 }
 
                 const flatCats = [];
-                tree.forEach(header => {
+                tree.forEach((header, headerIndex) => {
                     (header.children || []).forEach(cat => {
                         flatCats.push({
                             id: cat._id,
                             name: cat.name,
-                            image: cat.image || DEFAULT_CATEGORY_ICON,
+                            // Header category (shown once above its main categories)
+                            headerId: header._id,
+                            headerName: header.name,
+                            headerIndex,
+                            image: cat.image || CARD_FALLBACK_IMG,
                             productCount: cat.productCount || 0,
                             subcategories: cat.children || [],
                             sortOrder: cat.sortOrder || 0
@@ -142,6 +147,18 @@ const CategoriesPage = () => {
     useEffect(() => {
         fetchCategories();
     }, [currentBusinessType]);
+
+    // Quick: main categories grouped under their header category (in header order), no mix-up.
+    const quickGroups = useMemo(() => {
+        if (isShopAll) return [];
+        const groups = new Map();
+        categories.forEach((c) => {
+            const key = String(c.headerId || "");
+            if (!groups.has(key)) groups.set(key, { key, name: c.headerName || "", index: c.headerIndex ?? Infinity, cats: [] });
+            groups.get(key).cats.push(c);
+        });
+        return [...groups.values()].sort((a, b) => a.index - b.index);
+    }, [categories, isShopAll]);
 
     const banner = settings?.categoriesBanner || {
         image: '',
@@ -227,35 +244,30 @@ const CategoriesPage = () => {
                         </div>
                     )}
 
+                    {/* Quick: header category name, then its main categories as cards (4 per row) */}
                     {!isLoading && categories.length > 0 && !isShopAll && (
-                        <div className="divide-y divide-slate-100/80">
-                            {categories.map((category) => (
-                                <div key={category.id} className="flex flex-col py-2 px-2 hover:bg-slate-50/40 transition-colors">
-                                    <Link
-                                        to={`/category/${category.id}`}
-                                        className="flex items-center justify-between"
-                                    >
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-20 h-20 flex items-center justify-center flex-shrink-0">
-                                                <img
-                                                    src={applyCloudinaryTransform(category.image)}
-                                                    alt={category.name}
-                                                    loading="lazy"
-                                                    className="w-full h-full object-contain"
-                                                />
-                                            </div>
-                                            <div className="flex flex-col">
-                                                <span className="font-bold text-[15px] text-slate-800 leading-tight">
-                                                    {category.name}
-                                                </span>
-                                                <span className="text-[12px] font-bold text-slate-400 mt-1 uppercase tracking-wide">
-                                                    {category.productCount || 0} {category.productCount === 1 ? 'item' : 'items'}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <ChevronRight size={18} className="text-slate-400" strokeWidth={2.5} />
-                                    </Link>
-                                </div>
+                        <div className="space-y-4 sm:space-y-6 py-2">
+                            {quickGroups.map((group) => (
+                                <section key={group.key || "none"}>
+                                    {group.name && (
+                                        <h3 className="text-[16px] sm:text-[18px] md:text-[20px] font-bold text-slate-900 truncate mb-2 sm:mb-3">{group.name}</h3>
+                                    )}
+                                    <div className="grid grid-cols-4 items-start gap-2 sm:gap-3">
+                                        {group.cats.map((category) => (
+                                            <CategoryNavColumn
+                                                key={category.id}
+                                                cat={{
+                                                    ...category,
+                                                    image: category.image === DEFAULT_CATEGORY_ICON ? CARD_FALLBACK_IMG : category.image,
+                                                }}
+                                                isActive={false}
+                                                onCategorySelect={() => navigate(`/category/${category.id}`)}
+                                                card
+                                                cardWide
+                                            />
+                                        ))}
+                                    </div>
+                                </section>
                             ))}
                         </div>
                     )}
