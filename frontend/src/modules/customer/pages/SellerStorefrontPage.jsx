@@ -13,7 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { customerApi } from "../services/customerApi";
 import SellerBannerCarousel from "../components/shared/SellerBannerCarousel";
-import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
+import { CategoryNavColumn } from "../components/shared/MainLocationHeader";
 
 const SUB_FALLBACK_IMG = "https://cdn-icons-png.flaticon.com/128/2321/2321801.png";
 
@@ -35,8 +35,6 @@ const SellerStorefrontPage = () => {
   const [isLoadingMeta, setIsLoadingMeta] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
-  // Subcategories (from DB) of every main category, shown right below its name.
-  const [subcategoriesByCat, setSubcategoriesByCat] = useState({});
 
   useEffect(() => {
     let cancelled = false;
@@ -73,35 +71,6 @@ const SellerStorefrontPage = () => {
   const handleCategoryClick = (cat) => {
     navigate(`/quick/seller/${sellerId}/category/${cat._id}`, {
       state: { categoryName: cat.name, shopName: seller?.shopName },
-    });
-  };
-
-  // Load the subcategories of all main categories of this store (shown without any tap).
-  useEffect(() => {
-    if (!categories.length) return undefined;
-    let cancelled = false;
-    Promise.all(
-      categories.map((cat) =>
-        customerApi
-          .getCategories({ type: "subcategory", parentId: String(cat._id), page: 1, limit: 100 })
-          .then((res) => {
-            const result = res.data?.result;
-            return [String(cat._id), Array.isArray(result?.items) ? result.items : []];
-          })
-          .catch(() => [String(cat._id), []]),
-      ),
-    ).then((entries) => {
-      if (!cancelled) setSubcategoriesByCat(Object.fromEntries(entries));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [categories]);
-
-  // Tap a subcategory: products page of that category with this subcategory selected.
-  const handleSubcategoryClick = (cat, sub) => {
-    navigate(`/quick/seller/${sellerId}/category/${cat._id}`, {
-      state: { categoryName: cat.name, shopName: seller?.shopName, activeSubcategoryId: sub._id },
     });
   };
 
@@ -284,55 +253,18 @@ const SellerStorefrontPage = () => {
               <div className="pb-4 space-y-5">
                 {filteredCategories.map((cat) => {
                   const cid = String(cat._id);
-                  const subs = subcategoriesByCat[cid];
-                  const loaded = Array.isArray(subs);
 
-                  // No subcategories: the name opens this category's products (existing flow).
-                  if (loaded && !subs.length) {
-                    return (
-                      <section key={cid}>
-                        <button
-                          type="button"
-                          onClick={() => handleCategoryClick(cat)}
-                          className="w-full text-left text-[17px] sm:text-[19px] font-bold text-slate-900 truncate"
-                        >
-                          {cat.name}
-                        </button>
-                      </section>
-                    );
-                  }
-
+                  // Main category name, and below it the category's image + name (same tile as the Quick home grid).
+                  // Tapping it opens the category's products; its subcategories show there in a row at the top.
                   return (
                     <section key={cid}>
                       <h3 className="text-[17px] sm:text-[19px] font-bold text-slate-900 truncate mb-2.5 sm:mb-3">{cat.name}</h3>
-                      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 sm:gap-3">
-                        {!loaded
-                          ? Array.from({ length: 4 }).map((_, i) => (
-                              <div key={i} className="flex flex-col items-center gap-1">
-                                <div className="w-full aspect-square rounded-xl sm:rounded-2xl bg-slate-100 animate-pulse" />
-                                <div className="h-3 w-3/4 rounded bg-slate-100 animate-pulse" />
-                              </div>
-                            ))
-                          : subs.map((sub) => (
-                              <button
-                                key={sub._id}
-                                type="button"
-                                onClick={() => handleSubcategoryClick(cat, sub)}
-                                className="min-w-0 flex flex-col items-center rounded-xl sm:rounded-2xl bg-gradient-to-b from-[#FFFBF5] to-[#FDF1E2] border border-[#F3E6D3] shadow-[0_2px_6px_rgba(120,90,40,0.10)] px-1.5 pt-2 pb-1.5 sm:px-2 sm:pt-3 sm:pb-2 group active:scale-95 transition-all hover:shadow-md"
-                              >
-                                <div className="w-full aspect-[4/3] flex items-center justify-center overflow-hidden">
-                                  <img
-                                    src={applyCloudinaryTransform(sub.image || SUB_FALLBACK_IMG, "f_auto,q_auto,w_300")}
-                                    alt={sub.name}
-                                    loading="lazy"
-                                    className="w-full h-full object-contain"
-                                  />
-                                </div>
-                                <span className="w-full mt-1 sm:mt-1.5 min-h-[2.5em] text-center text-[11px] sm:text-[13px] font-medium text-slate-800 leading-tight line-clamp-2 break-words">
-                                  {sub.name}
-                                </span>
-                              </button>
-                            ))}
+                      <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 items-end justify-items-center gap-x-1 gap-y-3">
+                        <CategoryNavColumn
+                          cat={{ ...cat, image: cat.image || SUB_FALLBACK_IMG }}
+                          isActive={false}
+                          onCategorySelect={() => handleCategoryClick(cat)}
+                        />
                       </div>
                     </section>
                   );

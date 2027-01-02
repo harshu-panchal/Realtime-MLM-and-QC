@@ -23,7 +23,7 @@ const formatProduct = (p) => ({
 });
 
 // Products for a single category of a seller's storefront — subcategory
-// sidebar on the left, product grid on the right. Reached by tapping a
+// row at the top, product grid below. Reached by tapping a
 // category card on SellerStorefrontPage.
 const SellerCategoryProductsPage = () => {
   const { sellerId, categoryId } = useParams();
@@ -227,57 +227,23 @@ const SellerCategoryProductsPage = () => {
         </div>
       )}
 
-      {/* Subcategory Sidebar + Products Grid (two-pane, Blinkit style) */}
-      {/* Sidebar and products scroll independently */}
-      <div className="flex flex-1 min-h-0 mt-2">
+      {/* Subcategory names in one horizontal row at the top (names only, no image), products below */}
+      <div className="flex flex-col flex-1 min-h-0 mt-2">
         {subcategories.length > 0 && (
-          <div className="w-[78px] sm:w-24 md:w-32 shrink-0 h-full overflow-y-auto overscroll-contain hide-scrollbar pl-2 pr-1 sm:pl-3 pt-1 pb-24 space-y-2">
-            <button
-              onClick={() => setActiveSubcategoryId(null)}
-              className={cn(
-                "relative w-full flex flex-col items-center gap-1 px-1 py-2.5 text-center transition-colors rounded-2xl shadow-sm",
-                activeSubcategoryId === null ? "bg-blue-600 text-white" : "bg-white hover:bg-sky-50 text-slate-700"
-              )}
-            >
-              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
-                <LayoutGrid size={22} className={activeSubcategoryId === null ? "text-white" : "text-slate-700"} />
-              </div>
-              <span
-                className={cn(
-                  "text-[10px] sm:text-[11px] leading-tight",
-                  activeSubcategoryId === null ? "font-bold text-white" : "font-semibold text-slate-600"
-                )}
-              >
-                All
-              </span>
-            </button>
-
-            {subcategories.map((sub) => {
+          <div className="shrink-0 flex items-center gap-2 overflow-x-auto overscroll-contain hide-scrollbar px-2 sm:px-3 py-1.5">
+            {[{ _id: null, name: "All" }, ...subcategories].map((sub) => {
               const isActive = activeSubcategoryId === sub._id;
               return (
                 <button
-                  key={sub._id}
+                  key={sub._id || "all"}
+                  type="button"
                   onClick={() => setActiveSubcategoryId(sub._id)}
                   className={cn(
-                    "relative w-full flex flex-col items-center gap-1 px-1 py-2.5 text-center transition-colors rounded-2xl shadow-sm",
-                    isActive ? "bg-blue-600" : "bg-white hover:bg-sky-50"
+                    "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-semibold shadow-sm transition-colors",
+                    isActive ? "bg-blue-600 text-white" : "bg-white text-slate-700 hover:bg-sky-50"
                   )}
                 >
-                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
-                    {sub.image ? (
-                      <img src={sub.image} alt={sub.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-lg">🛒</span>
-                    )}
-                  </div>
-                  <span
-                    className={cn(
-                      "text-[10px] sm:text-[11px] leading-tight line-clamp-2 break-words",
-                      isActive ? "font-bold text-white" : "font-semibold text-slate-600"
-                    )}
-                  >
-                    {sub.name}
-                  </span>
+                  {sub.name}
                 </button>
               );
             })}
@@ -285,7 +251,7 @@ const SellerCategoryProductsPage = () => {
         )}
 
         {/* Products List Section */}
-        <div ref={productsPaneRef} className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain hide-scrollbar px-1.5 sm:px-3 pt-1 pb-28">
+        <div ref={productsPaneRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain hide-scrollbar px-1.5 sm:px-3 pt-1 pb-28">
           {isLoading ? (
             <div className="grid grid-cols-2 gap-1.5 pt-2">
               {[1, 2, 3, 4].map((i) => (

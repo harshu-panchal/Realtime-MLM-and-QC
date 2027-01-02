@@ -7,6 +7,8 @@ import { useSettings } from '@core/context/SettingsContext';
 import { useCommerceMode } from '../context/CommerceModeContext';
 
 const DEFAULT_CATEGORY_ICON = "https://cdn.grofers.com/cdn-cgi/image/f=auto,fit=scale-down,q=70,metadata=none,w=270/layout-engine/2022-11/Slice-1_9.png";
+// Set by Home (ECOM) when a header category is picked.
+const ECOM_ACTIVE_HEADER_KEY = "ecomActiveHeaderId";
 
 const CategoriesPage = () => {
     const [categories, setCategories] = useState([]);
@@ -23,6 +25,35 @@ const CategoriesPage = () => {
             const res = await customerApi.getCategories({ tree: true, businessType: currentBusinessType });
             if (res.data.success) {
                 const tree = res.data.results || res.data.result || [];
+
+                // ECOM: list the header categories; the one picked last on Home comes first.
+                if (isShopAll) {
+                    let activeHeaderId = "";
+                    try {
+                        activeHeaderId = sessionStorage.getItem(ECOM_ACTIVE_HEADER_KEY) || "";
+                    } catch {
+                        // Storage blocked: normal order.
+                    }
+                    const ecomHeaders = tree
+                        .filter((h) => h.slug?.toLowerCase() !== "all" && h.name?.toLowerCase() !== "all")
+                        .map((h) => ({
+                            id: h._id,
+                            name: h.name,
+                            image: h.image || DEFAULT_CATEGORY_ICON,
+                            productCount: h.productCount || 0,
+                            subcategories: h.children || [],
+                            sortOrder: h.sortOrder || 0,
+                        }))
+                        .sort((a, b) =>
+                            (String(b.id) === activeHeaderId) - (String(a.id) === activeHeaderId) ||
+                            (a.sortOrder - b.sortOrder) ||
+                            a.name.localeCompare(b.name)
+                        );
+                    setCategories(ecomHeaders);
+                    setIsLoading(false);
+                    return;
+                }
+
                 const flatCats = [];
                 tree.forEach(header => {
                     (header.children || []).forEach(cat => {

@@ -51,6 +51,8 @@ import LaundryBasket from "@modules/laundry-app/components/Basket";
 // Laundry sits in the category row, next to "All", and opens the laundry app.
 const LaundryTabIcon = () => <LaundryBasket className="h-12 w-12" />;
 const LAUNDRY_TAB = { id: "laundry", name: "Laundry", icon: LaundryTabIcon, headerIconColor: "#0a55f0" };
+// ECOM: the header category last picked on Home, shown first on the Categories page (same key there).
+const ECOM_ACTIVE_HEADER_KEY = "ecomActiveHeaderId";
 
 const DEFAULT_CATEGORY_THEME = {
   gradient: "linear-gradient(to bottom, var(--primary), var(--brand-400))",
@@ -591,6 +593,14 @@ const Home = () => {
   // switching the home page in place (hero, admin sections, etc.).
   const handleHeaderCategorySelect = (cat) => {
     setActiveCategory(cat);
+    // The Categories page (ECOM) lists this header first.
+    try {
+      const id = String(cat?._id || cat?.id || "");
+      if (id && id !== "all") sessionStorage.setItem(ECOM_ACTIVE_HEADER_KEY, id);
+      else sessionStorage.removeItem(ECOM_ACTIVE_HEADER_KEY);
+    } catch {
+      // Storage blocked: the Categories page keeps its normal order.
+    }
   };
 
   const isQuickMode = mode === COMMERCE_MODES.QUICK;
@@ -633,7 +643,19 @@ const Home = () => {
       <>
         {/* E-commerce only: header categories (ALL + headers) above the banner */}
         {mode !== COMMERCE_MODES.QUICK && (
-          <StickyBelowHeader>{renderHeaderCategoryTabs(handleHeaderCategorySelect, true)}</StickyBelowHeader>
+          <StickyBelowHeader>
+            {/* View all: the Categories page with every header category */}
+            <div className="flex justify-end px-3 md:px-4 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate("/categories")}
+                className="flex items-center gap-0.5 text-[12px] md:text-[13px] font-bold text-primary"
+              >
+                View all <ChevronRight size={14} />
+              </button>
+            </div>
+            {renderHeaderCategoryTabs(handleHeaderCategorySelect, true)}
+          </StickyBelowHeader>
         )}
 
         {/* Hero Banners (displayed in both Quick and ShopAll modes) */}

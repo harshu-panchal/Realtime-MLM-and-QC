@@ -184,7 +184,26 @@ const CategoryProductsPage = () => {
                 </div>
             ) : (
                 <div>
-                    {/* Horizontal Tabs */}
+                    {/* Horizontal Tabs — ECOM: subcategory names only, same look as the Quick products page row */}
+                    {isShopAll ? (
+                    <div className="sticky top-14 z-40 bg-white border-b border-gray-100 shadow-sm px-2 py-2 flex items-center overflow-x-auto hide-scrollbar gap-2 w-full">
+                        {subCategories.map((cat) => (
+                            <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setSelectedSubCategory(cat.id)}
+                                className={cn(
+                                    "shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-semibold shadow-sm transition-colors",
+                                    selectedSubCategory === cat.id
+                                        ? "bg-blue-600 text-white"
+                                        : "bg-white text-slate-700 border border-slate-100 hover:bg-sky-50"
+                                )}
+                            >
+                                {cat.name}
+                            </button>
+                        ))}
+                    </div>
+                    ) : (
                     <div className="sticky top-14 z-40 bg-white border-b border-gray-100 shadow-sm px-4 py-2.5 flex overflow-x-auto hide-scrollbar gap-3 w-full">
                         {subCategories.map((cat) => (
                             <button
@@ -201,6 +220,7 @@ const CategoryProductsPage = () => {
                             </button>
                         ))}
                     </div>
+                    )}
 
                     {/* Products Grid */}
                     <div className="px-3 pt-2 w-full space-y-2">
