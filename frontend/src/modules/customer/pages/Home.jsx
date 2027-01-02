@@ -46,10 +46,10 @@ import LowestPriceSection from "../components/home/LowestPriceSection";
 import OfferSections from "../components/home/OfferSections";
 import BestsellersSection from "../components/home/BestsellersSection";
 import FestivalDealsSection from "../components/home/FestivalDealsSection";
-import LaundryBasket from "@modules/laundry-app/components/Basket";
+import LaundryIconImg from "@/assets/laundry-icon.png";
 
 // Laundry sits in the category row, next to "All", and opens the laundry app.
-const LaundryTabIcon = () => <LaundryBasket className="h-12 w-12" />;
+const LaundryTabIcon = () => <img src={LaundryIconImg} alt="Laundry" className="h-full w-full object-contain" />;
 const LAUNDRY_TAB = { id: "laundry", name: "Laundry", icon: LaundryTabIcon, headerIconColor: "#0a55f0" };
 // ECOM: the header category last picked on Home, shown first on the Categories page (same key there).
 const ECOM_ACTIVE_HEADER_KEY = "ecomActiveHeaderId";
